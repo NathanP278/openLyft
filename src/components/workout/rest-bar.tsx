@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { SkipForward, Timer } from 'lucide-react';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import { playRestChime } from '@/lib/pwa/sound';
+import { SPRING_SHEET, isTestEnvironment } from '@/lib/motion';
 
 export function formatClockMs(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -66,7 +68,7 @@ export function RestBar({
     };
   }, [mode, endsAt, evaluateTick, respectSilentSwitch]);
 
-  if (mode === 'idle' || endsAt === null) return null;
+  const isActive = mode !== 'idle' && endsAt !== null;
 
   const progressPct = tick.expired
     ? 100
@@ -89,61 +91,70 @@ export function RestBar({
   };
 
   return (
-    <div
-      data-testid="rest-bar"
-      className="fixed left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-3xl px-4 py-3 space-y-2"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Timer
-            className={`w-4 h-4 ${tick.expired ? 'text-amber-400' : 'text-cobalt'}`}
-            aria-hidden="true"
-          />
-          <span className="text-xs font-medium text-muted-foreground">{label}</span>
-          <span
-            className={`text-lg font-bold tabular-nums ${
-              tick.expired ? 'text-amber-400' : 'text-foreground'
-            }`}
-          >
-            {tick.expired ? `+${formatOvertimeMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs)}
-          </span>
-        </div>
+    <AnimatePresence>
+      {isActive ? (
+        <motion.div
+          key="rest-bar"
+          data-testid="rest-bar"
+          initial={isTestEnvironment() ? false : { opacity: 0, y: 24, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={isTestEnvironment() ? undefined : { opacity: 0, y: 20, scale: 0.97 }}
+          transition={SPRING_SHEET}
+          className="fixed left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-3xl px-4 py-3 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Timer
+                className={`w-4 h-4 ${tick.expired ? 'text-amber' : 'text-cobalt'}`}
+                aria-hidden="true"
+              />
+              <span className="text-xs font-medium text-muted-foreground">{label}</span>
+              <span
+                className={`text-lg font-bold tabular-nums ${
+                  tick.expired ? 'text-amber' : 'text-foreground'
+                }`}
+              >
+                {tick.expired ? `+${formatOvertimeMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs)}
+              </span>
+            </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => handleAdjust(-15)}
-            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
-          >
-            -15s
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAdjust(15)}
-            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
-          >
-            +15s
-          </button>
-          <button
-            type="button"
-            onClick={handleSkip}
-            aria-label="Skip timer"
-            className="touch-target px-3 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
-          >
-            <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Skip</span>
-          </button>
-        </div>
-      </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleAdjust(-15)}
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+              >
+                -15s
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAdjust(15)}
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+              >
+                +15s
+              </button>
+              <button
+                type="button"
+                onClick={handleSkip}
+                aria-label="Skip timer"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Skip</span>
+              </button>
+            </div>
+          </div>
 
-      <div className="h-1 w-full rounded-full bg-surface-sub overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-[width] duration-200 ${
-            tick.expired ? 'bg-amber-400' : 'bg-cobalt'
-          }`}
-          style={{ width: `${progressPct}%` }}
-        />
-      </div>
-    </div>
+          <div className="h-1 w-full rounded-full bg-surface-sub overflow-hidden">
+            <div
+              className={`h-full w-full rounded-full origin-left transition-transform duration-200 motion-reduce:transition-none ${
+                tick.expired ? 'bg-amber' : 'bg-cobalt'
+              }`}
+              style={{ transform: `scaleX(${progressPct / 100})` }}
+            />
+          </div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }

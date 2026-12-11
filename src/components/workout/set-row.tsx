@@ -1,8 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown, ArrowUp, Check, Copy, Trash2 } from 'lucide-react';
 import { kgToLb, round2, type WeightUnit } from '@/lib/units';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_SNAPPY,
+  isTestEnvironment,
+  triggerHaptic,
+} from '@/lib/motion';
 import type { EffortScale } from '@/types/settings';
 import type { SetPhase, SetType, WorkoutSet } from '@/types/workout';
 
@@ -211,9 +219,14 @@ export function SetRow({
             })}
           </div>
         ) : (
-          <button
+          <motion.button
             type="button"
-            onClick={() => onToggleDone()}
+            whileTap={isTestEnvironment() ? undefined : { scale: 0.9 }}
+            transition={SPRING_SNAPPY}
+            onClick={() => {
+              triggerHaptic(8);
+              onToggleDone();
+            }}
             aria-label={`Complete set ${index + 1}`}
             aria-pressed={set.done}
             className={`touch-target h-9 w-10 rounded-xl inline-flex items-center justify-center transition-colors ${
@@ -222,14 +235,29 @@ export function SetRow({
                 : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-          </button>
+            <motion.span
+              key={set.done ? 'done' : 'idle'}
+              initial={isTestEnvironment() ? false : { scale: set.done ? 0.65 : 1 }}
+              animate={{ scale: 1 }}
+              transition={SPRING_SNAPPY}
+              className="inline-flex items-center justify-center"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+            </motion.span>
+          </motion.button>
         )}
       </div>
 
       {/* Quick SET Popover */}
-      {menuOpen ? (
-        <div className="surface-glass-card rounded-2xl p-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+      <AnimatePresence>
+        {menuOpen ? (
+          <motion.div
+            initial={isTestEnvironment() ? false : { opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={isTestEnvironment() ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+            className="surface-glass-card rounded-2xl p-2.5 flex flex-wrap items-center gap-1.5 text-xs"
+          >
           <button
             type="button"
             onClick={() => { onChangeKind('work', 'normal'); setMenuOpen(false); }}
@@ -311,8 +339,9 @@ export function SetRow({
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-        </div>
+        </motion.div>
       ) : null}
+      </AnimatePresence>
     </div>
   );
 }
