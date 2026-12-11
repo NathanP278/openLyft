@@ -5,6 +5,7 @@ import { Lock } from 'lucide-react';
 import { getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 
 const HOLD_UNLOCK_MS = 800;
 
@@ -32,14 +33,7 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onUnlock();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onUnlock]);
+  const dialogRef = useDialogA11y(open, onUnlock);
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +80,8 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       data-testid="oled-pocket-lock"
       role="dialog"
       aria-modal="true"
@@ -98,32 +94,44 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
       </div>
 
       <div className="text-center space-y-4">
-        <p className="text-xs uppercase tracking-widest text-neutral-500">
+        <p className="text-xs uppercase tracking-widest text-neutral-400">
           {mode === 'idle' ? 'Next Set' : label}
         </p>
         <p className="text-7xl font-bold tracking-tight tabular-nums text-white">
           {display}
         </p>
-        <p className="text-sm text-neutral-400 max-w-xs mx-auto">
+        <p className="text-sm text-neutral-300 max-w-xs mx-auto">
           {nextSetSummary}
         </p>
       </div>
 
-      <button
-        type="button"
-        onPointerDown={startHold}
-        onPointerUp={stopHold}
-        onPointerLeave={stopHold}
-        onPointerCancel={stopHold}
-        className="relative overflow-hidden touch-target px-8 py-4 rounded-full border border-neutral-800 bg-neutral-950 text-sm font-semibold text-neutral-200"
-      >
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 bg-cobalt/40 transition-[width] duration-75"
-          style={{ width: `${holdPct}%` }}
-        />
-        <span className="relative z-10">Hold to Unlock</span>
-      </button>
+      <div className="flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onPointerDown={startHold}
+          onPointerUp={stopHold}
+          onPointerLeave={stopHold}
+          onPointerCancel={stopHold}
+          onBlur={stopHold}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              stopHold();
+              onUnlock();
+            }
+          }}
+          style={{ touchAction: 'none' }}
+          className="relative overflow-hidden touch-target px-8 py-4 rounded-full border border-neutral-700 bg-neutral-950 text-sm font-semibold text-neutral-100"
+        >
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 origin-left bg-cobalt/40 transition-transform duration-75"
+            style={{ transform: `scaleX(${holdPct / 100})` }}
+          />
+          <span className="relative z-10">Hold to Unlock</span>
+        </button>
+        <p className="text-[11px] text-neutral-400">Or press Escape / Enter to unlock</p>
+      </div>
     </div>
   );
 }

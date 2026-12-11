@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { X } from 'lucide-react';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
 import type { MuscleSlug } from '@/types/exercise';
@@ -23,6 +24,7 @@ export function MuscleFocusDialog({
   onStart,
   onClose,
 }: MuscleFocusDialogProps) {
+  const dialogRef = useDialogA11y(open, onClose);
   if (!open) return null;
 
   return (
@@ -30,10 +32,12 @@ export function MuscleFocusDialog({
       role="dialog"
       aria-modal="true"
       aria-label="Tap muscles to train"
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[88dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >

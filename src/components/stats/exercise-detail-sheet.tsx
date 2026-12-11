@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Trophy, X } from 'lucide-react';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   computeExerciseSummary,
   computeRepMaxLadder,
@@ -36,14 +37,7 @@ export function ExerciseDetailSheet({
     [exerciseId, sessions],
   );
 
-  useEffect(() => {
-    if (!exerciseId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [exerciseId, onClose]);
+  const dialogRef = useDialogA11y(Boolean(exerciseId), onClose);
 
   if (!exerciseId || !summary) return null;
 
@@ -64,10 +58,12 @@ export function ExerciseDetailSheet({
       role="dialog"
       aria-modal="true"
       aria-label={exercise?.name ?? exerciseId}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -102,7 +98,7 @@ export function ExerciseDetailSheet({
             { label: 'Most Reps', val: summary.mostReps !== null ? String(summary.mostReps) : '—' },
           ].map((item) => (
             <div key={item.label} className="surface-glass-card rounded-2xl p-2.5">
-              <p className="text-[10px] text-muted-foreground">{item.label}</p>
+              <p className="text-[11px] text-muted-foreground">{item.label}</p>
               <p className="text-sm font-bold text-foreground">{item.val}</p>
             </div>
           ))}
@@ -133,7 +129,7 @@ export function ExerciseDetailSheet({
         {/* Rep-Max Set Records Ladder */}
         <div className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+            <Trophy className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
             <span>Rep-Max Records Ladder</span>
           </h3>
           {ladder.length === 0 ? (
@@ -146,7 +142,7 @@ export function ExerciseDetailSheet({
                   <p className="text-sm font-bold text-foreground">
                     {formatWeight(rec.weightKg, unit)}
                   </p>
-                  <p className="text-[10px] text-muted-foreground">{rec.date}</p>
+                  <p className="text-[11px] text-muted-foreground">{rec.date}</p>
                 </div>
               ))}
             </div>

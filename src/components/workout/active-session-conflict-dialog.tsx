@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 
 export interface ActiveSessionConflictDialogProps {
   open: boolean;
@@ -17,6 +18,7 @@ export function ActiveSessionConflictDialog({
   onReplace,
   onClose,
 }: ActiveSessionConflictDialogProps) {
+  const dialogRef = useDialogA11y(open, onClose);
   if (!open) return null;
 
   return (
@@ -24,10 +26,12 @@ export function ActiveSessionConflictDialog({
       role="dialog"
       aria-modal="true"
       aria-label="Workout in progress"
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-sm rounded-3xl p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >

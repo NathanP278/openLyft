@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Clock, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, RefreshCw, X } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import { GlassSwitch } from '@/components/ui/glass-switch';
 import {
   checkForgottenEndTime,
   computeActiveDurationSec,
@@ -87,15 +89,19 @@ function FinishSheetInner({
     }
   };
 
+  const dialogRef = useDialogA11y(true, onClose);
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Finish Workout"
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -136,17 +142,21 @@ function FinishSheetInner({
           </div>
         </div>
 
+        {/* Zero-working-sets caution */}
+        {workingSets === 0 ? (
+          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-4 h-4 text-amber shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-muted-foreground">
+              No completed working sets logged yet. You can still save this session or go back to mark sets done.
+            </p>
+          </div>
+        ) : null}
+
         {/* Forgotten-End-Time Trimmer */}
         {forgotten.shouldPrompt ? (
-          <label className="surface-glass-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={trimToLastSet}
-              onChange={(e) => setTrimToLastSet(e.target.checked)}
-              className="mt-1 accent-cobalt"
-            />
-            <div className="space-y-0.5 text-xs">
-              <p className="font-semibold text-amber-400 inline-flex items-center gap-1.5">
+          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start justify-between gap-3">
+            <div className="space-y-0.5 text-xs min-w-0">
+              <p className="font-semibold text-amber inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Idle for {forgotten.idleMinutes}m — trim end time?</span>
               </p>
@@ -154,19 +164,18 @@ function FinishSheetInner({
                 Sets workout end time to your last completed set so duration stays accurate.
               </p>
             </div>
-          </label>
+            <GlassSwitch
+              ariaLabel="Trim workout end time to last completed set"
+              checked={trimToLastSet}
+              onChange={() => setTrimToLastSet((v) => !v)}
+            />
+          </div>
         ) : null}
 
         {/* 1-Tap Update Routine Template Diff */}
         {routineDiff?.hasChanges ? (
-          <label className="surface-glass-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={applyRoutineUpdate}
-              onChange={(e) => setApplyRoutineUpdate(e.target.checked)}
-              className="mt-1 accent-cobalt"
-            />
-            <div className="space-y-1 text-xs">
+          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start justify-between gap-3">
+            <div className="space-y-1 text-xs min-w-0">
               <p className="font-semibold text-cobalt inline-flex items-center gap-1.5">
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Update Routine Template</span>
@@ -177,7 +186,12 @@ function FinishSheetInner({
                 ))}
               </ul>
             </div>
-          </label>
+            <GlassSwitch
+              ariaLabel="Update routine template"
+              checked={applyRoutineUpdate}
+              onChange={() => setApplyRoutineUpdate((v) => !v)}
+            />
+          </div>
         ) : null}
 
         <div className="space-y-2.5">

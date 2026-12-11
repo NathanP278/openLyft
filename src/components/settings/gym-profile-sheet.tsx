@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   DEFAULT_KG_PLATE_PAIRS,
   DEFAULT_LB_PLATE_PAIRS,
@@ -53,14 +54,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
   const [barbellInput, setBarbellInput] = useState(20);
   const [platePairs, setPlatePairs] = useState<Record<string, number>>(DEFAULT_KG_PLATE_PAIRS);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -99,10 +93,12 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Gym Profiles & Plate Inventory"
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -139,7 +135,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
                   >
                     <span
                       className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 ${
-                        isActive ? 'bg-cobalt text-white' : 'liquid-pill-glass'
+                        isActive ? 'bg-cobalt text-primary-foreground' : 'liquid-pill-glass'
                       }`}
                     >
                       {isActive ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
@@ -185,7 +181,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
                 key={u}
                 type="button"
                 onClick={() => handleUnitChange(u)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold uppercase ${
+                className={`touch-target px-3 py-1.5 rounded-full text-xs font-semibold uppercase ${
                   plateUnit === u ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
                 }`}
               >

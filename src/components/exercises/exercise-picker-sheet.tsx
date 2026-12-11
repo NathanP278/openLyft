@@ -8,6 +8,7 @@ import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   MUSCLES_21,
   type CatalogExercise,
@@ -71,14 +72,7 @@ export function ExercisePickerSheet({
     };
   }, [open, providedCatalog]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const dialogRef = useDialogA11y(open, onClose);
 
   const favIds = useMemo(() => {
     const set = new Set<string>();
@@ -162,10 +156,12 @@ export function ExercisePickerSheet({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >

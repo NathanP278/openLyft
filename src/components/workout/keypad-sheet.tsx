@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Delete, Minus, Plus, X } from 'lucide-react';
 import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
 import { parsePlateShorthand } from '@/lib/training/plates';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 
 export interface KeypadSheetProps {
   open: boolean;
@@ -118,15 +119,46 @@ function KeypadSheetInner({
     onClose();
   };
 
+  const dialogRef = useDialogA11y(true, onClose);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        appendKey(e.key);
+      } else if (e.key === '.' && allowDecimal) {
+        e.preventDefault();
+        appendKey('.');
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleDone();
+      } else if (e.key === 'ArrowUp' || e.key === '+') {
+        e.preventDefault();
+        handleStep(1);
+      } else if (e.key === 'ArrowDown' || e.key === '-') {
+        e.preventDefault();
+        handleStep(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/50"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end justify-center bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full max-w-md rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
         onClick={(e) => e.stopPropagation()}
       >

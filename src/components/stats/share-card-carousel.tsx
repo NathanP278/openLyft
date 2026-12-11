@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   renderShareCardPng,
   type ShareSlideKind,
@@ -33,14 +34,7 @@ export function ShareCardCarousel({
   const [activeSlide, setActiveSlide] = useState<ShareSlideKind>('overview');
   const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -81,10 +75,12 @@ export function ShareCardCarousel({
       role="dialog"
       aria-modal="true"
       aria-label="Share Report Cards"
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60"
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="surface-elevated-sheet w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -106,7 +102,7 @@ export function ShareCardCarousel({
               key={s.id}
               type="button"
               onClick={() => setActiveSlide(s.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 ${
+              className={`touch-target px-3 py-1.5 rounded-full text-xs font-medium shrink-0 ${
                 activeSlide === s.id ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
               }`}
             >
@@ -118,7 +114,7 @@ export function ShareCardCarousel({
         {/* Live Card Preview */}
         <div className="rounded-3xl bg-[#1e2229] text-white p-5 border border-white/10 space-y-3 min-h-[220px] flex flex-col justify-between">
           <div className="space-y-1">
-            <p className="text-[10px] font-semibold tracking-widest text-cobalt uppercase">
+            <p className="text-[11px] font-semibold tracking-widest text-cobalt uppercase">
               openLyft Training Report
             </p>
             <h3 className="text-xl font-bold">{report.periodLabel}</h3>
@@ -127,11 +123,11 @@ export function ShareCardCarousel({
           {activeSlide === 'overview' ? (
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
               <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="text-neutral-400 text-[10px]">WORKOUTS</p>
+                <p className="text-neutral-300 text-[11px]">WORKOUTS</p>
                 <p className="text-lg font-bold">{report.workoutCount}</p>
               </div>
               <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="text-neutral-400 text-[10px]">VOLUME</p>
+                <p className="text-neutral-300 text-[11px]">VOLUME</p>
                 <p className="text-lg font-bold">{formatWeight(report.totalVolumeKg, unit)}</p>
               </div>
               <div className="col-span-2 text-[11px] text-emerald font-medium">
@@ -169,7 +165,7 @@ export function ShareCardCarousel({
             </div>
           )}
 
-          <p className="text-[10px] text-neutral-500">openLyft · Offline-First Gym Tracker</p>
+          <p className="text-[11px] text-neutral-400">openLyft · Offline-First Gym Tracker</p>
         </div>
 
         <div className="flex gap-2">
