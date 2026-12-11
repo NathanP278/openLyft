@@ -70,7 +70,7 @@ export function MuscleRecoveryPanel({
           </p>
         </div>
 
-        <div className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
+        <div role="group" aria-label="Muscle map view" className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
           {(
             [
               ['recovery', 'Recovery'],
@@ -81,8 +81,9 @@ export function MuscleRecoveryPanel({
             <button
               key={m}
               type="button"
+              aria-pressed={mode === m}
               onClick={() => setMode(m)}
-              className={`px-3 py-1 rounded-full text-xs font-medium ${
+              className={`touch-target h-8 px-3 rounded-full text-xs font-medium inline-flex items-center ${
                 mode === m ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -100,28 +101,38 @@ export function MuscleRecoveryPanel({
         <div className="flex-1 w-full space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
-            const pct = Math.min(100, Math.round((item.weeklyHardSets / Math.max(1, item.weeklyTarget)) * 100));
+            const weeklyPct = Math.min(100, Math.round((item.weeklyHardSets / Math.max(1, item.weeklyTarget)) * 100));
             const statusColor =
               item.status === 'ready'
                 ? 'text-emerald'
                 : item.status === 'recovering'
-                  ? 'text-amber-400'
+                  ? 'text-amber'
                   : 'text-coral';
+            const barFillPct = mode === 'volume' ? weeklyPct : item.readinessPct;
+            const barColor =
+              mode === 'volume'
+                ? 'bg-cobalt'
+                : item.status === 'ready'
+                  ? 'bg-emerald'
+                  : item.status === 'recovering'
+                    ? 'bg-amber'
+                    : 'bg-coral';
             return (
-              <div key={item.slug} className="rounded-2xl bg-surface-sub/50 p-3 space-y-1.5">
+              <div key={item.slug} className="rounded-2xl bg-surface-sub/60 border border-border/50 p-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-foreground">
                     {MUSCLE_METADATA[item.slug].label}
                   </span>
                   <span className={`font-semibold tabular-nums ${statusColor}`}>
-                    {item.readinessPct}% ready
-                    {item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}
+                    {mode === 'volume'
+                      ? `${weeklyPct}% target`
+                      : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-surface-sub overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-cobalt"
-                    style={{ width: `${pct}%` }}
+                    className={`h-full rounded-full transition-transform duration-300 origin-left ${barColor}`}
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, barFillPct / 100))})` }}
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground tabular-nums">
@@ -134,7 +145,7 @@ export function MuscleRecoveryPanel({
           <button
             type="button"
             onClick={() => setShowAll((v) => !v)}
-            className="px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             {showAll ? 'Show top muscles' : `Show all 21 muscles`}
           </button>

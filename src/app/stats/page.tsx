@@ -58,23 +58,27 @@ export default function StatsPage() {
     <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Progress &amp; Reports</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Stats &amp; Reports</h1>
           <p className="text-xs text-muted-foreground">
-            Unlimited monthly archives, 21-muscle ACWR recovery, and Rep-Max ladders.
+            Unlimited monthly archives, 21-muscle recovery readiness, and Rep-Max ladders.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setGymSheetOpen(true)}
-          className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-semibold inline-flex items-center gap-1.5"
+          className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-semibold inline-flex items-center gap-1.5 text-foreground"
         >
           <Dumbbell className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
           <span>Gym Profiles</span>
         </button>
       </header>
 
-      <nav aria-label="Progress sections" className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
+      <div
+        role="tablist"
+        aria-label="Stats sections"
+        className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+      >
         {(
           [
             ['reports', 'Monthly Reports', BarChart3],
@@ -85,9 +89,10 @@ export default function StatsPage() {
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
             onClick={() => setTab(id)}
-            aria-pressed={tab === id}
-            className={`touch-target px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 ${
+            className={`touch-target px-3.5 py-2 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
               tab === id ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -95,7 +100,7 @@ export default function StatsPage() {
             <span>{label}</span>
           </button>
         ))}
-      </nav>
+      </div>
 
       {tab === 'reports' ? (
         <MonthlyReportView
