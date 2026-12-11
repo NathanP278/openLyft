@@ -263,23 +263,23 @@ export function ExercisePickerSheet({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setFavouritesOnly((v) => !v)}
               aria-pressed={favouritesOnly}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                favouritesOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
+              className={`touch-target h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center transition-colors ${
+                favouritesOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
               }`}
             >
-              Favourites
+              Favorites
             </button>
             <button
               type="button"
               onClick={() => setUsedOnly((v) => !v)}
               aria-pressed={usedOnly}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                usedOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
+              className={`touch-target h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center transition-colors ${
+                usedOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
               }`}
             >
               Already Used
@@ -288,7 +288,7 @@ export function ExercisePickerSheet({
               aria-label="Filter by muscle"
               value={muscleFilter}
               onChange={(e) => setMuscleFilter(e.target.value as MuscleSlug | '')}
-              className="liquid-pill-glass px-3 py-1.5 rounded-full text-xs text-foreground"
+              className="touch-target liquid-pill-glass h-9 px-3.5 rounded-full !text-xs font-medium text-foreground"
             >
               <option value="">All Muscles</option>
               {MUSCLES_21.map((m) => (
@@ -301,12 +301,12 @@ export function ExercisePickerSheet({
               aria-label="Filter by equipment"
               value={equipmentFilter}
               onChange={(e) => setEquipmentFilter(e.target.value as EquipmentKind | '')}
-              className="liquid-pill-glass px-3 py-1.5 rounded-full text-xs text-foreground"
+              className="touch-target liquid-pill-glass h-9 px-3.5 rounded-full !text-xs font-medium text-foreground"
             >
               <option value="">All Equipment</option>
               {EQUIPMENT_OPTIONS.map((eq) => (
                 <option key={eq} value={eq}>
-                  {eq}
+                  {eq.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                 </option>
               ))}
             </select>
@@ -342,12 +342,12 @@ export function ExercisePickerSheet({
                   <button
                     type="button"
                     onClick={(e) => void toggleFavourite(ex.id, e)}
-                    aria-label={`${isFav ? 'Unfavourite' : 'Favourite'} ${ex.name}`}
+                    aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
                     aria-pressed={isFav}
-                    className="touch-target w-9 h-9 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-amber-400"
+                    className="touch-target w-9 h-9 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-amber"
                   >
                     <Star
-                      className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`}
+                      className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`}
                       aria-hidden="true"
                     />
                   </button>

@@ -25,25 +25,31 @@ export function CalisthenicsLadderStrip({
       <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Calisthenics Progression Ladders
       </h2>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {CALISTHENICS_LADDERS.map((ladder) => (
-          <button
-            key={ladder.id}
-            type="button"
-            aria-pressed={activeLadderId === ladder.id}
-            onClick={() =>
-              setActiveLadderId((cur) => (cur === ladder.id ? null : ladder.id))
-            }
-            className={`rounded-2xl px-3.5 py-2.5 text-left shrink-0 space-y-0.5 ${
-              activeLadderId === ladder.id ? 'liquid-pill-primary' : 'surface-glass-card'
-            }`}
-          >
-            <p className="text-xs font-semibold">{ladder.name}</p>
-            <p className="text-[11px] opacity-80 tabular-nums">
-              {ladder.steps.length} rungs
-            </p>
-          </button>
-        ))}
+      <div className="relative">
+        <div className="flex gap-2 overflow-x-auto pb-1 pr-10">
+          {CALISTHENICS_LADDERS.map((ladder) => (
+            <button
+              key={ladder.id}
+              type="button"
+              aria-pressed={activeLadderId === ladder.id}
+              onClick={() =>
+                setActiveLadderId((cur) => (cur === ladder.id ? null : ladder.id))
+              }
+              className={`touch-target rounded-2xl px-3.5 py-2.5 text-left shrink-0 space-y-0.5 transition-colors ${
+                activeLadderId === ladder.id ? 'liquid-pill-primary' : 'surface-glass-card hover:border-border-focus/80'
+              }`}
+            >
+              <p className="text-xs font-semibold">{ladder.name}</p>
+              <p className="text-[11px] opacity-80 tabular-nums">
+                {ladder.steps.length} rungs
+              </p>
+            </button>
+          ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent"
+        />
       </div>
 
       {activeLadder ? (
