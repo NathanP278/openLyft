@@ -13,10 +13,43 @@ import type {
 
 const FORGOTTEN_IDLE_THRESHOLD_MS = 30 * 60_000;
 
+function getLatestCompletedSetAt(
+  draft: Pick<ActiveWorkoutDraft, 'startedAt' | 'exercises'>,
+): number {
+  let latest = draft.startedAt;
+  for (const ex of draft.exercises) {
+    for (const s of ex.sets) {
+      if (s.done && s.completedAt && s.completedAt > latest) {
+        latest = s.completedAt;
+      }
+    }
+  }
+  return latest;
+}
+
 export function computeActiveDurationSec(
-  draft: Pick<ActiveWorkoutDraft, 'startedAt' | 'pausedAt' | 'pausedSec'>,
+  draft: Pick<ActiveWorkoutDraft, 'startedAt' | 'pausedAt' | 'pausedSec' | 'pausedSecAtLastSet'> & {
+    exercises?: ActiveWorkoutDraft['exercises'];
+  },
   refNow: number = Date.now(),
+  opts?: { trimmedToLastSet?: boolean },
 ): { durationSec: number; totalPausedSec: number } {
+  const latestSetAt = draft.exercises
+    ? getLatestCompletedSetAt({ startedAt: draft.startedAt, exercises: draft.exercises })
+    : null;
+  const isTrimmed =
+    Boolean(opts?.trimmedToLastSet) ||
+    (latestSetAt !== null && latestSetAt > draft.startedAt && refNow <= latestSetAt);
+
+  if (isTrimmed && draft.pausedSecAtLastSet !== undefined) {
+    const totalPausedSec = Math.max(0, draft.pausedSecAtLastSet);
+    const rawElapsedSec = Math.max(0, Math.round((refNow - draft.startedAt) / 1000));
+    return {
+      durationSec: Math.max(0, rawElapsedSec - totalPausedSec),
+      totalPausedSec,
+    };
+  }
+
   const activePauseSec = draft.pausedAt
     ? Math.max(0, Math.round((refNow - draft.pausedAt) / 1000))
     : 0;

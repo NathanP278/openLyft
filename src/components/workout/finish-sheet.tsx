@@ -62,7 +62,9 @@ function FinishSheetInner({
   const effectiveFinishedAt = trimToLastSet
     ? forgotten.suggestedFinishedAt
     : openedAt;
-  const { durationSec: elapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt);
+  const { durationSec: elapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt, {
+    trimmedToLastSet: trimToLastSet,
+  });
   const workingSets = countWorkingSets(draft);
   const volumeKg = computeWorkingVolumeKg(draft);
 

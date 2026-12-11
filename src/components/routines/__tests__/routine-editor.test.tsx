@@ -80,6 +80,11 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     fireEvent.click(incBtn);
     expect(screen.getByTestId('routine-live-heatmap').textContent).toContain('4');
 
+    // Open expanded slot options and edit Hold (sec) duration
+    fireEvent.click(screen.getByRole('button', { name: /more options for barbell bench press/i }));
+    const holdInput = screen.getByLabelText(/hold \(sec\)/i);
+    fireEvent.change(holdInput, { target: { value: '45' } });
+
     // Save routine -> persists Zod-valid Routine and triggers prefetchRoutineArt
     fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
 
@@ -89,6 +94,7 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
       expect(() => RoutineSchema.parse(stored[0])).not.toThrow();
       expect(stored[0].name).toBe('Push A');
       expect(stored[0].slots[0].sets).toBe(4);
+      expect(stored[0].slots[0].targetDurationSec).toBe(45);
     });
 
     expect(catalogClient.prefetchRoutineArt).toHaveBeenCalledWith(['barbell-bench-press']);

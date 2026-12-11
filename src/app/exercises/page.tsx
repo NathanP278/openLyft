@@ -7,7 +7,7 @@ import { db, generateId } from '@/lib/db/openlift-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
-import { CALISTHENICS_LADDERS } from '@/lib/routines/starters';
+import { CalisthenicsLadderStrip } from '@/components/exercises/calisthenics-ladder-strip';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { BodyMap } from '@/components/muscles/body-map';
 import {
@@ -133,6 +133,10 @@ export default function ExercisesPage() {
     setSelected(record);
   };
 
+  const combinedById = useMemo(
+    () => new Map(combined.map((ex) => [ex.id, ex])),
+    [combined],
+  );
   const selectedMapValues = useMemo(() => {
     if (!selected) return {};
     const vals: Partial<Record<MuscleSlug, number>> = { [selected.primaryMuscle]: 1 };
@@ -283,26 +287,10 @@ export default function ExercisesPage() {
 
       {/* Calisthenics Ladders Preview when module active */}
       {settings?.modules.calisthenics !== false && !query && !muscle && !equipment ? (
-        <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Calisthenics Progression Ladders
-          </h2>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {CALISTHENICS_LADDERS.slice(0, 6).map((ladder) => (
-              <button
-                key={ladder.id}
-                type="button"
-                onClick={() => setQuery(ladder.steps[0].name)}
-                className="surface-glass-card rounded-2xl px-3.5 py-2.5 text-left shrink-0 space-y-0.5"
-              >
-                <p className="text-xs font-semibold text-foreground">{ladder.name}</p>
-                <p className="text-[11px] text-muted-foreground tabular-nums">
-                  {ladder.steps.length} rungs
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
+        <CalisthenicsLadderStrip
+          catalogById={combinedById}
+          onSelectExercise={setSelected}
+        />
       ) : null}
 
       {/* Exercise List */}

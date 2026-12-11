@@ -436,4 +436,41 @@ describe('active workout session engine & training-day materializer', () => {
     expect(diff.updatedRoutine.slots[0].exerciseId).toBe('dumbbell-fly');
     expect(diff.updatedRoutine.slots[0].sets).toBe(4);
   });
+
+  it('ignores pauses taken after the last completed set when trimming forgotten end time', async () => {
+    const baseDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 0,
+      pausedAt: null,
+      pausedSec: 120, // 2 min pause BEFORE last completed set
+      name: 'Push',
+      updatedAt: 0,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Bench',
+          sets: [
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: false },
+          ],
+        },
+      ],
+    };
+
+    // Complete final set at t = 30 min (1,800,000 ms)
+    const { draft: afterSet } = toggleSetDone(baseDraft, 0, 0, { now: 1_800_000 });
+    expect(afterSet.pausedSecAtLastSet).toBe(120);
+
+    // User forgets to finish, pauses for 20 min (1200s) AFTER the last set
+    const afterLatePause: ActiveWorkoutDraft = {
+      ...afterSet,
+      pausedSec: 120 + 1200,
+    };
+
+    // Trimming finishedAt back to 1,800,000 should only subtract the 120s pause taken before the last set (duration = 1680s, NOT 480s)
+    const saved = await finishActiveWorkout(afterLatePause, { finishedAt: 1_800_000 });
+    expect(saved.pausedSec).toBe(120);
+    expect(saved.durationSec).toBe(1680);
+  });
 });
