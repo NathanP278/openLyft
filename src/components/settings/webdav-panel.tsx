@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { HardDrive, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { GlassSwitch } from '@/components/ui/glass-switch';
 import {
   clearWebdavConfigLocal,
   listWebdavBackups,
@@ -100,19 +101,19 @@ export function WebdavPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <HardDrive className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold">WebDAV Daily Backup</h2>
+          <HardDrive className="h-4 w-4 text-cobalt" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-foreground">WebDAV Daily Backup</h2>
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-          <ShieldCheck className="h-3.5 w-3.5" />
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Device-only secret
         </span>
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground leading-relaxed">
         Backs up directly from your browser to Nextcloud, ownCloud, Koofr, or a NAS (retains 14 daily
         snapshots). Credentials stay in device localStorage and are never synced or exported.
       </p>
@@ -120,30 +121,34 @@ export function WebdavPanel() {
       <div className="grid gap-2.5 sm:grid-cols-2">
         <input
           type="url"
+          aria-label="WebDAV URL"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://dav.example.com/openlyft/"
-          className="sm:col-span-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs"
+          className="liquid-input-well sm:col-span-2 rounded-xl px-3.5 py-2 text-xs text-foreground"
         />
         <input
           type="text"
+          aria-label="WebDAV username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="WebDAV username"
-          className="rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs"
+          className="liquid-input-well rounded-xl px-3.5 py-2 text-xs text-foreground"
         />
         <input
           type="password"
+          aria-label="WebDAV app password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="App password (stored on this device only)"
-          className="rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs"
+          className="liquid-input-well rounded-xl px-3.5 py-2 text-xs text-foreground"
         />
       </div>
 
-      <label className="flex items-center gap-2 text-xs cursor-pointer">
-        <input
-          type="checkbox"
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs font-medium text-foreground">Automatic daily backup on app open</span>
+        <GlassSwitch
+          ariaLabel="Automatic daily backup on app open"
           checked={daily}
           onChange={() => {
             const next = !daily;
@@ -156,17 +161,15 @@ export function WebdavPanel() {
               }
             }
           }}
-          className="h-4 w-4 accent-primary rounded"
         />
-        Automatic daily backup on app open
-      </label>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleSave}
-          className="rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+          className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground disabled:opacity-45"
         >
           Save
         </button>
@@ -174,7 +177,7 @@ export function WebdavPanel() {
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleTest}
-          className="rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+          className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground disabled:opacity-45"
         >
           Test Connection
         </button>
@@ -182,9 +185,9 @@ export function WebdavPanel() {
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleBackupNow}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+          className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
           Back Up Now
         </button>
         {enabled && (
@@ -192,9 +195,9 @@ export function WebdavPanel() {
             type="button"
             disabled={busy}
             onClick={handleClear}
-            className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs text-destructive hover:bg-destructive/10"
+            className="touch-target inline-flex items-center gap-1 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-destructive"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Disconnect
           </button>
         )}
@@ -207,14 +210,14 @@ export function WebdavPanel() {
             {snapshots.map((snap) => (
               <div
                 key={snap.name}
-                className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl bg-surface-sub/60 px-3 py-2 text-xs"
               >
                 <span className="font-mono truncate">{snap.name}</span>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => handleRestore(snap.name)}
-                  className="text-primary font-semibold hover:underline shrink-0"
+                  className="touch-target text-cobalt font-semibold hover:underline shrink-0"
                 >
                   Restore (Merge)
                 </button>

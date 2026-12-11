@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Bell, Sliders, Volume2 } from 'lucide-react';
+import { Bell, Monitor, Moon, Sliders, Sun, Volume2 } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import {
   applyGoalPreset,
   GOAL_PRESET_ORDER,
   GOAL_PRESETS,
 } from '@/lib/settings/modules';
+import { useOptionalTheme, type Theme } from '@/components/theme/theme-provider';
+import { GlassSwitch } from '@/components/ui/glass-switch';
 import type { FeatureModules, GoalPresetId, UserSettings } from '@/types/settings';
 
 const MODULE_META: Array<{ key: keyof FeatureModules; label: string; desc: string }> = [
@@ -44,6 +46,7 @@ export interface ModulesPanelProps {
 }
 
 export function ModulesPanel({ settings }: ModulesPanelProps) {
+  const themeCtx = useOptionalTheme();
   const [pushState, setPushState] = useState<{ supported: boolean; publicKey: string | null }>({
     supported: false,
     publicKey: null,
@@ -116,13 +119,13 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
   }
 
   return (
-    <section className="surface-glass-card rounded-2xl p-4 space-y-5">
+    <section className="surface-glass-card rounded-3xl p-5 space-y-5">
       <div className="flex items-center gap-2">
-        <Sliders className="h-4 w-4 text-primary" />
-        <h2 className="text-base font-semibold">Goal Presets &amp; Feature Modules</h2>
+        <Sliders className="h-4 w-4 text-cobalt" aria-hidden="true" />
+        <h2 className="text-base font-semibold text-foreground">Goal Presets &amp; Feature Modules</h2>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Training goal presets">
         {GOAL_PRESET_ORDER.map((id) => {
           const preset = GOAL_PRESETS[id];
           const active = settings.goalPreset === id;
@@ -130,11 +133,12 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             <button
               key={id}
               type="button"
+              aria-pressed={active}
               onClick={() => handlePreset(id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`touch-target rounded-full px-3.5 py-2 text-xs font-medium ${
                 active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted/60 text-foreground hover:bg-muted'
+                  ? 'liquid-pill-primary'
+                  : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
               }`}
             >
               {preset.label}
@@ -145,49 +149,89 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
 
       <div className="divide-y divide-border/50">
         {MODULE_META.map((mod) => (
-          <label
+          <div
             key={mod.key}
-            className="flex items-center justify-between gap-3 py-2.5 cursor-pointer"
+            className="flex items-center justify-between gap-3 py-3"
           >
-            <div>
-              <div className="text-sm font-medium">{mod.label}</div>
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-foreground">{mod.label}</div>
               <div className="text-xs text-muted-foreground">{mod.desc}</div>
             </div>
-            <input
-              type="checkbox"
-              aria-label={mod.label}
+            <GlassSwitch
+              ariaLabel={mod.label}
               checked={settings.modules[mod.key]}
-              onChange={() => handleModuleToggle(mod.key)}
-              className="h-5 w-5 accent-primary rounded"
+              onChange={() => void handleModuleToggle(mod.key)}
             />
-          </label>
+          </div>
         ))}
       </div>
 
-      <div className="border-t border-border/50 pt-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Volume2 className="h-4 w-4 text-primary" />
-          <span>Units, Floor &amp; Audio</span>
+      <div className="border-t border-border/50 pt-4 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <Volume2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
+          <span>Appearance, Units &amp; Floor</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div className="space-y-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-sm">
+          {themeCtx && (
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Appearance Theme</span>
+              <div
+                role="group"
+                aria-label="Appearance theme"
+                className="flex gap-1 rounded-full p-1 surface-glass-pill"
+              >
+                {(
+                  [
+                    ['dark', 'Dark', Moon],
+                    ['light', 'Light', Sun],
+                    ['system', 'Auto', Monitor],
+                  ] as ReadonlyArray<readonly [Theme, string, React.ComponentType<{ className?: string }>]>
+                ).map(([id, label, Icon]) => {
+                  const active = themeCtx.theme === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => themeCtx.setTheme(id)}
+                      className={`touch-target flex-1 rounded-full py-1.5 px-2 text-xs font-semibold inline-flex items-center justify-center gap-1 ${
+                        active
+                          ? 'liquid-pill-primary'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">Weight Unit</span>
-            <div className="flex gap-1.5">
+            <div
+              role="group"
+              aria-label="Weight unit"
+              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+            >
               {(['kg', 'lb'] as const).map((u) => (
                 <button
                   key={u}
                   type="button"
+                  aria-pressed={settings.weightUnit === u}
                   onClick={() =>
                     updateSettings({
                       weightUnit: u,
                       unitSystem: u === 'lb' ? 'imperial' : 'metric',
                     })
                   }
-                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold uppercase ${
+                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold uppercase ${
                     settings.weightUnit === u
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted/60 text-foreground'
+                      ? 'liquid-pill-primary'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {u}
@@ -196,18 +240,23 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">Effort Scale</span>
-            <div className="flex gap-1.5">
+            <div
+              role="group"
+              aria-label="Effort scale"
+              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+            >
               {(['rir', 'rpe'] as const).map((scale) => (
                 <button
                   key={scale}
                   type="button"
+                  aria-pressed={(settings.effortScale ?? 'rir') === scale}
                   onClick={() => updateSettings({ effortScale: scale })}
-                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold uppercase ${
+                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold uppercase ${
                     (settings.effortScale ?? 'rir') === scale
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted/60 text-foreground'
+                      ? 'liquid-pill-primary'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {scale}
@@ -216,18 +265,23 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">Body Map Silhouette</span>
-            <div className="flex gap-1.5">
+            <div
+              role="group"
+              aria-label="Body map silhouette"
+              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+            >
               {(['male', 'female'] as const).map((sex) => (
                 <button
                   key={sex}
                   type="button"
+                  aria-pressed={settings.bodyMapSex === sex}
                   onClick={() => updateSettings({ bodyMapSex: sex })}
-                  className={`flex-1 rounded-lg py-1.5 text-xs font-semibold capitalize ${
+                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold capitalize ${
                     settings.bodyMapSex === sex
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted/60 text-foreground'
+                      ? 'liquid-pill-primary'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {sex}
@@ -236,8 +290,8 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             </div>
           </div>
 
-          <label className="space-y-1">
-            <span className="text-xs text-muted-foreground">Default Rest (sec)</span>
+          <label className="space-y-1.5 block">
+            <span className="text-xs text-muted-foreground block">Default Rest (sec)</span>
             <input
               type="number"
               min={15}
@@ -265,55 +319,55 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
               }}
-              className="w-full rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-xs tabular-nums"
+              className="liquid-input-well w-full rounded-xl px-3.5 py-2 text-xs text-foreground tabular-nums"
             />
           </label>
         </div>
 
-        <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
-          <div>
-            <div className="text-sm font-medium">Keep Screen Awake (Wake Lock)</div>
-            <div className="text-xs text-muted-foreground">Prevent screen dimming during active workouts</div>
+        <div className="divide-y divide-border/50 pt-1">
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Keep Screen Awake (Wake Lock)</div>
+              <div className="text-xs text-muted-foreground">Prevent screen dimming during active workouts</div>
+            </div>
+            <GlassSwitch
+              ariaLabel="Keep Screen Awake"
+              checked={settings.wakeLockEnabled}
+              onChange={() => void updateSettings({ wakeLockEnabled: !settings.wakeLockEnabled })}
+            />
           </div>
-          <input
-            type="checkbox"
-            checked={settings.wakeLockEnabled}
-            onChange={() => updateSettings({ wakeLockEnabled: !settings.wakeLockEnabled })}
-            className="h-5 w-5 accent-primary rounded"
-          />
-        </label>
 
-        <label className="flex items-center justify-between gap-3 cursor-pointer">
-          <div>
-            <div className="text-sm font-medium">Respect Silent Switch (Web Audio)</div>
-            <div className="text-xs text-muted-foreground">Uses music-safe Web Audio chimes without pausing podcasts</div>
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Respect Silent Switch (Web Audio)</div>
+              <div className="text-xs text-muted-foreground">Uses music-safe Web Audio chimes without pausing podcasts</div>
+            </div>
+            <GlassSwitch
+              ariaLabel="Respect Silent Switch"
+              checked={settings.audioRespectSilentSwitch}
+              onChange={() =>
+                void updateSettings({ audioRespectSilentSwitch: !settings.audioRespectSilentSwitch })
+              }
+            />
           </div>
-          <input
-            type="checkbox"
-            checked={settings.audioRespectSilentSwitch}
-            onChange={() =>
-              updateSettings({ audioRespectSilentSwitch: !settings.audioRespectSilentSwitch })
-            }
-            className="h-5 w-5 accent-primary rounded"
-          />
-        </label>
+        </div>
 
         {pushState.supported && (
-          <div className="rounded-xl border border-border/50 p-3 flex items-center justify-between gap-3">
+          <div className="rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-start gap-2">
-              <Bell className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+              <Bell className="h-4 w-4 text-cobalt mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <div className="text-sm font-medium">Background Web Push Rest Timer</div>
+                <div className="text-sm font-medium text-foreground">Background Web Push Rest Timer</div>
                 <div className="text-xs text-muted-foreground">
                   Self-hosted VAPID push alert when your phone screen is locked
                 </div>
-                {pushMsg && <div className="text-xs text-primary mt-1">{pushMsg}</div>}
+                {pushMsg && <div className="text-xs text-cobalt mt-1">{pushMsg}</div>}
               </div>
             </div>
             <button
               type="button"
               onClick={handleEnableWebPush}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shrink-0"
+              className="touch-target rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold shrink-0"
             >
               {pushSubscribed ? 'Enabled' : 'Enable'}
             </button>

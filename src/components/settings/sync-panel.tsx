@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Cloud, CloudOff, Lock, RefreshCw } from 'lucide-react';
+import { GlassSwitch } from '@/components/ui/glass-switch';
 import {
   isLocalOnlyMode,
   isServerLocalOnlyEnv,
@@ -75,35 +76,33 @@ export function SyncPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
+    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {localOnly ? <CloudOff className="h-4 w-4 text-muted-foreground" /> : <Cloud className="h-4 w-4 text-primary" />}
-          <h2 className="text-base font-semibold">Cloud Sync &amp; Local-Only Mode</h2>
+          {localOnly ? <CloudOff className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> : <Cloud className="h-4 w-4 text-cobalt" aria-hidden="true" />}
+          <h2 className="text-base font-semibold text-foreground">Cloud Sync &amp; Local-Only Mode</h2>
         </div>
-        <span className="rounded-full bg-muted/70 px-2.5 py-0.5 text-[11px] font-medium">
+        <span className="surface-glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-medium text-foreground">
           {localOnly ? 'Local-Only' : 'Sync Ready'}
         </span>
       </div>
 
-      <label className="flex items-center justify-between gap-3 cursor-pointer">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="text-sm font-medium">Local-Only Mode</div>
+          <div className="text-sm font-medium text-foreground">Local-Only Mode</div>
           <div className="text-xs text-muted-foreground">
             {serverLockedLocal
               ? 'Enforced by server LOCAL_ONLY environment variable.'
               : 'Keep 100% of data on this device with zero cloud sync calls.'}
           </div>
         </div>
-        <input
-          type="checkbox"
-          aria-label="Local-Only Mode"
+        <GlassSwitch
+          ariaLabel="Local-Only Mode"
           disabled={serverLockedLocal}
           checked={localOnly}
           onChange={handleToggleLocalOnly}
-          className="h-5 w-5 accent-primary rounded"
         />
-      </label>
+      </div>
 
       {!localOnly && (
         <div className="space-y-3">
@@ -111,28 +110,29 @@ export function SyncPanel() {
             type="button"
             disabled={syncing}
             onClick={handleSyncNow}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             {syncing ? 'Syncing…' : 'Sync Now'}
           </button>
 
           {needsPassphrase && (
-            <form onSubmit={handleUnlock} className="flex gap-2">
-              <div className="relative flex-1">
-                <Lock className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+            <form onSubmit={handleUnlock} className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Lock className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
                 <input
                   type="password"
+                  aria-label="Sync access passphrase"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="Enter sync access key (SYNC_ACCESS_KEY)"
-                  className="w-full rounded-xl border border-border/60 bg-background/60 pl-8 pr-3 py-2 text-xs"
+                  className="liquid-input-well w-full rounded-xl pl-8 pr-3 py-2 text-xs text-foreground"
                 />
               </div>
               <button
                 type="submit"
                 disabled={syncing}
-                className="rounded-xl bg-secondary px-3 py-2 text-xs font-semibold"
+                className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-semibold text-foreground shrink-0"
               >
                 Unlock
               </button>

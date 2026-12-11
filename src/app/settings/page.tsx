@@ -26,8 +26,8 @@ export default function SettingsPage() {
 
   if (!settings) {
     return (
-      <div className="mx-auto max-w-3xl p-4 sm:p-6">
-        <div className="surface-glass-card rounded-2xl p-6 text-sm text-muted-foreground">
+      <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+        <div className="surface-glass-card rounded-3xl p-6 text-sm text-muted-foreground">
           Loading settings…
         </div>
       </div>
@@ -37,21 +37,21 @@ export default function SettingsPage() {
   const activeGym = gymProfiles.find((g) => g.id === settings.activeGymId) ?? null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6 pb-28">
+    <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Customize modules, equipment profiles, offline sync, backups, and openSuite integration.
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Settings</h1>
+        <p className="text-xs text-muted-foreground">
+          Customize training modules, appearance, equipment profiles, sync, and backups.
         </p>
       </header>
 
       <ModulesPanel settings={settings} />
 
-      <section className="surface-glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Dumbbell className="h-4 w-4 text-primary shrink-0" />
-          <div>
-            <h2 className="text-base font-semibold">Gym Equipment Profiles</h2>
+      <section className="surface-glass-card rounded-3xl p-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Dumbbell className="h-4 w-4 text-cobalt shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-foreground">Gym Equipment Profiles</h2>
             <p className="text-xs text-muted-foreground">
               {activeGym
                 ? `Active: ${activeGym.name} (${activeGym.plateUnit.toUpperCase()} plates)`
@@ -62,24 +62,31 @@ export default function SettingsPage() {
         <button
           type="button"
           onClick={() => setGymSheetOpen(true)}
-          className="rounded-xl bg-muted/70 px-3.5 py-2 text-xs font-semibold hover:bg-muted shrink-0"
+          className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-semibold text-foreground shrink-0"
         >
           Manage Gyms
         </button>
       </section>
 
-      <SyncPanel />
-      <SuiteBridgePanel settings={settings} />
-      <OfflineArtPanel />
-      <WebdavPanel />
-      <BackupPanel
-        weightUnit={settings.weightUnit}
-        onOpenImportWizard={() => setImportOpen(true)}
-      />
+      <div className="space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-1">
+          Sync, Offline &amp; Data Portability
+        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <SyncPanel />
+          <OfflineArtPanel />
+          <SuiteBridgePanel settings={settings} />
+          <WebdavPanel />
+        </div>
+        <BackupPanel
+          weightUnit={settings.weightUnit}
+          onOpenImportWizard={() => setImportOpen(true)}
+        />
+      </div>
 
-      <footer className="surface-glass-card rounded-2xl p-4 space-y-1.5 text-xs text-muted-foreground">
+      <footer className="surface-glass-card rounded-3xl p-5 space-y-1.5 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
-          <HeartHandshake className="h-4 w-4 text-primary" />
+          <HeartHandshake className="h-4 w-4 text-cobalt" aria-hidden="true" />
           <span>openLyft · GNU AGPL-3.0-or-later</span>
         </div>
         <p>

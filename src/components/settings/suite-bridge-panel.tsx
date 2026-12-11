@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Download, ExternalLink, Link2, Upload } from 'lucide-react';
+import { GlassSwitch } from '@/components/ui/glass-switch';
 import { db } from '@/lib/db/openlyft-db';
 import { isLocalOnlyMode } from '@/lib/db/cloud-sync';
 import {
@@ -174,67 +175,65 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         : 'Tier 3 · Local File Handoff';
 
   return (
-    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Link2 className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold">openSuite Link (openCalory)</h2>
+          <Link2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-foreground">openSuite Link (openCalory)</h2>
         </div>
-        <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-[11px] font-semibold">
+        <span className="surface-glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-cobalt">
           {tierLabel}
         </span>
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground leading-relaxed">
         Sync bodyweight &amp; training days with your sibling <strong>openCalory</strong> deployment.
         Nutrition stays in openCalory; server bridge secrets live strictly in server environment variables.
       </p>
 
       {effectiveMode === 'rest-bridge' && (
-        <div className="space-y-3 rounded-xl border border-border/50 p-3">
+        <div className="space-y-3 rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5">
           {status.peerHost && (
             <div className="text-xs text-muted-foreground">
               Connected peer: <span className="font-mono text-foreground">{status.peerHost}</span>
             </div>
           )}
-          <div className="flex flex-wrap gap-4 text-xs">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-foreground font-medium">Sync bodyweight</span>
+              <GlassSwitch
+                ariaLabel="Sync bodyweight"
                 checked={settings.suiteBridge.syncWeight}
                 onChange={() =>
-                  updateBridgePref({ syncWeight: !settings.suiteBridge.syncWeight })
+                  void updateBridgePref({ syncWeight: !settings.suiteBridge.syncWeight })
                 }
-                className="h-4 w-4 accent-primary rounded"
               />
-              Sync bodyweight
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-foreground font-medium">Push training days</span>
+              <GlassSwitch
+                ariaLabel="Push training days"
                 checked={settings.suiteBridge.pushTrainingDays}
                 onChange={() =>
-                  updateBridgePref({ pushTrainingDays: !settings.suiteBridge.pushTrainingDays })
+                  void updateBridgePref({ pushTrainingDays: !settings.suiteBridge.pushTrainingDays })
                 }
-                className="h-4 w-4 accent-primary rounded"
               />
-              Push training days
-            </label>
+            </div>
           </div>
           <button
             type="button"
             disabled={syncing}
             onClick={handleRestBridgeSync}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
           >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
             {syncing ? 'Syncing with openCalory…' : 'Sync openSuite Now'}
           </button>
         </div>
       )}
 
       {effectiveMode === 'shared-db' && (
-        <div className="rounded-xl border border-border/50 p-3 text-xs text-muted-foreground">
+        <div className="rounded-2xl border border-border/50 bg-surface-sub/40 p-3 text-xs text-muted-foreground">
           Detected shared <code className="font-mono">food_logs</code> and{' '}
           <code className="font-mono">weight_logs</code> tables in your Turso database. Bodyweight and
           training days share automatically on every cloud sync.
@@ -249,13 +248,13 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
           <button
             type="button"
             onClick={handleExportHandoff}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted"
+            className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export Weight Handoff JSON
           </button>
-          <label className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer">
-            <Upload className="h-3.5 w-3.5" />
+          <label className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground cursor-pointer">
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Import openCalory Weights
             <input
               type="file"
@@ -266,26 +265,27 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
           </label>
         </div>
 
-        <div className="flex gap-2 pt-1">
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
           <input
             type="url"
+            aria-label="openCalory URL"
             value={deepLinkOrigin}
             onChange={(e) => setDeepLinkOrigin(e.target.value)}
             placeholder="https://your-opencalory-url.example"
-            className="flex-1 rounded-xl border border-border/60 bg-background/60 px-3 py-1.5 text-xs"
+            className="liquid-input-well flex-1 min-w-0 rounded-xl px-3.5 py-2 text-xs text-foreground"
           />
           <button
             type="button"
             onClick={handleOpenDeepLink}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-1.5 text-xs font-medium hover:bg-muted shrink-0"
+            className="touch-target inline-flex items-center justify-center gap-1.5 rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground shrink-0"
           >
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             Send Latest Weight
           </button>
         </div>
       </div>
 
-      {feedback && <p className="text-xs text-primary">{feedback}</p>}
+      {feedback && <p className="text-xs text-cobalt">{feedback}</p>}
     </section>
   );
 }
