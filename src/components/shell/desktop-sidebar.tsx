@@ -28,7 +28,7 @@ interface SidebarNavItem {
 const SIDEBAR_ITEMS: SidebarNavItem[] = [
   { label: 'Home', href: '/', icon: LayoutGrid },
   { label: 'Routines', href: '/routines', icon: ClipboardList },
-  { label: 'Progress', href: '/stats', icon: TrendingUp },
+  { label: 'Stats', href: '/stats', icon: TrendingUp },
   { label: 'Exercises', href: '/exercises', icon: Dumbbell },
   { label: 'Settings', href: '/settings', icon: Settings },
 ];
@@ -73,7 +73,7 @@ export function DesktopSidebar({ onQuickStart }: DesktopSidebarProps) {
             <div className="text-sm font-bold tracking-tight text-foreground leading-none">
               openLyft
             </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
+            <div className="text-[11px] text-foreground/75 mt-0.5 truncate">
               Strength Cockpit
             </div>
           </div>
@@ -144,10 +144,10 @@ export function DesktopSidebar({ onQuickStart }: DesktopSidebarProps) {
         whileHover={{ scale: 1.02, y: -1 }}
         whileTap={{ scale: 0.96 }}
         transition={SPRING_SNAPPY}
-        className="w-full px-3.5 py-2 rounded-full liquid-pill-glass text-[11px] text-muted-foreground hover:text-foreground flex items-center justify-between"
+        className="touch-target w-full min-h-[40px] px-3.5 py-2 rounded-full liquid-pill-glass text-xs text-muted-foreground hover:text-foreground flex items-center justify-between"
       >
         <span>Command Menu</span>
-        <span className="font-mono text-[10px]">⌘K</span>
+        <span className="font-mono text-[11px]">⌘K</span>
       </motion.button>
     </aside>
   );

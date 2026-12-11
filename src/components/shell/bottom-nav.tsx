@@ -87,7 +87,7 @@ export function BottomNav({ onQuickStart }: BottomNavProps) {
             }`}
           />
         </span>
-        <span className="text-[10px] sm:text-[11px] tracking-tight whitespace-nowrap">
+        <span className="text-[11px] tracking-tight whitespace-nowrap">
           {item.label}
         </span>
       </Link>
@@ -118,7 +118,7 @@ export function BottomNav({ onQuickStart }: BottomNavProps) {
                 whileHover={{ scale: 1.05, y: -1.5 }}
                 whileTap={{ scale: 0.93 }}
                 transition={SPRING_SNAPPY}
-                className="group touch-target w-11 h-11 rounded-full liquid-pill-primary flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+                className="group touch-target w-11 h-11 rounded-full liquid-pill-primary flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <Plus
                   className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:rotate-90"

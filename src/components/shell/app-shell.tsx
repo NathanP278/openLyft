@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LayoutGroup, MotionConfig } from 'motion/react';
 import { Settings } from 'lucide-react';
 import { BottomNav } from './bottom-nav';
+import { CommandPalette } from './command-palette';
 import { DesktopSidebar } from './desktop-sidebar';
 import { UndoToast } from './undo-toast';
 import { OnboardingGate } from '@/components/onboarding/onboarding-gate';
@@ -183,6 +184,7 @@ export function AppShell({ children }: AppShellProps) {
             )}
 
             <OnboardingGate />
+            <CommandPalette />
 
             <main
               style={{ viewTransitionName: 'route-stage' }}
