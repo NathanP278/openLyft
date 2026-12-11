@@ -2,7 +2,7 @@ import { generateId } from '@/lib/db/openlift-db';
 import { formatWeight, round2, type WeightUnit } from '@/lib/units';
 import { updateSetValue } from '@/lib/workout/session-engine';
 import type { PreviousSetHint } from '@/components/workout/set-row';
-import type { CatalogExercise } from '@/types/exercise';
+import type { CatalogExercise, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { ActiveWorkoutDraft, WorkoutSession } from '@/types/workout';
 
@@ -244,6 +244,27 @@ export function updateExerciseUnitSnapshot(
     exercises: draft.exercises.map((e, i) => (i === exIdx ? { ...e, unitSnapshot: unit } : e)),
     updatedAt: Date.now(),
   };
+}
+
+export function resolveKeypadEquipmentProps(
+  exerciseId: string | undefined,
+  equipmentMathEnabled: boolean,
+  configById: Map<string, ExerciseConfig>,
+  catalogById: Map<string, CatalogExercise>,
+  activeGym: GymProfile | null | undefined,
+): { stepValuesKg?: number[]; barKg: number | null } {
+  if (!exerciseId) return { stepValuesKg: undefined, barKg: null };
+  const cfg = configById.get(exerciseId);
+  const meta = catalogById.get(exerciseId);
+  const stepValuesKg =
+    cfg?.stackWeightsKg ??
+    activeGym?.machineStacksKg?.[exerciseId] ??
+    (meta?.equipment === 'dumbbell' ? activeGym?.dumbbellRackKg : undefined) ??
+    undefined;
+  const barKg = equipmentMathEnabled
+    ? (cfg?.barKg ?? (meta?.equipment === 'barbell' ? (activeGym?.barDefaultsKg.barbell ?? 20) : null))
+    : null;
+  return { stepValuesKg, barKg };
 }
 
 export function resolveKeypadDisplayValue(

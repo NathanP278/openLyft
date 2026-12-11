@@ -12,7 +12,6 @@ import {
   Scale,
   Sparkles,
   Target,
-  X,
 } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
@@ -25,11 +24,13 @@ import {
   startWorkoutFromRoutine,
 } from '@/lib/workout/session-engine';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
+import { computeMuscleRecovery } from '@/lib/training/recovery';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { formatWeight, getTodayIsoDate } from '@/lib/units';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
+import { MuscleFocusDialog } from '@/components/workout/muscle-focus-dialog';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine } from '@/types/workout';
 
@@ -46,6 +47,7 @@ export default function HomePage() {
   const [musclePickerOpen, setMusclePickerOpen] = useState(false);
   const [selectedMuscles, setSelectedMuscles] = useState<MuscleSlug[]>([]);
   const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
+  const [recoveryNowMs] = useState<number>(() => Date.now());
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
@@ -114,6 +116,20 @@ export default function HomePage() {
 
   const weeklyGoal = effectiveSettings.weeklyWorkoutGoal ?? 4;
 
+  const recoveryNudge = useMemo(() => {
+    if (!effectiveSettings.modules.recovery || !workouts?.length) return null;
+    const rec = computeMuscleRecovery(
+      workouts,
+      catalogById,
+      effectiveSettings.muscleWeeklyGoals,
+      recoveryNowMs,
+    );
+    const fatigued = Object.values(rec)
+      .filter((m) => m.status === 'fatigued')
+      .sort((a, b) => b.fatigue - a.fatigue)[0];
+    return fatigued ?? null;
+  }, [effectiveSettings.modules.recovery, effectiveSettings.muscleWeeklyGoals, workouts, catalogById, recoveryNowMs]);
+
   const startWithGuard = async (label: string, run: () => Promise<void>) => {
     const existing = await db.activeWorkout.get('current');
     if (existing) {
@@ -179,13 +195,25 @@ export default function HomePage() {
 
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-      {/* Status pills: Weekly Consistency + Latest Bodyweight */}
+      {/* Status pills: Weekly Consistency + Latest Bodyweight + Recovery Nudge */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full surface-glass-pill text-xs font-medium tabular-nums">
-          <CalendarCheck className="w-3.5 h-3.5 text-emerald" aria-hidden="true" />
-          <span className="text-foreground">
-            {trainedThisWeek} / {weeklyGoal} days this week
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full surface-glass-pill text-xs font-medium tabular-nums">
+            <CalendarCheck className="w-3.5 h-3.5 text-emerald" aria-hidden="true" />
+            <span className="text-foreground">
+              {trainedThisWeek} / {weeklyGoal} days this week
+            </span>
+          </div>
+          {recoveryNudge ? (
+            <Link
+              href="/stats"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full surface-glass-pill text-xs font-medium text-amber-400 tabular-nums"
+            >
+              <span>
+                {MUSCLE_METADATA[recoveryNudge.slug].label} {recoveryNudge.readinessPct}% ready
+              </span>
+            </Link>
+          ) : null}
         </div>
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full surface-glass-pill text-xs font-medium tabular-nums">
@@ -357,68 +385,14 @@ export default function HomePage() {
         </section>
       ) : null}
 
-      {/* Tap-a-Muscle Sheet */}
-      {musclePickerOpen ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Tap muscles to train"
-          className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
-          onClick={() => setMusclePickerOpen(false)}
-        >
-          <div
-            className="surface-elevated-sheet w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[88dvh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-foreground">Tap Muscles to Train</h2>
-                <p className="text-xs text-muted-foreground">
-                  Select up to 3 target muscles to generate a session.
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close muscle picker"
-                onClick={() => setMusclePickerOpen(false)}
-                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="max-w-xs mx-auto">
-              <BodyMap
-                mode="volume"
-                sex={effectiveSettings.bodyMapSex}
-                values={Object.fromEntries(selectedMuscles.map((m) => [m, 1]))}
-                selected={selectedMuscles}
-                onSelectMuscle={handleToggleMuscle}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {selectedMuscles.map((slug) => (
-                <span
-                  key={slug}
-                  className="surface-glass-pill px-3 py-1 rounded-full text-xs font-medium text-cobalt"
-                >
-                  {MUSCLE_METADATA[slug].label}
-                </span>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              disabled={selectedMuscles.length === 0}
-              onClick={() => void handleStartMuscleFocus()}
-              className="touch-target w-full py-3 rounded-full liquid-pill-primary text-sm font-semibold disabled:opacity-40"
-            >
-              Start Targeted Workout ({selectedMuscles.length})
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <MuscleFocusDialog
+        open={musclePickerOpen}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        selectedMuscles={selectedMuscles}
+        onToggleMuscle={handleToggleMuscle}
+        onStart={() => void handleStartMuscleFocus()}
+        onClose={() => setMusclePickerOpen(false)}
+      />
 
       <ActiveSessionConflictDialog
         open={Boolean(pendingStart)}

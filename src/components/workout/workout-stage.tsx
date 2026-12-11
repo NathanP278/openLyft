@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import {
@@ -20,8 +18,14 @@ import { useTimerStore } from '@/lib/pwa/timer-store';
 import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import { formatWeight, type WeightUnit } from '@/lib/units';
+import type { WeightUnit } from '@/lib/units';
 import { ExerciseCard } from '@/components/workout/exercise-card';
+import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
+import {
+  EmptyWorkoutView,
+  WorkoutStageActions,
+  WorkoutStageHeader,
+} from '@/components/workout/workout-stage-bars';
 import { KeypadSheet } from '@/components/workout/keypad-sheet';
 import { RestBar } from '@/components/workout/rest-bar';
 import { PocketLock } from '@/components/workout/pocket-lock';
@@ -39,6 +43,7 @@ import {
   removeExerciseFromDraft,
   removeSetFromExercise,
   resolveKeypadDisplayValue,
+  resolveKeypadEquipmentProps,
   togglePauseDraft,
   updateExerciseUnitSnapshot,
 } from '@/components/workout/workout-stage-helpers';
@@ -83,6 +88,16 @@ export function WorkoutStage() {
   const sourceRoutine = useLiveQuery(
     () => (draft?.routineId ? db.routines.get(draft.routineId) : undefined),
     [draft?.routineId],
+  );
+  const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+  const activeGym = useLiveQuery(
+    () => (settings?.activeGymId ? db.gymProfiles.get(settings.activeGymId) : undefined),
+    [settings?.activeGymId],
+  );
+
+  const configById = useMemo(
+    () => new Map((exerciseConfigs ?? []).map((c) => [c.id, c])),
+    [exerciseConfigs],
   );
 
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
@@ -223,94 +238,83 @@ export function WorkoutStage() {
 
   if (!draft) {
     return (
-      <div className="px-4 sm:px-6 py-12 max-w-lg mx-auto text-center">
-        <div className="surface-glass-card rounded-3xl p-6 space-y-4">
-          <h1 className="text-xl font-bold text-foreground">No active workout</h1>
-          <p className="text-sm text-muted-foreground">
-            Start a blank freestyle session or choose a scheduled routine.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={async () => {
-                await db.activeWorkout.put(
-                  startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId),
-                );
-              }}
-              className="touch-target px-5 py-2.5 rounded-full liquid-pill-primary text-sm font-semibold"
-            >
-              Start Freestyle
-            </button>
-            <Link
-              href="/routines"
-              className="touch-target px-4 py-2.5 rounded-full liquid-pill-glass text-sm font-medium text-foreground"
-            >
-              Pick Routine
-            </Link>
-          </div>
-        </div>
-      </div>
+      <EmptyWorkoutView
+        onStartFreestyle={async () => {
+          await db.activeWorkout.put(
+            startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId),
+          );
+        }}
+      />
     );
   }
 
   const activeKeypadExercise = keypadTarget ? draft.exercises[keypadTarget.exIdx] : null;
   const displayKeypadValue = resolveKeypadDisplayValue(draft, keypadTarget, effortScale);
+  const keypadEquip = resolveKeypadEquipmentProps(
+    activeKeypadExercise?.exerciseId,
+    effectiveSettings.modules.equipmentMath,
+    configById,
+    catalogById,
+    activeGym,
+  );
   const liveWorkingSets = countWorkingSets(draft);
   const liveVolumeKg = computeWorkingVolumeKg(draft);
 
   return (
     <div className="px-3 sm:px-6 py-4 pb-32 max-w-2xl mx-auto w-full space-y-4">
-      <header className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-lg font-bold text-foreground truncate">{draft.name}</h1>
-          <p className="text-xs font-medium text-muted-foreground tabular-nums">
-            {draft.pausedAt ? `Paused · ${elapsedLabel}` : elapsedLabel} · {liveWorkingSets} sets ·{' '}
-            {formatWeight(liveVolumeKg, unit)}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => void mutateDraft((cur) => togglePauseDraft(cur))}
-            aria-label={draft.pausedAt ? 'Resume timer' : 'Pause timer'}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
-          >
-            {draft.pausedAt ? (
-              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-            ) : (
-              <Pause className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPocketLockOpen(true)}
-            aria-label="OLED Pocket Lock"
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
-          >
-            <Lock className="w-4 h-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setFinishOpenedAt(getNowMs())}
-            className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold"
-          >
-            Finish
-          </button>
-        </div>
-      </header>
+      <WorkoutStageHeader
+        name={draft.name}
+        paused={Boolean(draft.pausedAt)}
+        elapsedLabel={elapsedLabel}
+        workingSets={liveWorkingSets}
+        volumeKg={liveVolumeKg}
+        unit={unit}
+        onTogglePause={() => void mutateDraft((cur) => togglePauseDraft(cur))}
+        onOpenPocketLock={() => setPocketLockOpen(true)}
+        onFinish={() => setFinishOpenedAt(getNowMs())}
+      />
 
       <div className="space-y-3">
-        {draft.exercises.map((ex, exIdx) => (
+        {draft.exercises.map((ex, exIdx) => {
+          const exMeta = catalogById.get(ex.exerciseId);
+          const exConfig = configById.get(ex.exerciseId) ?? null;
+          const activeWorkWeight =
+            ex.sets.find((s) => !s.done && s.phase !== 'warmup')?.weightKg ??
+            ex.sets.find((s) => s.phase !== 'warmup')?.weightKg ??
+            null;
+          return (
           <ExerciseCard
             key={ex.id}
             exercise={ex}
-            artSlug={catalogById.get(ex.exerciseId)?.artSlug}
+            artSlug={exMeta?.artSlug}
             unit={ex.unitSnapshot ?? unit}
             prevHints={prevHintsByExerciseId.get(ex.exerciseId) ?? []}
             showEffort={effectiveSettings.modules.effort}
             effortScale={effortScale}
             showIntensifiers={effectiveSettings.modules.intensifiers}
+            contextStrip={
+              <ExerciseContextStrip
+                exerciseId={ex.exerciseId}
+                exerciseName={ex.nameSnapshot}
+                equipment={exMeta?.equipment}
+                setCount={ex.sets.filter((s) => s.phase !== 'warmup').length}
+                currentWeightKg={activeWorkWeight}
+                unit={ex.unitSnapshot ?? unit}
+                history={workouts ?? []}
+                config={exConfig}
+                gym={activeGym ?? null}
+                showProgression={effectiveSettings.modules.progression}
+                showEquipmentMath={effectiveSettings.modules.equipmentMath}
+                onApplyTargetWeight={(targetKg) => {
+                  const firstWorkIdx = ex.sets.findIndex((s) => !s.done && s.phase !== 'warmup');
+                  if (firstWorkIdx >= 0) {
+                    void mutateDraft((cur) =>
+                      updateSetValue(cur, exIdx, firstWorkIdx, { weightKg: targetKg }, { cascade: true }),
+                    );
+                  }
+                }}
+              />
+            }
             onCopyPrev={(setIdx) => void handleCopyPrev(exIdx, setIdx)}
             onEditField={(setIdx, field, side) => {
               unlockAudio();
@@ -331,48 +335,17 @@ export function WorkoutStage() {
             onSwapExercise={() => setPickerMode(exIdx)}
             onRemoveExercise={() => void mutateDraft((cur) => removeExerciseFromDraft(cur, exIdx))}
           />
-        ))}
+          );
+        })}
       </div>
 
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setPickerMode('add')}
-          className="touch-target flex-1 py-3 rounded-2xl liquid-pill-primary text-sm font-semibold inline-flex items-center justify-center gap-1.5"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-          <span>Add Exercise</span>
-        </button>
-
-        {confirmDiscard ? (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => void handleDiscard()}
-              className="touch-target px-3.5 py-3 rounded-2xl bg-coral text-white text-xs font-semibold"
-            >
-              Confirm Discard
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDiscard(false)}
-              className="touch-target px-3 py-3 rounded-2xl liquid-pill-glass text-xs font-medium"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmDiscard(true)}
-            aria-label="Discard workout"
-            className="touch-target px-4 py-3 rounded-2xl liquid-pill-glass text-xs font-medium text-coral inline-flex items-center gap-1.5"
-          >
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
-            <span>Discard</span>
-          </button>
-        )}
-      </div>
+      <WorkoutStageActions
+        confirmDiscard={confirmDiscard}
+        onAddExercise={() => setPickerMode('add')}
+        onRequestDiscard={() => setConfirmDiscard(true)}
+        onConfirmDiscard={() => void handleDiscard()}
+        onCancelDiscard={() => setConfirmDiscard(false)}
+      />
 
       <RestBar
         respectSilentSwitch={effectiveSettings.audioRespectSilentSwitch}
@@ -406,6 +379,8 @@ export function WorkoutStage() {
         mode={keypadTarget?.field === 'weightKg' ? 'weight' : keypadTarget?.field === 'reps' ? 'reps' : 'rir'}
         initialValue={displayKeypadValue}
         unit={activeKeypadExercise?.unitSnapshot ?? unit}
+        stepValuesKg={keypadEquip.stepValuesKg}
+        barKg={keypadEquip.barKg}
         onChangeUnit={(nextUnit) => {
           if (!keypadTarget) return;
           void mutateDraft((cur) => updateExerciseUnitSnapshot(cur, keypadTarget.exIdx, nextUnit));
