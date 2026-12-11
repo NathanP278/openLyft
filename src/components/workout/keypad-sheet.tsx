@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Delete, Minus, Plus, X } from 'lucide-react';
 import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
+import { parsePlateShorthand } from '@/lib/training/plates';
 
 export interface KeypadSheetProps {
   open: boolean;
@@ -11,6 +12,7 @@ export interface KeypadSheetProps {
   initialValue: number | null;
   unit: WeightUnit;
   stepValuesKg?: number[];
+  barKg?: number | null;
   onChangeUnit?: (nextUnit: WeightUnit) => void;
   onConfirm: (value: number | null) => void;
   onClose: () => void;
@@ -44,6 +46,7 @@ function KeypadSheetInner({
   initialValue,
   unit,
   stepValuesKg,
+  barKg,
   onChangeUnit,
   onConfirm,
   onClose,
@@ -179,6 +182,28 @@ function KeypadSheetInner({
             <Plus className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
+
+        {/* Optional plate-count shorthand quick pills (1p / 2p / 3p) */}
+        {mode === 'weight' && barKg != null && barKg > 0 ? (
+          <div className="flex items-center justify-center gap-1.5">
+            {['1p', '2p', '3p'].map((code) => {
+              const stdPlate = activeUnit === 'lb' ? 45 : 20;
+              const barDisplay = activeUnit === 'lb' ? round2(kgToLb(barKg)) : barKg;
+              const val = parsePlateShorthand(code, barDisplay, stdPlate);
+              if (val === null) return null;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setRaw(String(val))}
+                  className="px-3 py-1 rounded-full liquid-pill-glass text-[11px] font-semibold text-cobalt tabular-nums"
+                >
+                  {code} ({val})
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         {/* 3x4 Numeric Keypad */}
         <div className="grid grid-cols-3 gap-2">

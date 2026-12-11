@@ -1,0 +1,126 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
+import { db } from '@/lib/db/openlift-db';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
+import { MonthlyReportView } from '@/components/stats/monthly-report-view';
+import { MuscleRecoveryPanel } from '@/components/stats/muscle-recovery-panel';
+import { BodyMetricsPanel } from '@/components/stats/body-metrics-panel';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
+import type { CatalogExercise } from '@/types/exercise';
+
+type StatsTab = 'reports' | 'recovery' | 'body';
+
+export default function StatsPage() {
+  const [tab, setTab] = useState<StatsTab>('reports');
+  const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
+  const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
+  const [gymSheetOpen, setGymSheetOpen] = useState(false);
+  const [referenceNowMs] = useState<number>(() => Date.now());
+
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const sessions = useLiveQuery(
+    () => db.workouts.orderBy('startedAt').reverse().toArray(),
+    [],
+    [],
+  );
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadExerciseCatalog().then((items) => {
+      if (!cancelled) setCatalog(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const effectiveSettings = settings ?? createDefaultUserSettings(0);
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const c of catalog) map.set(c.id, c);
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [catalog, customExercises]);
+
+  return (
+    <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Progress &amp; Reports</h1>
+          <p className="text-xs text-muted-foreground">
+            Unlimited monthly archives, 21-muscle ACWR recovery, and Rep-Max ladders.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setGymSheetOpen(true)}
+          className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-semibold inline-flex items-center gap-1.5"
+        >
+          <Dumbbell className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+          <span>Gym Profiles</span>
+        </button>
+      </header>
+
+      <nav aria-label="Progress sections" className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
+        {(
+          [
+            ['reports', 'Monthly Reports', BarChart3],
+            ['recovery', 'Recovery', Activity],
+            ['body', 'Body', Scale],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            aria-pressed={tab === id}
+            className={`touch-target px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 ${
+              tab === id ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'reports' ? (
+        <MonthlyReportView
+          sessions={sessions ?? []}
+          catalogById={catalogById}
+          unit={effectiveSettings.weightUnit}
+          bodyMapSex={effectiveSettings.bodyMapSex}
+          onInspectExercise={setInspectExerciseId}
+        />
+      ) : tab === 'recovery' ? (
+        <MuscleRecoveryPanel
+          sessions={sessions ?? []}
+          catalogById={catalogById}
+          weeklyGoals={effectiveSettings.muscleWeeklyGoals}
+          bodyMapSex={effectiveSettings.bodyMapSex}
+          referenceNowMs={referenceNowMs}
+        />
+      ) : (
+        <BodyMetricsPanel unit={effectiveSettings.weightUnit} />
+      )}
+
+      <ExerciseDetailSheet
+        exerciseId={inspectExerciseId}
+        catalogById={catalogById}
+        sessions={sessions ?? []}
+        unit={effectiveSettings.weightUnit}
+        onClose={() => setInspectExerciseId(null)}
+      />
+
+      <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
+    </div>
+  );
+}
