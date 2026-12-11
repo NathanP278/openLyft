@@ -51,8 +51,10 @@ export function MonthlyReportView({
 
   const currentMonth = getTodayIsoDate().slice(0, 7);
   const availableMonths = useMemo(() => {
-    const list = getAvailableReportMonths(sessions);
-    return list.length > 0 ? list : [currentMonth];
+    const set = new Set(getAvailableReportMonths(sessions));
+    if (set.size === 0) set.add(currentMonth);
+    else if (!set.has(currentMonth)) set.add(currentMonth);
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [sessions, currentMonth]);
 
   const availableQuarters = useMemo(() => {
@@ -74,12 +76,19 @@ export function MonthlyReportView({
         : availableYears;
 
   const [selectedPeriod, setSelectedPeriod] = useState<string>('');
-  const activeKey = options.includes(selectedPeriod) ? selectedPeriod : options[0];
+  const defaultKey = useMemo(() => {
+    if (range === 'month') {
+      const withData = getAvailableReportMonths(sessions);
+      return withData[0] ?? options[0];
+    }
+    return options[0];
+  }, [range, sessions, options]);
+  const activeKey = options.includes(selectedPeriod) ? selectedPeriod : defaultKey;
 
   const report = useMemo(() => {
-    if (range === 'month') return buildMonthlyReport(activeKey, sessions, catalogById);
-    return buildPeriodReport(range, activeKey, sessions, catalogById);
-  }, [range, activeKey, sessions, catalogById]);
+    if (range === 'month') return buildMonthlyReport(activeKey, sessions, catalogById, unit);
+    return buildPeriodReport(range, activeKey, sessions, catalogById, unit);
+  }, [range, activeKey, sessions, catalogById, unit]);
 
   const normalizedMuscleMap = useMemo(() => {
     const entries = Object.entries(report.muscleLoad) as Array<[MuscleSlug, number]>;

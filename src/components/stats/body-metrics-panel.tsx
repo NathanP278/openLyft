@@ -71,8 +71,10 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
 
   const handleLogMeasurement = async (e: React.FormEvent) => {
     e.preventDefault();
-    const waist = waistInput ? Number(waistInput) : null;
-    const chest = chestInput ? Number(chestInput) : null;
+    const rawW = waistInput ? Number(waistInput) : null;
+    const rawC = chestInput ? Number(chestInput) : null;
+    const waist = rawW !== null && Number.isFinite(rawW) && rawW > 0 ? rawW : null;
+    const chest = rawC !== null && Number.isFinite(rawC) && rawC > 0 ? rawC : null;
     if (waist === null && chest === null) return;
     await saveBodyMeasurement(waist, chest);
     setWaistInput('');
@@ -80,16 +82,15 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
   };
 
   const chronWeights = [...(weightLogs ?? [])].reverse();
-  const minW = Math.min(...chronWeights.map((w) => w.weightKg), 100);
-  const maxW = Math.max(...chronWeights.map((w) => w.weightKg), 0);
+  const minW = chronWeights.length > 0 ? Math.min(...chronWeights.map((w) => w.weightKg)) : 0;
+  const maxW = chronWeights.length > 0 ? Math.max(...chronWeights.map((w) => w.weightKg)) : 0;
   const span = Math.max(0.5, maxW - minW);
-  const trendPoints = chronWeights
-    .map((entry, idx) => {
-      const x = chronWeights.length === 1 ? 150 : (idx / (chronWeights.length - 1)) * 280 + 10;
-      const y = 66 - ((entry.weightKg - minW) / span) * 52;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const weightCoords = chronWeights.map((entry, idx) => ({
+    id: entry.id,
+    x: chronWeights.length === 1 ? 150 : (idx / (chronWeights.length - 1)) * 280 + 10,
+    y: chronWeights.length === 1 ? 38 : 66 - ((entry.weightKg - minW) / span) * 52,
+  }));
+  const trendPoints = weightCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   return (
     <div className="space-y-5">
@@ -130,14 +131,19 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
 
         {chronWeights.length > 0 ? (
           <svg viewBox="0 0 300 76" className="w-full h-20" role="img" aria-label="Bodyweight trend">
-            <polyline
-              fill="none"
-              stroke="var(--accent-cobalt, #6c8eff)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={trendPoints}
-            />
+            {weightCoords.length > 1 ? (
+              <polyline
+                fill="none"
+                stroke="var(--accent-cobalt, #6c8eff)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={trendPoints}
+              />
+            ) : null}
+            {weightCoords.map((pt) => (
+              <circle key={pt.id} cx={pt.x} cy={pt.y} r={3.5} fill="var(--accent-cobalt, #6c8eff)" />
+            ))}
           </svg>
         ) : null}
 
@@ -158,6 +164,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
         <form onSubmit={handleLogMeasurement} className="flex flex-wrap gap-2">
           <input
             type="number"
+            min="1"
             step="0.1"
             aria-label="Waist cm"
             placeholder="Waist (cm)"
@@ -167,6 +174,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           />
           <input
             type="number"
+            min="1"
             step="0.1"
             aria-label="Chest cm"
             placeholder="Chest (cm)"

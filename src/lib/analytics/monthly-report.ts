@@ -1,7 +1,10 @@
-import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
+import { detectPeriodPrs, type MonthlyPrEntry } from '@/lib/analytics/period-prs';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
+import type { WeightUnit } from '@/lib/units';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { WorkoutSession } from '@/types/workout';
+
+export type { MonthlyPrEntry };
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -12,16 +15,6 @@ const SHORT_MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ] as const;
-
-export interface MonthlyPrEntry {
-  exerciseId: string;
-  exerciseName: string;
-  kind: '1rm' | 'rep-max' | 'session-volume';
-  value: number;
-  detail: string;
-  date: string;
-  workoutId: string;
-}
 
 export interface SixMonthBar {
   yearMonth: string;
@@ -171,89 +164,6 @@ function computeWeeklyStreak(dates: string[]): number {
   return best;
 }
 
-function detectPeriodPrs(
-  periodSessions: WorkoutSession[],
-  priorSessions: WorkoutSession[],
-): MonthlyPrEntry[] {
-  const bestPrior1RM = new Map<string, number>();
-  const bestPriorSessionVol = new Map<string, number>();
-
-  for (const session of priorSessions) {
-    const volByEx = new Map<string, number>();
-    for (const ex of session.exercises) {
-      const exVol = computeWorkingVolumeKg({ exercises: [ex] });
-      volByEx.set(ex.exerciseId, (volByEx.get(ex.exerciseId) ?? 0) + exVol);
-      for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
-        if (!eff || eff.weightKg <= 0) continue;
-        const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
-        if (e1rm && e1rm > (bestPrior1RM.get(ex.exerciseId) ?? 0)) {
-          bestPrior1RM.set(ex.exerciseId, e1rm);
-        }
-      }
-    }
-    for (const [exId, vol] of volByEx.entries()) {
-      if (vol > (bestPriorSessionVol.get(exId) ?? 0)) {
-        bestPriorSessionVol.set(exId, vol);
-      }
-    }
-  }
-
-  const running1RM = new Map(bestPrior1RM);
-  const runningVol = new Map(bestPriorSessionVol);
-  const prsByExercise = new Map<string, MonthlyPrEntry>();
-
-  const ordered = [...periodSessions].sort((a, b) => a.finishedAt - b.finishedAt);
-  for (const session of ordered) {
-    for (const ex of session.exercises) {
-      let bestSetE1rm = 0;
-      let bestSetDetail = '';
-      for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
-        if (!eff || eff.weightKg <= 0) continue;
-        const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
-        if (e1rm && e1rm > bestSetE1rm) {
-          bestSetE1rm = e1rm;
-          bestSetDetail = `${round1(eff.weightKg)} kg × ${eff.reps}`;
-        }
-      }
-
-      const prev1RM = running1RM.get(ex.exerciseId) ?? 0;
-      if (bestSetE1rm > prev1RM) {
-        running1RM.set(ex.exerciseId, bestSetE1rm);
-        prsByExercise.set(`${ex.exerciseId}:1rm`, {
-          exerciseId: ex.exerciseId,
-          exerciseName: ex.nameSnapshot,
-          kind: '1rm',
-          value: bestSetE1rm,
-          detail: `Est. 1RM ${bestSetE1rm} kg (${bestSetDetail})`,
-          date: session.date,
-          workoutId: session.id,
-        });
-      }
-
-      const exVol = computeWorkingVolumeKg({ exercises: [ex] });
-      const prevVol = runningVol.get(ex.exerciseId) ?? 0;
-      if (exVol > 0 && prevVol > 0 && exVol > prevVol) {
-        runningVol.set(ex.exerciseId, exVol);
-        prsByExercise.set(`${ex.exerciseId}:vol`, {
-          exerciseId: ex.exerciseId,
-          exerciseName: ex.nameSnapshot,
-          kind: 'session-volume',
-          value: exVol,
-          detail: `Session volume ${round1(exVol)} kg`,
-          date: session.date,
-          workoutId: session.id,
-        });
-      } else if (exVol > prevVol) {
-        runningVol.set(ex.exerciseId, exVol);
-      }
-    }
-  }
-
-  return Array.from(prsByExercise.values()).sort((a, b) => b.date.localeCompare(a.date));
-}
-
 function buildReportCore(
   periodKey: string,
   periodLabel: string,
@@ -263,6 +173,7 @@ function buildReportCore(
   sixMonthAnchor: string,
   allSessions: WorkoutSession[],
   catalogById: Map<string, CatalogExercise>,
+  unit: WeightUnit = 'kg',
 ): MonthlyReport {
   const workoutCount = periodSessions.length;
   const totalDurationSec = periodSessions.reduce((s, w) => s + Math.max(0, w.durationSec), 0);
@@ -342,7 +253,7 @@ function buildReportCore(
     activeDates,
     longestWeeklyStreak: computeWeeklyStreak(activeDates),
     sixMonthBars,
-    prs: detectPeriodPrs(periodSessions, priorSessions),
+    prs: detectPeriodPrs(periodSessions, priorSessions, unit),
     muscleLoad,
     prevMuscleLoad,
     topMuscles,
@@ -354,6 +265,7 @@ export function buildMonthlyReport(
   yearMonth: string,
   sessions: WorkoutSession[],
   catalogById: Map<string, CatalogExercise>,
+  unit: WeightUnit = 'kg',
 ): MonthlyReport {
   const prevMonth = shiftYearMonth(yearMonth, -1);
   const startDate = `${yearMonth}-01`;
@@ -370,6 +282,7 @@ export function buildMonthlyReport(
     yearMonth,
     sessions,
     catalogById,
+    unit,
   );
 }
 
@@ -378,6 +291,7 @@ export function buildPeriodReport(
   key: string,
   sessions: WorkoutSession[],
   catalogById: Map<string, CatalogExercise>,
+  unit: WeightUnit = 'kg',
 ): MonthlyReport {
   if (range === 'year') {
     const year = Number(key);
@@ -394,6 +308,7 @@ export function buildPeriodReport(
       `${year}-12`,
       sessions,
       catalogById,
+      unit,
     );
   }
 
@@ -418,5 +333,6 @@ export function buildPeriodReport(
     months[2],
     sessions,
     catalogById,
+    unit,
   );
 }

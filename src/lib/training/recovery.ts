@@ -122,7 +122,15 @@ export function computeMuscleRecovery(
       for (const s of ex.sets) {
         if (!s.done || s.phase === 'warmup') continue;
         const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
-        const hasHoldWork = !eff && (s.durationSec ?? 0) > 0;
+        const hasHoldWork =
+          !eff &&
+          ((s.durationSec ?? 0) > 0 ||
+            Boolean(
+              s.sides &&
+                s.sides.L.done &&
+                s.sides.R.done &&
+                Math.min(s.sides.L.durationSec ?? 0, s.sides.R.durationSec ?? 0) > 0,
+            ));
         if (!eff && !hasHoldWork) continue;
 
         const effortWeight = eff

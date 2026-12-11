@@ -139,7 +139,12 @@ export function computeExerciseSummary(
           }
           if (eff.weightKg > sessionTopWeight) sessionTopWeight = round2(eff.weightKg);
 
-          const setVol = round2(eff.weightKg * eff.reps);
+          const setVol = s.sides
+            ? round2(
+                (s.sides.L.done ? (s.sides.L.weightKg ?? 0) * Math.max(0, s.sides.L.reps ?? 0) : 0) +
+                  (s.sides.R.done ? (s.sides.R.weightKg ?? 0) * Math.max(0, s.sides.R.reps ?? 0) : 0),
+              )
+            : round2(eff.weightKg * eff.reps);
           if (bestSetVolumeKg === null || setVol > bestSetVolumeKg) {
             bestSetVolumeKg = setVol;
           }

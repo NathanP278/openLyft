@@ -262,7 +262,16 @@ export function resolveKeypadEquipmentProps(
     (meta?.equipment === 'dumbbell' ? activeGym?.dumbbellRackKg : undefined) ??
     undefined;
   const barKg = equipmentMathEnabled
-    ? (cfg?.barKg ?? (meta?.equipment === 'barbell' ? (activeGym?.barDefaultsKg.barbell ?? 20) : null))
+    ? (cfg?.barKg ??
+        (meta?.equipment === 'ez-bar'
+          ? (activeGym?.barDefaultsKg.ezBar ?? 10)
+          : meta?.equipment === 'trap-bar'
+            ? (activeGym?.barDefaultsKg.trapBar ?? 25)
+            : meta?.equipment === 'smith'
+              ? (activeGym?.barDefaultsKg.smith ?? 15)
+              : meta?.equipment === 'barbell'
+                ? (activeGym?.barDefaultsKg.barbell ?? 20)
+                : null))
     : null;
   return { stepValuesKg, barKg };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlift-db';
@@ -9,6 +9,7 @@ import {
   DEFAULT_LB_PLATE_PAIRS,
 } from '@/lib/training/plates';
 import { ensureDefaultSettings } from '@/lib/settings/modules';
+import { formatWeight, lbToKg, round2 } from '@/lib/units';
 import type { GymProfile } from '@/types/exercise';
 
 async function persistGymProfile(profile: GymProfile, makeActive: boolean): Promise<void> {
@@ -28,6 +29,16 @@ async function activateGymProfile(gymId: string): Promise<void> {
   await db.userSettings.put({ ...settings, activeGymId: gymId, updatedAt: Date.now() });
 }
 
+async function deleteGymProfile(gymId: string): Promise<void> {
+  await db.transaction('rw', [db.gymProfiles, db.userSettings], async () => {
+    await db.gymProfiles.delete(gymId);
+    const settings = await db.userSettings.get('active');
+    if (settings && settings.activeGymId === gymId) {
+      await db.userSettings.put({ ...settings, activeGymId: null, updatedAt: Date.now() });
+    }
+  });
+}
+
 export interface GymProfileSheetProps {
   open: boolean;
   onClose: () => void;
@@ -39,13 +50,23 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
 
   const [name, setName] = useState('');
   const [plateUnit, setPlateUnit] = useState<'kg' | 'lb'>('kg');
-  const [barbellKg, setBarbellKg] = useState(20);
+  const [barbellInput, setBarbellInput] = useState(20);
   const [platePairs, setPlatePairs] = useState<Record<string, number>>(DEFAULT_KG_PLATE_PAIRS);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   const handleUnitChange = (nextUnit: 'kg' | 'lb') => {
     setPlateUnit(nextUnit);
+    setBarbellInput(nextUnit === 'lb' ? 45 : 20);
     setPlatePairs(nextUnit === 'kg' ? { ...DEFAULT_KG_PLATE_PAIRS } : { ...DEFAULT_LB_PLATE_PAIRS });
   };
 
@@ -54,16 +75,17 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
     const trimmed = name.trim();
     if (!trimmed) return;
     const now = Date.now();
+    const canonicalBarKg = plateUnit === 'lb' ? round2(lbToKg(barbellInput)) : barbellInput;
     const profile: GymProfile = {
       id: generateId('gym'),
       name: trimmed,
       plateUnit,
       platePairs,
       barDefaultsKg: {
-        barbell: barbellKg,
-        ezBar: 10,
-        trapBar: 25,
-        smith: 15,
+        barbell: canonicalBarKg,
+        ezBar: plateUnit === 'lb' ? round2(lbToKg(25)) : 10,
+        trapBar: plateUnit === 'lb' ? round2(lbToKg(55)) : 25,
+        smith: plateUnit === 'lb' ? round2(lbToKg(35)) : 15,
       },
       createdAt: now,
       updatedAt: now,
@@ -125,14 +147,14 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground truncate">{gym.name}</p>
                       <p className="text-[11px] text-muted-foreground tabular-nums">
-                        {gym.plateUnit.toUpperCase()} · Bar {gym.barDefaultsKg.barbell} kg
+                        {gym.plateUnit.toUpperCase()} · Bar {formatWeight(gym.barDefaultsKg.barbell, gym.plateUnit)}
                       </p>
                     </div>
                   </button>
                   <button
                     type="button"
                     aria-label={`Delete ${gym.name}`}
-                    onClick={() => void db.gymProfiles.delete(gym.id)}
+                    onClick={() => void deleteGymProfile(gym.id)}
                     className="touch-target w-8 h-8 rounded-full liquid-pill-glass text-coral inline-flex items-center justify-center"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -171,13 +193,13 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
               </button>
             ))}
             <label className="ml-auto flex items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground">Bar (kg)</span>
+              <span className="text-muted-foreground">Bar ({plateUnit})</span>
               <input
                 type="number"
                 min={0}
-                step={2.5}
-                value={barbellKg}
-                onChange={(e) => setBarbellKg(Number(e.target.value) || 0)}
+                step={plateUnit === 'lb' ? 5 : 2.5}
+                value={barbellInput}
+                onChange={(e) => setBarbellInput(Number(e.target.value) || 0)}
                 className="liquid-input-well w-16 px-2 py-1 rounded-lg text-xs tabular-nums"
               />
             </label>

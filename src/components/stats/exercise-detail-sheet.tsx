@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Trophy, X } from 'lucide-react';
 import {
   computeExerciseSummary,
@@ -36,6 +36,15 @@ export function ExerciseDetailSheet({
     [exerciseId, sessions],
   );
 
+  useEffect(() => {
+    if (!exerciseId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [exerciseId, onClose]);
+
   if (!exerciseId || !summary) return null;
 
   const points = summary.historyPoints.filter((p) => p.bestE1rmKg !== null);
@@ -43,13 +52,12 @@ export function ExerciseDetailSheet({
   const minE1rm = Math.min(...points.map((p) => p.bestE1rmKg ?? maxE1rm), maxE1rm);
   const span = Math.max(1, maxE1rm - minE1rm);
 
-  const polyline = points
-    .map((pt, idx) => {
-      const x = points.length === 1 ? 150 : (idx / (points.length - 1)) * 280 + 10;
-      const y = 70 - (((pt.bestE1rmKg ?? minE1rm) - minE1rm) / span) * 56;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
+  const coords = points.map((pt, idx) => ({
+    key: `${pt.workoutId}-${idx}`,
+    x: points.length === 1 ? 150 : (idx / (points.length - 1)) * 280 + 10,
+    y: points.length === 1 ? 40 : 70 - (((pt.bestE1rmKg ?? minE1rm) - minE1rm) / span) * 56,
+  }));
+  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
 
   return (
     <div
@@ -105,14 +113,19 @@ export function ExerciseDetailSheet({
           <div className="surface-glass-card rounded-2xl p-3 space-y-1">
             <p className="text-[11px] font-semibold text-muted-foreground">Estimated 1RM Trend</p>
             <svg viewBox="0 0 300 80" className="w-full h-20" role="img" aria-label="Estimated 1RM trend">
-              <polyline
-                fill="none"
-                stroke="var(--accent-cobalt, #6c8eff)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={polyline}
-              />
+              {coords.length > 1 ? (
+                <polyline
+                  fill="none"
+                  stroke="var(--accent-cobalt, #6c8eff)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={polyline}
+                />
+              ) : null}
+              {coords.map((c) => (
+                <circle key={c.key} cx={c.x} cy={c.y} r={3.5} fill="var(--accent-cobalt, #6c8eff)" />
+              ))}
             </svg>
           </div>
         ) : null}

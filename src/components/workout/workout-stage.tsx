@@ -81,7 +81,7 @@ export function WorkoutStage() {
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().limit(250).toArray(),
     [],
     [],
   );
@@ -278,10 +278,12 @@ export function WorkoutStage() {
         {draft.exercises.map((ex, exIdx) => {
           const exMeta = catalogById.get(ex.exerciseId);
           const exConfig = configById.get(ex.exerciseId) ?? null;
-          const activeWorkWeight =
-            ex.sets.find((s) => !s.done && s.phase !== 'warmup')?.weightKg ??
-            ex.sets.find((s) => s.phase !== 'warmup')?.weightKg ??
-            null;
+          const getSetWeight = (s: (typeof ex.sets)[number] | undefined) =>
+            s ? (s.sides ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null) : (s.weightKg ?? null)) : null;
+          const nextUnchecked = ex.sets.find((s) => !s.done && s.phase !== 'warmup');
+          const lastDone = [...ex.sets].reverse().find((s) => s.done && s.phase !== 'warmup');
+          const activeWorkWeight = getSetWeight(nextUnchecked) ?? getSetWeight(ex.sets.find((s) => s.phase !== 'warmup'));
+          const prevCompletedWeight = getSetWeight(lastDone);
           return (
           <ExerciseCard
             key={ex.id}
@@ -297,8 +299,10 @@ export function WorkoutStage() {
                 exerciseId={ex.exerciseId}
                 exerciseName={ex.nameSnapshot}
                 equipment={exMeta?.equipment}
+                assisted={exMeta?.assisted}
                 setCount={ex.sets.filter((s) => s.phase !== 'warmup').length}
                 currentWeightKg={activeWorkWeight}
+                prevWeightKg={prevCompletedWeight}
                 unit={ex.unitSnapshot ?? unit}
                 history={workouts ?? []}
                 config={exConfig}
@@ -307,11 +311,15 @@ export function WorkoutStage() {
                 showEquipmentMath={effectiveSettings.modules.equipmentMath}
                 onApplyTargetWeight={(targetKg) => {
                   const firstWorkIdx = ex.sets.findIndex((s) => !s.done && s.phase !== 'warmup');
-                  if (firstWorkIdx >= 0) {
-                    void mutateDraft((cur) =>
-                      updateSetValue(cur, exIdx, firstWorkIdx, { weightKg: targetKg }, { cascade: true }),
-                    );
-                  }
+                  if (firstWorkIdx < 0) return;
+                  const targetSet = ex.sets[firstWorkIdx];
+                  void mutateDraft((cur) => {
+                    if (targetSet?.sides) {
+                      const afterL = updateSetValue(cur, exIdx, firstWorkIdx, { weightKg: targetKg }, { cascade: true, side: 'L' });
+                      return updateSetValue(afterL, exIdx, firstWorkIdx, { weightKg: targetKg }, { cascade: true, side: 'R' });
+                    }
+                    return updateSetValue(cur, exIdx, firstWorkIdx, { weightKg: targetKg }, { cascade: true });
+                  });
                 }}
               />
             }

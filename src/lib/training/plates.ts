@@ -68,8 +68,8 @@ export function solvePlates(
   }
 
   const targetPerSide = remainingTotal / multiplier;
-  const cap = Math.floor(targetPerSide * QUARTER_GRID + 1e-6);
-  if (cap <= 0) {
+  const rawCap = Math.floor(targetPerSide * QUARTER_GRID + 1e-6);
+  if (rawCap <= 0) {
     return {
       perSide: [],
       achievedKg: round2(safeBar),
@@ -88,6 +88,17 @@ export function solvePlates(
     }
   }
   plates.sort((a, b) => b.weight - a.weight);
+
+  // Clamp DP capacity to maximum physically ownable per-side load to prevent OOM on huge typos
+  const maxOwnedPerSideQ = plates.reduce((sum, p) => sum + p.qWeight * p.maxCount, 0);
+  const cap = Math.min(rawCap, maxOwnedPerSideQ);
+  if (cap <= 0) {
+    return {
+      perSide: [],
+      achievedKg: round2(safeBar),
+      shortfallKg: round2(remainingTotal),
+    };
+  }
 
   const INF = 1e9;
   const dpCount = new Int32Array(cap + 1).fill(INF);
