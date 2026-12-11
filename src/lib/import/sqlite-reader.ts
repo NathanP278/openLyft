@@ -12,6 +12,7 @@ export class SqliteFormatError extends Error {
 }
 
 const SQLITE_MAGIC = 'SQLite format 3\0';
+const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: false });
 const TABLE_CONSTRAINT_KEYWORDS = new Set([
   'primary',
@@ -62,7 +63,6 @@ function readVarint(b: Uint8Array, at: number): { value: number; length: number 
   }
   if (at + 8 >= b.length) return null;
   value = (value << shift8) | BigInt(b[at + 8]);
-  // Signed 64-bit wrap for SQLite 9-byte varints
   const signed = BigInt.asIntN(64, value);
   return { value: Number(signed), length: 9 };
 }
@@ -107,7 +107,6 @@ function decodeSerialValue(
   if (serialType >= 13 && serialType % 2 === 1) {
     return UTF8_DECODER.decode(b.subarray(at, at + size));
   }
-  // BLOBs (even serial types >= 12) are not used by FitNotes text/numeric tables
   return null;
 }
 
@@ -127,10 +126,16 @@ function decodeRecord(payload: Uint8Array): SqliteCellValue[] {
   }
 
   let bodyCursor = headerSize.value;
+  let truncated = false;
   const values: SqliteCellValue[] = [];
   for (const st of serialTypes) {
+    if (truncated) {
+      values.push(null);
+      continue;
+    }
     const size = serialTypeSize(st);
     if (size < 0 || bodyCursor + size > payload.length) {
+      truncated = true;
       values.push(null);
       continue;
     }
@@ -141,25 +146,45 @@ function decodeRecord(payload: Uint8Array): SqliteCellValue[] {
 }
 
 function parseCreateTableColumns(sql: string): Array<{ name: string; isRowId: boolean }> {
-  const open = sql.indexOf('(');
-  const close = sql.lastIndexOf(')');
+  // Strip SQL single-line comments before locating table parentheses
+  const cleanedSql = sql.replace(/--[^\n]*/g, '');
+  const open = cleanedSql.indexOf('(');
+  const close = cleanedSql.lastIndexOf(')');
   if (open < 0 || close <= open) return [];
-  const body = sql.slice(open + 1, close);
+  const body = cleanedSql.slice(open + 1, close);
 
   const parts: string[] = [];
   let depth = 0;
   let inQuote: string | null = null;
+  let inBracket = false;
   let current = '';
 
   for (let i = 0; i < body.length; i++) {
     const ch = body[i];
     if (inQuote) {
       current += ch;
-      if (ch === inQuote) inQuote = null;
+      if (ch === inQuote) {
+        if (body[i + 1] === inQuote) {
+          current += body[i + 1];
+          i++;
+        } else {
+          inQuote = null;
+        }
+      }
+      continue;
+    }
+    if (inBracket) {
+      current += ch;
+      if (ch === ']') inBracket = false;
       continue;
     }
     if (ch === '"' || ch === "'" || ch === '`') {
       inQuote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '[') {
+      inBracket = true;
       current += ch;
       continue;
     }
@@ -180,10 +205,14 @@ function parseCreateTableColumns(sql: string): Array<{ name: string; isRowId: bo
     const trimmed = rawPart.trim();
     if (!trimmed) continue;
 
-    // Extract first token (handles quoted identifiers like "col name" or [col])
-    const quotedMatch = /^(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([^\s(]+))/.exec(trimmed);
+    const quotedMatch = /^(?:"((?:[^"]|"")+)"|`((?:[^`]|``)+)`|\[([^\]]+)\]|([^\s(]+))/.exec(trimmed);
     if (!quotedMatch) continue;
-    const rawName = quotedMatch[1] ?? quotedMatch[2] ?? quotedMatch[3] ?? quotedMatch[4] ?? '';
+    const rawName =
+      (quotedMatch[1]?.replace(/""/g, '"')) ??
+      (quotedMatch[2]?.replace(/``/g, '`')) ??
+      quotedMatch[3] ??
+      quotedMatch[4] ??
+      '';
     if (!rawName) continue;
     if (!quotedMatch[1] && !quotedMatch[2] && !quotedMatch[3] && TABLE_CONSTRAINT_KEYWORDS.has(rawName.toLowerCase())) {
       continue;
@@ -216,20 +245,20 @@ class SqliteReader {
 
     const start = (page - 1) * this.pageSize;
     if (start < 0 || start + this.pageSize > this.bytes.length) return;
+    const pageLimit = start + this.usableSize;
 
     const headerOffset = page === 1 ? start + 100 : start;
-    if (headerOffset + 8 > start + this.pageSize) return;
+    if (headerOffset + 8 > pageLimit) return;
 
     const pageType = this.bytes[headerOffset];
     const cellCount = be16(this.bytes, headerOffset + 3);
 
     if (pageType === 0x05) {
-      // Interior table B-tree page
       const ptrsOffset = headerOffset + 12;
-      if (ptrsOffset + cellCount * 2 > start + this.pageSize) return;
+      if (ptrsOffset + cellCount * 2 > pageLimit) return;
       for (let i = 0; i < cellCount; i++) {
         const cellOffset = start + be16(this.bytes, ptrsOffset + i * 2);
-        if (cellOffset + 4 > start + this.pageSize) continue;
+        if (cellOffset + 4 > pageLimit) continue;
         this.walkPage(be32(this.bytes, cellOffset), out, visited, depth + 1);
       }
       const rightMostChild = be32(this.bytes, headerOffset + 8);
@@ -239,45 +268,49 @@ class SqliteReader {
 
     if (pageType !== 0x0d) return;
 
-    // Leaf table B-tree page
     const ptrsOffset = headerOffset + 8;
-    if (ptrsOffset + cellCount * 2 > start + this.pageSize) return;
+    if (ptrsOffset + cellCount * 2 > pageLimit) return;
 
     for (let i = 0; i < cellCount; i++) {
       const cellOffset = start + be16(this.bytes, ptrsOffset + i * 2);
-      if (cellOffset < headerOffset || cellOffset >= start + this.pageSize) continue;
+      if (cellOffset < headerOffset || cellOffset >= pageLimit) continue;
 
       let cursor = cellOffset;
       const payloadSize = readVarint(this.bytes, cursor);
-      if (!payloadSize || payloadSize.value < 0) continue;
+      if (!payloadSize || payloadSize.value < 0 || payloadSize.value > this.bytes.length || payloadSize.value > MAX_PAYLOAD_BYTES) {
+        continue;
+      }
       cursor += payloadSize.length;
 
       const rowId = readVarint(this.bytes, cursor);
       if (!rowId) continue;
       cursor += rowId.length;
 
-      const payload = this.readPayload(cursor, payloadSize.value);
+      const payload = this.readPayload(cursor, payloadSize.value, pageLimit);
       if (!payload) continue;
       out.push({ rowId: rowId.value, values: decodeRecord(payload) });
     }
   }
 
-  private readPayload(at: number, totalBytes: number): Uint8Array | null {
+  private readPayload(at: number, totalBytes: number, pageLimit: number): Uint8Array | null {
+    if (totalBytes < 0 || totalBytes > this.bytes.length || totalBytes > MAX_PAYLOAD_BYTES) {
+      return null;
+    }
+
     const maxLocal = this.usableSize - 35;
     if (totalBytes <= maxLocal) {
-      if (at < 0 || at + totalBytes > this.bytes.length) return null;
+      if (at < 0 || at + totalBytes > pageLimit) return null;
       return this.bytes.subarray(at, at + totalBytes);
     }
 
     const minLocal = Math.floor(((this.usableSize - 12) * 32) / 255) - 23;
     let local = minLocal + ((totalBytes - minLocal) % (this.usableSize - 4));
     if (local > maxLocal) local = minLocal;
-    if (local < 0 || at + local + 4 > this.bytes.length) return null;
+    if (local < 0 || at + local + 4 > pageLimit) return null;
 
-    const assembled = new Uint8Array(totalBytes);
-    assembled.set(this.bytes.subarray(at, at + local), 0);
-
-    let written = local;
+    // Collect overflow chunks incrementally without pre-allocating untrusted totalBytes
+    const chunks: Uint8Array[] = [this.bytes.subarray(at, at + local)];
+    let collected = local;
     let nextPage = be32(this.bytes, at + local);
     let left = totalBytes - local;
     const seenOverflow = new Set<number>();
@@ -290,13 +323,20 @@ class SqliteReader {
       if (pageStart < 0 || pageStart + this.usableSize > this.bytes.length) break;
 
       const take = Math.min(left, this.usableSize - 4);
-      assembled.set(this.bytes.subarray(pageStart + 4, pageStart + 4 + take), written);
-      written += take;
+      if (collected + take > this.bytes.length) break;
+      chunks.push(this.bytes.subarray(pageStart + 4, pageStart + 4 + take));
+      collected += take;
       left -= take;
       nextPage = be32(this.bytes, pageStart);
     }
 
-    return assembled.subarray(0, written);
+    const assembled = new Uint8Array(collected);
+    let offset = 0;
+    for (const chunk of chunks) {
+      assembled.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return assembled;
   }
 }
 
@@ -312,10 +352,20 @@ export function readSqliteTables(bytes: Uint8Array): Record<string, SqliteRow[]>
     throw new SqliteFormatError('Invalid SQLite3 file: unsupported or truncated page size.');
   }
 
+  const textEncoding = be32(bytes, 56);
+  if (textEncoding !== 0 && textEncoding !== 1) {
+    throw new SqliteFormatError('Unsupported SQLite text encoding (only UTF-8 databases are supported).');
+  }
+
   const reservedPerPage = bytes[20];
   const usableSize = pageSize - reservedPerPage;
   if (usableSize < 480) {
     throw new SqliteFormatError('Invalid SQLite3 file: usable page size too small.');
+  }
+
+  const rootPageType = bytes[100];
+  if (rootPageType !== 0x05 && rootPageType !== 0x0d) {
+    throw new SqliteFormatError('Invalid SQLite3 file: corrupt schema root page header.');
   }
 
   const reader = new SqliteReader(bytes, pageSize, usableSize);

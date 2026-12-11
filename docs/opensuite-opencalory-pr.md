@@ -120,12 +120,27 @@ export async function POST(request: Request) {
     await applyTableMutation({ table: 'weightLogs', op: 'put', values: incomingWeights });
   }
 
-  // 2. Upsert incoming trainingDays into training_days table
-  if (Array.isArray(body.trainingDays) && body.trainingDays.length > 0) {
+  // 2. Validate & upsert incoming trainingDays into training_days table
+  const TrainingDaySchema = z.object({
+    id: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    sessionCount: z.number().int().min(0),
+    durationSec: z.number().int().min(0),
+    workingSets: z.number().int().min(0),
+    volumeKg: z.number().min(0),
+    primaryMuscles: z.array(z.string()).default([]),
+    sessionNames: z.array(z.string()).default([]),
+    updatedAt: z.number().int().nonnegative(),
+  });
+  const validDays = (Array.isArray(body.trainingDays) ? body.trainingDays : []).flatMap((td) => {
+    const parsed = TrainingDaySchema.safeParse(td);
+    return parsed.success ? [parsed.data] : [];
+  });
+  if (validDays.length > 0) {
     await ensureServerSchema();
     const client = getLibsqlClient();
     await client.batch(
-      body.trainingDays.map((td) => ({
+      validDays.map((td) => ({
         sql: `INSERT OR REPLACE INTO training_days
               (id, date, session_count, duration_sec, working_sets, volume_kg, updated_at, data)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

@@ -50,6 +50,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
   });
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [restDraft, setRestDraft] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -115,7 +116,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 space-y-5">
+    <section className="surface-glass-card rounded-2xl p-4 space-y-5">
       <div className="flex items-center gap-2">
         <Sliders className="h-4 w-4 text-primary" />
         <h2 className="text-base font-semibold">Goal Presets &amp; Feature Modules</h2>
@@ -242,12 +243,27 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
               min={15}
               max={600}
               step={15}
-              value={settings.defaultRestSec ?? 90}
+              value={restDraft ?? String(settings.defaultRestSec ?? 90)}
               onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n) && n >= 15 && n <= 600) {
+                const raw = e.target.value;
+                setRestDraft(raw);
+                const n = Number(raw);
+                if (raw.trim() !== '' && Number.isFinite(n) && n >= 15 && n <= 600) {
                   void updateSettings({ defaultRestSec: Math.round(n) });
                 }
+              }}
+              onBlur={() => {
+                if (restDraft !== null) {
+                  const n = Number(restDraft);
+                  if (Number.isFinite(n)) {
+                    const clamped = Math.max(15, Math.min(600, Math.round(n)));
+                    void updateSettings({ defaultRestSec: clamped });
+                  }
+                  setRestDraft(null);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
               }}
               className="w-full rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-xs tabular-nums"
             />

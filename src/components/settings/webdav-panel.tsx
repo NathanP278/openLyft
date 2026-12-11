@@ -44,7 +44,7 @@ export function WebdavPanel() {
     setBusy(true);
     setMessage(null);
     try {
-      const cfg = saveWebdavConfigLocal(buildConfig());
+      const cfg = buildConfig();
       const res = await testWebdavConnection(cfg);
       if (res.ok) {
         setMessage(`Connected! Found ${res.backupCount} backup snapshot(s).`);
@@ -100,7 +100,7 @@ export function WebdavPanel() {
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 space-y-4">
+    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HardDrive className="h-4 w-4 text-primary" />
@@ -145,7 +145,17 @@ export function WebdavPanel() {
         <input
           type="checkbox"
           checked={daily}
-          onChange={() => setDaily((v) => !v)}
+          onChange={() => {
+            const next = !daily;
+            setDaily(next);
+            if (enabled && url.trim()) {
+              try {
+                saveWebdavConfigLocal({ ...buildConfig(), daily: next });
+              } catch {
+                // Ignore invalid URL until saved
+              }
+            }
+          }}
           className="h-4 w-4 accent-primary rounded"
         />
         Automatic daily backup on app open

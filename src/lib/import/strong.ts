@@ -46,6 +46,7 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
   const rpeCol = findCol(headers, ['rpe']);
 
   const weightHeader = weightCol >= 0 ? headers[weightCol].toLowerCase() : '';
+  const distHeader = distCol >= 0 ? headers[distCol].toLowerCase() : '';
   const isLbs =
     weightHeader.includes('lb') ||
     (!weightHeader.includes('kg') && /\blbs?\b|_lb/i.test(fileName));
@@ -107,13 +108,20 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
     const type: ImportedSet['type'] =
       setOrder === 'D' ? 'drop' : setOrder === 'F' ? 'failure' : 'normal';
 
+    let distanceM: number | null = null;
+    if (dist != null && dist > 0) {
+      if (distHeader.includes('km')) distanceM = Math.round(dist * 1000);
+      else if (distHeader.includes('mi')) distanceM = Math.round(dist * 1609.344);
+      else distanceM = Math.round(dist);
+    }
+
     ex.sets.push({
       phase,
       type,
       weightKg,
       reps: reps != null ? Math.round(reps) : null,
       durationSec: seconds != null && seconds > 0 ? Math.round(seconds) : null,
-      distanceM: dist != null && dist > 0 ? Math.round(dist) : null,
+      distanceM,
       rir: rpeToRir(rpe),
       note: get(r, noteCol) || null,
     });

@@ -27,7 +27,7 @@ export default function SettingsPage() {
   if (!settings) {
     return (
       <div className="mx-auto max-w-3xl p-4 sm:p-6">
-        <div className="surface-card rounded-2xl p-6 text-sm text-muted-foreground">
+        <div className="surface-glass-card rounded-2xl p-6 text-sm text-muted-foreground">
           Loading settings…
         </div>
       </div>
@@ -47,7 +47,7 @@ export default function SettingsPage() {
 
       <ModulesPanel settings={settings} />
 
-      <section className="surface-card rounded-2xl p-4 flex items-center justify-between gap-3">
+      <section className="surface-glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <Dumbbell className="h-4 w-4 text-primary shrink-0" />
           <div>
@@ -77,7 +77,7 @@ export default function SettingsPage() {
         onOpenImportWizard={() => setImportOpen(true)}
       />
 
-      <footer className="surface-card rounded-2xl p-4 space-y-1.5 text-xs text-muted-foreground">
+      <footer className="surface-glass-card rounded-2xl p-4 space-y-1.5 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
           <HeartHandshake className="h-4 w-4 text-primary" />
           <span>openLift · GNU AGPL-3.0-or-later</span>

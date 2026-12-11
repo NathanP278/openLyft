@@ -1,8 +1,9 @@
 import { kgToLb, round2, type WeightUnit } from '@/lib/units';
 import type { WeightLogEntry } from '@/types/suite';
-import type { WorkoutSession } from '@/types/workout';
+import type { WorkoutSession, WorkoutSet } from '@/types/workout';
 
-const FORMULA_LEAD_RE = /^[=+\-@\t\r]/;
+// Neutralize formula triggers even when preceded by leading whitespace or line feeds
+const FORMULA_LEAD_RE = /^[\t\r\n]|^\s*[=+\-@]/;
 
 export function neutralizeFormulaCell(raw: string): string {
   return FORMULA_LEAD_RE.test(raw) ? `'${raw}` : raw;
@@ -27,6 +28,14 @@ function csvRow(fields: Array<string | number | null | undefined>): string {
 function formatWeightForUnit(weightKg: number | null | undefined, unit: WeightUnit): number | null {
   if (weightKg == null || !Number.isFinite(weightKg)) return null;
   return round2(unit === 'lb' ? kgToLb(weightKg) : weightKg);
+}
+
+function effectiveReps(s: WorkoutSet): number | null {
+  if (s.reps != null) return s.reps;
+  if (s.clusters && s.clusters.length > 0) {
+    return s.clusters.reduce((acc, c) => acc + (c.reps ?? 0), 0);
+  }
+  return null;
 }
 
 export function exportWorkoutsCsv(
@@ -105,7 +114,7 @@ export function exportWorkoutsCsv(
             s.type,
             formatWeightForUnit(s.weightKg, unit),
             unit,
-            s.reps ?? null,
+            effectiveReps(s),
             s.partialReps ?? null,
             s.durationSec ?? null,
             s.distanceM ?? null,
@@ -115,6 +124,31 @@ export function exportWorkoutsCsv(
             s.note ?? ex.note ?? null,
           ]),
         );
+
+        for (const drop of s.drops ?? []) {
+          setIdx += 1;
+          lines.push(
+            csvRow([
+              session.date,
+              session.name,
+              session.durationSec ?? 0,
+              ex.nameSnapshot,
+              setIdx,
+              s.phase,
+              'drop',
+              formatWeightForUnit(drop.weightKg, unit),
+              unit,
+              drop.reps,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              'drop set',
+            ]),
+          );
+        }
       }
     }
   }
@@ -126,7 +160,10 @@ export function exportWorkoutsCsv(
  * Matches openCalory's exact weigh-in CSV schema:
  * `date,recordedAt,id,weightKg,weightLb,source,note`
  */
-export function exportWeighInsCsv(weightLogs: WeightLogEntry[]): string {
+export function exportWeighInsCsv(
+  weightLogs: WeightLogEntry[],
+  allowOpenLiftSource = false,
+): string {
   const header = 'date,recordedAt,id,weightKg,weightLb,source,note';
   const ordered = [...weightLogs].sort(
     (a, b) => a.date.localeCompare(b.date) || a.recordedAt.localeCompare(b.recordedAt),
@@ -135,6 +172,7 @@ export function exportWeighInsCsv(weightLogs: WeightLogEntry[]): string {
   for (const w of ordered) {
     const kg = round2(w.weightKg);
     const lb = round2(kgToLb(kg));
+    const source = w.source === 'openlift' && !allowOpenLiftSource ? 'manual' : w.source;
     lines.push(
       csvRow([
         w.date,
@@ -142,7 +180,7 @@ export function exportWeighInsCsv(weightLogs: WeightLogEntry[]): string {
         w.id,
         kg,
         lb,
-        w.source,
+        source,
         w.note ?? '',
       ]),
     );

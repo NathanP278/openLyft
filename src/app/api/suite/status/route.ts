@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import {
+  isSyncAuthConfigured,
+  isSyncRequestAuthenticated,
+  NO_STORE_HEADERS,
+} from '@/lib/auth/sync-auth';
 import { isServerLocalOnlyEnv } from '@/lib/db/cloud-sync';
 import { ensureServerSchema, getLibsqlClient, getServerDbStatus } from '@/lib/db/server-db';
 import { isAllowPrivatePeerEnv, validatePeerUrl } from '@/lib/suite/url-guard';
@@ -22,7 +26,7 @@ async function detectSharedOpenCaloryDb(): Promise<boolean> {
   }
 }
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request?: Request): Promise<NextResponse> {
   if (isServerLocalOnlyEnv()) {
     const body: SuiteBridgeStatus = { configured: false, mode: 'file-only' };
     return NextResponse.json(body, { status: 200, headers: NO_STORE_HEADERS });
@@ -34,10 +38,11 @@ export async function GET(): Promise<NextResponse> {
   if (rawPeerUrl && hasBridgeKey) {
     const check = validatePeerUrl(rawPeerUrl, isAllowPrivatePeerEnv());
     if (check.ok) {
+      const canShowHost = !isSyncAuthConfigured() || isSyncRequestAuthenticated(request);
       const body: SuiteBridgeStatus = {
         configured: true,
         mode: 'rest-bridge',
-        peerHost: check.url.host,
+        ...(canShowHost ? { peerHost: check.url.host } : {}),
       };
       return NextResponse.json(body, { status: 200, headers: NO_STORE_HEADERS });
     }

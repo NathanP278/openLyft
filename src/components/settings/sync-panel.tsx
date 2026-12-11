@@ -75,7 +75,7 @@ export function SyncPanel() {
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 space-y-4">
+    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {localOnly ? <CloudOff className="h-4 w-4 text-muted-foreground" /> : <Cloud className="h-4 w-4 text-primary" />}
@@ -125,7 +125,7 @@ export function SyncPanel() {
                   type="password"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Enter SYNC_PASSPHRASE"
+                  placeholder="Enter sync access key (SYNC_ACCESS_KEY)"
                   className="w-full rounded-xl border border-border/60 bg-background/60 pl-8 pr-3 py-2 text-xs"
                 />
               </div>

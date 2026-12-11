@@ -94,14 +94,15 @@ export function saveWebdavConfigLocal(cfg: WebdavConfig): WebdavConfig {
   if (!normalizedUrl) {
     throw new WebdavError('bad-url', 0, 'Invalid WebDAV folder URL.');
   }
+  const existing = loadWebdavConfigLocal();
   const clean: WebdavConfig = {
     url: normalizedUrl,
     username: cfg.username.slice(0, 200),
     password: cfg.password,
     enabled: cfg.enabled,
     daily: cfg.daily !== false,
-    lastOkAt: cfg.lastOkAt,
-    lastStatus: cfg.lastStatus,
+    lastOkAt: cfg.lastOkAt ?? existing?.lastOkAt,
+    lastStatus: cfg.lastStatus ?? existing?.lastStatus,
   };
   const ls = getLocalStorageSafe();
   ls?.setItem(WEBDAV_STORAGE_KEY, JSON.stringify(clean));
@@ -122,7 +123,7 @@ function buildBasicAuthHeader(username: string, password: string): string {
 function statusToError(status: number): WebdavError {
   if (status === 401) return new WebdavError('auth', status, 'WebDAV authentication failed (401).');
   if (status === 403) return new WebdavError('forbidden', status, 'WebDAV folder write forbidden (403).');
-  if (status === 404 || status === 409) return new WebdavError('missing', status, 'WebDAV folder not found.');
+  if (status === 404 || status === 409) return new WebdavError('missing', status, 'WebDAV folder not found (404).');
   if (status === 507) return new WebdavError('full', status, 'WebDAV server storage is full (507).');
   return new WebdavError('http', status, `WebDAV server returned HTTP ${status}.`);
 }
@@ -180,6 +181,14 @@ function createDavClient(cfg: WebdavConfig, fetchFn: typeof fetch = fetch) {
   };
 
   return {
+    async probeFolder(): Promise<void> {
+      const res = await call('GET', null);
+      // WebDAV folders return 200/204/207/301/302 or 405 (if directory listing disabled);
+      // 401/403/404/409/5xx indicate invalid auth or missing folder path.
+      if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409 || res.status >= 500) {
+        throw statusToError(res.status);
+      }
+    },
     async get(name: string): Promise<string | null> {
       const res = await call('GET', name);
       if (res.status === 404) return null;
@@ -219,8 +228,19 @@ export async function testWebdavConnection(
 ): Promise<{ ok: true; backupCount: number } | { ok: false; error: string }> {
   try {
     const client = createDavClient(cfg, opts.fetchFn);
-    const list = await client.index();
-    return { ok: true, backupCount: list.length };
+    const rawIndex = await client.get(WEBDAV_INDEX_NAME);
+    if (rawIndex !== null) {
+      let list: WebdavIndexEntry[] = [];
+      try {
+        list = cleanIndexEntries(JSON.parse(rawIndex));
+      } catch {
+        list = [];
+      }
+      return { ok: true, backupCount: list.length };
+    }
+    // Index file doesn't exist yet — probe the folder itself so 404 typos don't falsely succeed
+    await client.probeFolder();
+    return { ok: true, backupCount: 0 };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'WebDAV connection failed.' };
   }

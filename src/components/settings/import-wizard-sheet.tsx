@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Check, FileUp, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, FileUp, Search, X } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { commitImportPreview, detectAndParseImport } from '@/lib/import/commit-import';
 import type { ImportPreview } from '@/lib/import/types';
-import type { CatalogExercise } from '@/types/exercise';
+import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 
 export interface ImportWizardSheetProps {
   open: boolean;
@@ -15,9 +15,12 @@ export interface ImportWizardSheetProps {
 
 export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
+  const [customExercises, setCustomExercises] = useState<CustomExercise[]>([]);
   const [pasteText, setPasteText] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mappings, setMappings] = useState<Record<string, string | 'custom'>>({});
+  const [explicitOverrides, setExplicitOverrides] = useState<Record<string, string | 'custom'>>({});
+  const [exerciseFilter, setExerciseFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -31,13 +34,26 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const filteredOptions = useMemo(() => {
+    const q = exerciseFilter.trim().toLowerCase();
+    const combined: Array<{ id: string; name: string; isCustom?: boolean }> = [
+      ...customExercises.map((c) => ({ id: c.id, name: `${c.name} (Custom)`, isCustom: true })),
+      ...catalog.map((c) => ({ id: c.id, name: c.name })),
+    ];
+    if (!q) return combined;
+    return combined.filter((ex) => ex.name.toLowerCase().includes(q));
+  }, [catalog, customExercises, exerciseFilter]);
+
   if (!open) return null;
 
-  async function ensureCatalog(): Promise<CatalogExercise[]> {
-    if (catalog.length > 0) return catalog;
-    const loaded = await loadExerciseCatalog();
-    setCatalog(loaded);
-    return loaded;
+  async function loadAllExercises(): Promise<{ cat: CatalogExercise[]; customs: CustomExercise[] }> {
+    const [cat, customs] = await Promise.all([
+      catalog.length > 0 ? Promise.resolve(catalog) : loadExerciseCatalog(),
+      db.customExercises.toArray(),
+    ]);
+    if (catalog.length === 0) setCatalog(cat);
+    setCustomExercises(customs);
+    return { cat, customs };
   }
 
   async function runParse(input: { fileName: string; text?: string; bytes?: Uint8Array }) {
@@ -45,13 +61,15 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     setError(null);
     setSummary(null);
     try {
-      const [cat, customs] = await Promise.all([ensureCatalog(), db.customExercises.toArray()]);
+      const { cat, customs } = await loadAllExercises();
       const nextPreview = detectAndParseImport(input, cat, customs);
       const initialMappings: Record<string, string | 'custom'> = {};
       for (const m of nextPreview.exerciseMatches) {
         initialMappings[m.sourceKey] = m.matchedExerciseId ?? 'custom';
       }
       setMappings(initialMappings);
+      setExplicitOverrides({});
+      setExerciseFilter('');
       setPreview(nextPreview);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not parse file.');
@@ -80,12 +98,13 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     setBusy(true);
     setError(null);
     try {
-      const res = await commitImportPreview(preview, mappings);
+      const res = await commitImportPreview(preview, explicitOverrides, catalog);
       setSummary(
         `Imported ${res.importedWorkouts} workouts (${res.skippedDuplicates} duplicates skipped), created ${res.createdCustomExercises} custom exercises, imported ${res.importedWeights} weigh-ins.`,
       );
       setPreview(null);
       setPasteText('');
+      setExplicitOverrides({});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to commit import.');
     } finally {
@@ -94,12 +113,16 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3">
+    <div
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Import Workouts"
-        className="surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+        className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl p-5 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -163,39 +186,70 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
               </div>
             </div>
 
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+              <input
+                type="search"
+                value={exerciseFilter}
+                onChange={(e) => setExerciseFilter(e.target.value)}
+                placeholder={`Filter all ${catalog.length + customExercises.length} exercises…`}
+                className="w-full rounded-xl border border-border/60 bg-background/60 pl-8 pr-3 py-1.5 text-xs"
+              />
+            </div>
+
             <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {preview.exerciseMatches.map((m) => (
-                <div
-                  key={m.sourceKey}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border/50 p-2.5 text-xs"
-                >
-                  <div>
-                    <div className="font-medium">{m.sourceName}</div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {m.occurrences}× · {m.confidence}
-                    </div>
-                  </div>
-                  <select
-                    value={mappings[m.sourceKey] ?? 'custom'}
-                    onChange={(e) =>
-                      setMappings((prev) => ({ ...prev, [m.sourceKey]: e.target.value }))
-                    }
-                    className="rounded-lg border border-border/60 bg-background px-2 py-1.5 text-xs max-w-[220px]"
+              {preview.exerciseMatches.map((m) => {
+                const selectedVal = mappings[m.sourceKey] ?? 'custom';
+                const pinnedIds = new Set<string>();
+                if (m.matchedExerciseId) pinnedIds.add(m.matchedExerciseId);
+                if (selectedVal !== 'custom') pinnedIds.add(selectedVal);
+
+                return (
+                  <div
+                    key={m.sourceKey}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border/50 p-2.5 text-xs"
                   >
-                    <option value="custom">+ Create Custom Exercise</option>
-                    {m.matchedExerciseId && (
-                      <option value={m.matchedExerciseId}>
-                        {m.matchedExerciseName ?? m.matchedExerciseId} (Matched)
-                      </option>
-                    )}
-                    {catalog.slice(0, 150).map((ex) => (
-                      <option key={ex.id} value={ex.id}>
-                        {ex.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+                    <div>
+                      <div className="font-medium">{m.sourceName}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {m.occurrences}× · {m.confidence}
+                      </div>
+                    </div>
+                    <select
+                      aria-label={`Map ${m.sourceName}`}
+                      value={selectedVal}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setMappings((prev) => ({ ...prev, [m.sourceKey]: val }));
+                        setExplicitOverrides((prev) => ({ ...prev, [m.sourceKey]: val }));
+                      }}
+                      className="rounded-lg border border-border/60 bg-background px-2 py-1.5 text-xs max-w-[240px]"
+                    >
+                      <option value="custom">+ Create Custom Exercise</option>
+                      {m.matchedExerciseId && (
+                        <option value={m.matchedExerciseId}>
+                          {m.matchedExerciseName ?? m.matchedExerciseId} (Matched)
+                        </option>
+                      )}
+                      {selectedVal !== 'custom' &&
+                        selectedVal !== m.matchedExerciseId && (
+                          <option value={selectedVal}>
+                            {catalog.find((c) => c.id === selectedVal)?.name ??
+                              customExercises.find((c) => c.id === selectedVal)?.name ??
+                              selectedVal}
+                          </option>
+                        )}
+                      {filteredOptions
+                        .filter((ex) => !pinnedIds.has(ex.id))
+                        .map((ex) => (
+                          <option key={ex.id} value={ex.id}>
+                            {ex.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex justify-end gap-2">

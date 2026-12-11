@@ -66,6 +66,15 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
     expect(csv).toContain("'+1+1");
     expect(csv).toContain("'-cmd|' /C calc'!A0");
 
+    // Leading whitespace / newline before formula trigger must also be neutralized
+    const trickyCsv = exportWorkoutsCsv(
+      [{ ...session, id: 'w2', name: ' =SUM(B1)', exercises: [{ ...session.exercises[0], sets: [{ ...session.exercises[0].sets[0], note: '\n=HYPERLINK("x")', drops: [{ weightKg: 80, reps: 8 }] }] }] }],
+      'kg',
+    );
+    expect(trickyCsv).toContain("' =SUM(B1)");
+    expect(trickyCsv).toContain("'\n=HYPERLINK");
+    expect(trickyCsv).toContain(',drop,80,kg,8,');
+
     const wCsv = exportWeighInsCsv([
       {
         id: 'wl1',
@@ -178,5 +187,11 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
 
     const testRes = await testWebdavConnection(loaded!, { fetchFn: mockFetch });
     expect(testRes.ok).toBe(true);
+
+    // Missing folder returning 404 on both index and folder GET must fail cleanly
+    const missingRes = await testWebdavConnection(loaded!, {
+      fetchFn: async () => new Response('Not Found', { status: 404 }),
+    });
+    expect(missingRes.ok).toBe(false);
   });
 });
