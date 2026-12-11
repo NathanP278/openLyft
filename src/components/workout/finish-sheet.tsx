@@ -1,10 +1,17 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw, X } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { GlassSwitch } from '@/components/ui/glass-switch';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_SHEET,
+  isTestEnvironment,
+} from '@/lib/motion';
 import {
   checkForgottenEndTime,
   computeActiveDurationSec,
@@ -26,12 +33,15 @@ export interface FinishSheetProps {
 }
 
 export function FinishSheet(props: FinishSheetProps) {
-  if (!props.open) return null;
   return (
-    <FinishSheetInner
-      key={`${props.draft.updatedAt}-${props.openedAt}`}
-      {...props}
-    />
+    <AnimatePresence>
+      {props.open ? (
+        <FinishSheetInner
+          key={`${props.draft.updatedAt}-${props.openedAt}`}
+          {...props}
+        />
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -92,16 +102,24 @@ function FinishSheetInner({
   const dialogRef = useDialogA11y(true, onClose);
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label="Finish Workout"
+      initial={isTestEnvironment() ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={isTestEnvironment() ? undefined : { opacity: 0 }}
+      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
+        transition={SPRING_SHEET}
         className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -225,7 +243,7 @@ function FinishSheetInner({
         >
           {saving ? 'Saving...' : 'Finish & Save Workout'}
         </button>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

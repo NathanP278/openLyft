@@ -2,7 +2,14 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Search, Star, X } from 'lucide-react';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_SHEET,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
@@ -387,20 +394,30 @@ export default function ExercisesPage() {
       </section>
 
       {/* Exercise Detail Sheet */}
-      {selected ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={selected.name}
-          className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            ref={detailDialogRef}
-            tabIndex={-1}
-            className="surface-elevated-sheet w-full sm:max-w-lg max-h-[86dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {selected ? (
+          <motion.div
+            key={selected.id}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.name}
+            initial={isTestEnvironment() ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={isTestEnvironment() ? undefined : { opacity: 0 }}
+            transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+            className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+            onClick={() => setSelected(null)}
           >
+            <motion.div
+              ref={detailDialogRef}
+              tabIndex={-1}
+              initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
+              transition={SPRING_SHEET}
+              className="surface-elevated-sheet w-full sm:max-w-lg max-h-[86dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-foreground">{selected.name}</h2>
@@ -457,9 +474,10 @@ export default function ExercisesPage() {
                 </ol>
               </div>
             ) : null}
-          </div>
-        </div>
-      ) : null}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

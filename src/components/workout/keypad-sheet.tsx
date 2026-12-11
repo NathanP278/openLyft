@@ -1,10 +1,17 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Delete, Minus, Plus, X } from 'lucide-react';
 import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
 import { parsePlateShorthand } from '@/lib/training/plates';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_SHEET,
+  isTestEnvironment,
+} from '@/lib/motion';
 
 export interface KeypadSheetProps {
   open: boolean;
@@ -32,12 +39,15 @@ function formatInitial(
 }
 
 export function KeypadSheet(props: KeypadSheetProps) {
-  if (!props.open) return null;
   return (
-    <KeypadSheetInner
-      key={`${props.label}-${props.mode}-${props.initialValue ?? 'empty'}`}
-      {...props}
-    />
+    <AnimatePresence>
+      {props.open ? (
+        <KeypadSheetInner
+          key={`${props.label}-${props.mode}-${props.initialValue ?? 'empty'}`}
+          {...props}
+        />
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -149,16 +159,24 @@ function KeypadSheetInner({
   });
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label={label}
+      initial={isTestEnvironment() ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={isTestEnvironment() ? undefined : { opacity: 0 }}
+      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end justify-center bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        initial={isTestEnvironment() ? false : { opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={isTestEnvironment() ? undefined : { opacity: 0, y: 28 }}
+        transition={SPRING_SHEET}
         className="surface-elevated-sheet w-full max-w-md rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
@@ -290,7 +308,7 @@ function KeypadSheetInner({
             Done
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
