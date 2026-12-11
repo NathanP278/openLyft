@@ -1,0 +1,224 @@
+import { db, generateId } from '@/lib/db/openlift-db';
+import { advanceRotation } from '@/lib/routines/schedule';
+import { materializeTrainingDay } from '@/lib/workout/training-days';
+import type {
+  ActiveWorkoutDraft,
+  Routine,
+  RoutineSlot,
+  SideSetData,
+  WorkoutSession,
+  WorkoutSet,
+} from '@/types/workout';
+
+const FORGOTTEN_IDLE_THRESHOLD_MS = 30 * 60_000;
+
+export function computeRoutineDiff(
+  draft: ActiveWorkoutDraft,
+  routine: Routine,
+  now: number = Date.now(),
+): { hasChanges: boolean; summary: string[]; updatedRoutine: Routine } {
+  const summary: string[] = [];
+  const updatedSlots: RoutineSlot[] = draft.exercises.map((ex, idx) => {
+    const existing =
+      routine.slots.find((s) => s.exerciseId === ex.exerciseId) ??
+      routine.slots[idx];
+    const workSets = ex.sets.filter((s) => s.phase !== 'warmup');
+    const warmupSets = ex.sets.filter((s) => s.phase === 'warmup').length;
+    const latestWeight =
+      workSets.find((s) => s.done && s.weightKg != null)?.weightKg ??
+      workSets.find((s) => s.weightKg != null)?.weightKg ??
+      existing?.targetWeightKg ??
+      null;
+
+    return {
+      id: existing?.id ?? generateId('slot'),
+      exerciseId: ex.exerciseId,
+      nameSnapshot: ex.nameSnapshot,
+      sets: Math.max(1, workSets.length),
+      warmupSets: warmupSets > 0 ? warmupSets : undefined,
+      repsMin: existing?.repsMin ?? null,
+      repsMax: existing?.repsMax ?? null,
+      targetWeightKg: latestWeight,
+      targetDurationSec: existing?.targetDurationSec ?? null,
+      targetRir: existing?.targetRir ?? null,
+      restSec: workSets[0]?.restSecOverride ?? existing?.restSec ?? null,
+      supersetGroupId: ex.supersetGroupId ?? null,
+      supersetMode: ex.supersetMode ?? null,
+      note: ex.note ?? existing?.note ?? null,
+    };
+  });
+
+  if (updatedSlots.length !== routine.slots.length) {
+    summary.push(`Exercises changed (${routine.slots.length} → ${updatedSlots.length})`);
+  }
+
+  const maxLen = Math.max(routine.slots.length, updatedSlots.length);
+  for (let i = 0; i < maxLen; i++) {
+    const prev = routine.slots[i];
+    const next = updatedSlots[i];
+    if (!prev && next) {
+      summary.push(`Added ${next.nameSnapshot}`);
+    } else if (prev && !next) {
+      summary.push(`Removed ${prev.nameSnapshot}`);
+    } else if (prev && next) {
+      if (prev.exerciseId !== next.exerciseId) {
+        summary.push(`Swapped ${prev.nameSnapshot} → ${next.nameSnapshot}`);
+      } else {
+        if (prev.sets !== next.sets) {
+          summary.push(`${next.nameSnapshot}: ${prev.sets} → ${next.sets} sets`);
+        }
+        if ((prev.targetWeightKg ?? null) !== (next.targetWeightKg ?? null)) {
+          summary.push(
+            `${next.nameSnapshot}: target weight updated to ${next.targetWeightKg ?? 0} kg`,
+          );
+        }
+      }
+    }
+  }
+
+  return {
+    hasChanges: summary.length > 0,
+    summary,
+    updatedRoutine: { ...routine, slots: updatedSlots, updatedAt: now },
+  };
+}
+
+export function checkForgottenEndTime(
+  draft: ActiveWorkoutDraft,
+  now: number = Date.now(),
+): {
+  shouldPrompt: boolean;
+  suggestedFinishedAt: number;
+  idleMinutes: number;
+} {
+  let latestActivityAt = draft.startedAt;
+  for (const ex of draft.exercises) {
+    for (const s of ex.sets) {
+      if (s.done && s.completedAt && s.completedAt > latestActivityAt) {
+        latestActivityAt = s.completedAt;
+      }
+    }
+  }
+  const idleMs = Math.max(0, now - latestActivityAt);
+  return {
+    shouldPrompt: idleMs > FORGOTTEN_IDLE_THRESHOLD_MS,
+    suggestedFinishedAt: latestActivityAt,
+    idleMinutes: Math.floor(idleMs / 60_000),
+  };
+}
+
+function stripTransientSetFields(set: WorkoutSet): WorkoutSet {
+  const clean: WorkoutSet = { ...set };
+  delete clean.weightOrigin;
+  if (clean.sides) {
+    const cleanL: SideSetData = { ...clean.sides.L };
+    const cleanR: SideSetData = { ...clean.sides.R };
+    delete cleanL.weightOrigin;
+    delete cleanR.weightOrigin;
+    clean.sides = { L: cleanL, R: cleanR };
+  }
+  return clean;
+}
+
+export async function finishActiveWorkout(
+  draft: ActiveWorkoutDraft,
+  opts?: { finishedAt?: number; note?: string; name?: string; rating?: number },
+): Promise<WorkoutSession> {
+  const now = Date.now();
+  const finishedAt = opts?.finishedAt ?? now;
+  const activePauseSec = draft.pausedAt
+    ? Math.max(0, Math.round((finishedAt - draft.pausedAt) / 1000))
+    : 0;
+  const totalPausedSec = Math.max(0, draft.pausedSec + activePauseSec);
+  const rawElapsedSec = Math.max(0, Math.round((finishedAt - draft.startedAt) / 1000));
+  const durationSec = Math.max(0, rawElapsedSec - totalPausedSec);
+
+  const existingSession = draft.reopenedFromWorkoutId
+    ? await db.workouts.get(draft.reopenedFromWorkoutId)
+    : undefined;
+
+  const session: WorkoutSession = {
+    id: existingSession?.id ?? draft.reopenedFromWorkoutId ?? generateId('wrk'),
+    date: draft.date,
+    startedAt: draft.startedAt,
+    finishedAt,
+    durationSec,
+    pausedSec: totalPausedSec,
+    name: opts?.name ?? draft.name,
+    routineId: draft.routineId ?? null,
+    gymId: draft.gymId ?? null,
+    bodyWeightKgSnapshot: draft.bodyWeightKgSnapshot ?? null,
+    isDeload: draft.isDeload,
+    note: opts?.note !== undefined ? opts.note : (draft.note ?? null),
+    rating: opts?.rating ?? existingSession?.rating ?? null,
+    exercises: draft.exercises.map((ex) => ({
+      ...ex,
+      sets: ex.sets.map(stripTransientSetFields),
+    })),
+    createdAt: existingSession?.createdAt ?? now,
+    updatedAt: now,
+  };
+
+  await db.transaction(
+    'rw',
+    [db.workouts, db.activeWorkout, db.userSettings],
+    async () => {
+      await db.workouts.put(session);
+      await db.activeWorkout.delete('current');
+
+      if (session.routineId && !draft.reopenedFromWorkoutId) {
+        const settings = await db.userSettings.get('active');
+        if (settings && settings.scheduleMode === 'rotation') {
+          const advanced = advanceRotation(settings, session.routineId, now);
+          if (advanced !== settings) {
+            await db.userSettings.put(advanced);
+          }
+        }
+      }
+    },
+  );
+
+  await materializeTrainingDay(session.date);
+
+  if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+
+  return session;
+}
+
+export async function reopenFinishedWorkout(
+  workoutId: string,
+  now: number = Date.now(),
+): Promise<ActiveWorkoutDraft> {
+  const workout = await db.workouts.get(workoutId);
+  if (!workout) {
+    throw new Error(`Workout not found: ${workoutId}`);
+  }
+
+  const draft: ActiveWorkoutDraft = {
+    id: 'current',
+    date: workout.date,
+    startedAt: workout.startedAt,
+    pausedAt: null,
+    pausedSec: workout.pausedSec,
+    name: workout.name,
+    routineId: workout.routineId ?? null,
+    gymId: workout.gymId ?? null,
+    bodyWeightKgSnapshot: workout.bodyWeightKgSnapshot ?? null,
+    isDeload: workout.isDeload,
+    note: workout.note ?? null,
+    exercises: workout.exercises.map((ex) => ({
+      ...ex,
+      sets: ex.sets.map((s) => ({
+        ...s,
+        sides: s.sides ? { L: { ...s.sides.L }, R: { ...s.sides.R } } : null,
+      })),
+    })),
+    reopenedFromWorkoutId: workout.id,
+    updatedAt: now,
+  };
+
+  await db.activeWorkout.put(draft);
+  return draft;
+}

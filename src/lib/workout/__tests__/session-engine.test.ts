@@ -1,0 +1,353 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  checkForgottenEndTime,
+  computeRoutineDiff,
+  finishActiveWorkout,
+  reopenFinishedWorkout,
+  reorderSets,
+  startFreestyleWorkout,
+  startMuscleWorkout,
+  startWorkoutFromRoutine,
+  swapActiveExercise,
+  toggleSetDone,
+  updateSetValue,
+} from '@/lib/workout/session-engine';
+import {
+  computeWorkingVolumeKg,
+  getWeakSideSetStats,
+  materializeTrainingDay,
+} from '@/lib/workout/training-days';
+import { cacheDb, db } from '@/lib/db/openlift-db';
+import { TrainingDaySchema, WorkoutSessionSchema } from '@/lib/db/backup';
+import type { CatalogExercise } from '@/types/exercise';
+import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
+
+function makeBenchRoutine(): Routine {
+  return {
+    id: 'rtn_push',
+    name: 'Push Day',
+    order: 0,
+    slots: [
+      {
+        id: 'slot_1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: 3,
+        warmupSets: 1,
+        repsMin: 6,
+        repsMax: 8,
+        targetWeightKg: 80,
+        restSec: 120,
+      },
+    ],
+    createdAt: 1000,
+    updatedAt: 1000,
+  };
+}
+
+describe('active workout session engine & training-day materializer', () => {
+  beforeEach(async () => {
+    await db.workouts.clear();
+    await db.activeWorkout.clear();
+    await db.trainingDays.clear();
+    await db.userSettings.clear();
+    await db.customExercises.clear();
+    await cacheDb.exercises.clear();
+  });
+
+  it('preserves logged sets and inserts substitute below on mid-exercise swap (Review Focus #2)', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Push',
+      updatedAt: 1000,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'flat-bench-cable-fly',
+          nameSnapshot: 'Flat Bench Cable Fly',
+          sets: [
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: true, completedAt: 2000 },
+            { id: 's2', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: true, completedAt: 3000 },
+            { id: 's3', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: false },
+            { id: 's4', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: false },
+          ],
+        },
+      ],
+    };
+
+    const next = swapActiveExercise(draft, 0, {
+      exerciseId: 'dumbbell-fly',
+      name: 'Dumbbell Fly',
+    });
+
+    expect(next.exercises).toHaveLength(2);
+    expect(next.exercises[0].exerciseId).toBe('flat-bench-cable-fly');
+    expect(next.exercises[0].sets).toHaveLength(2);
+    expect(next.exercises[1].exerciseId).toBe('dumbbell-fly');
+    expect(next.exercises[1].swappedFrom).toBe('flat-bench-cable-fly');
+    expect(next.exercises[1].sets).toHaveLength(2);
+    expect(next.exercises[1].sets.every((s) => !s.done)).toBe(true);
+
+    // Swapping an untouched exercise replaces it in place
+    const untouched = swapActiveExercise(next, 1, {
+      exerciseId: 'band-chest-fly',
+      name: 'Band Chest Fly',
+    });
+    expect(untouched.exercises).toHaveLength(2);
+    expect(untouched.exercises[1].exerciseId).toBe('band-chest-fly');
+  });
+
+  it('cascades weight edits while skipping warmups and manual overrides (Review Focus #4)', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Legs',
+      updatedAt: 1000,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'barbell-full-squat',
+          nameSnapshot: 'Barbell Full Squat',
+          sets: [
+            { id: 'w1', phase: 'warmup', type: 'normal', weightKg: 60, reps: 5, done: false },
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 100, reps: 5, done: false, weightOrigin: 'plan' },
+            { id: 's2', phase: 'work', type: 'normal', weightKg: 100, reps: 5, done: false, weightOrigin: 'plan' },
+            { id: 's3', phase: 'work', type: 'normal', weightKg: 110, reps: 5, done: false, weightOrigin: 'manual' },
+          ],
+        },
+      ],
+    };
+
+    const next = updateSetValue(draft, 0, 1, { weightKg: 102.5 }, { cascade: true });
+    expect(next.exercises[0].sets[0].weightKg).toBe(60);
+    expect(next.exercises[0].sets[1].weightKg).toBe(102.5);
+    expect(next.exercises[0].sets[1].weightOrigin).toBe('manual');
+    expect(next.exercises[0].sets[2].weightKg).toBe(102.5);
+    expect(next.exercises[0].sets[2].weightOrigin).toBe('plan');
+    expect(next.exercises[0].sets[3].weightKg).toBe(110);
+  });
+
+  it('handles unilateral L/R volume, weak side min(L,R), switch-sides halfDone, 0-rep fails, and forgotten-end trimmer (Review Focus #3 & #5)', () => {
+    const uniDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 0,
+      pausedSec: 600,
+      name: 'Legs',
+      updatedAt: 0,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'bulgarian-split-squat',
+          nameSnapshot: 'Bulgarian Split Squat',
+          sets: [
+            {
+              id: 's1',
+              phase: 'work',
+              type: 'normal',
+              done: false,
+              sides: {
+                L: { weightKg: 20, reps: 10, done: false },
+                R: { weightKg: 20, reps: 8, done: false },
+              },
+            },
+            {
+              id: 's2',
+              phase: 'work',
+              type: 'normal',
+              weightKg: 120,
+              reps: 0,
+              done: false,
+            },
+          ],
+        },
+      ],
+    };
+
+    const r1 = toggleSetDone(uniDraft, 0, 0, { side: 'L', sideRestSec: 20, now: 1000 });
+    expect(r1.isSwitchSides).toBe(true);
+    expect(r1.triggerRestSec).toBe(20);
+    expect(r1.draft.exercises[0].sets[0].halfDone).toBe(true);
+    expect(r1.draft.exercises[0].sets[0].done).toBe(false);
+
+    const r2 = toggleSetDone(r1.draft, 0, 0, { side: 'R', sideRestSec: 20, now: 2000 });
+    expect(r2.isSwitchSides).toBe(false);
+    expect(r2.draft.exercises[0].sets[0].halfDone).toBe(false);
+    expect(r2.draft.exercises[0].sets[0].done).toBe(true);
+    expect(getWeakSideSetStats(r2.draft.exercises[0].sets[0])).toEqual({
+      weightKg: 20,
+      reps: 8,
+    });
+
+    // 0-rep failed attempt completes cleanly without error
+    const r3 = toggleSetDone(r2.draft, 0, 1, { now: 2500 });
+    expect(r3.draft.exercises[0].sets[1].done).toBe(true);
+    expect(r3.draft.exercises[0].sets[1].reps).toBe(0);
+
+    // Unilateral volume = (20*10) + (20*8) = 360; 0-rep set contributes 0
+    expect(computeWorkingVolumeKg({ exercises: r3.draft.exercises })).toBe(360);
+
+    const forgot = checkForgottenEndTime(r3.draft, 2500 + 35 * 60_000);
+    expect(forgot.shouldPrompt).toBe(true);
+    expect(forgot.suggestedFinishedAt).toBe(2500);
+    expect(forgot.idleMinutes).toBe(35);
+
+    const notForgot = checkForgottenEndTime(r3.draft, 2500 + 15 * 60_000);
+    expect(notForgot.shouldPrompt).toBe(false);
+  });
+
+  it('distinguishes superset vs jump rest timing and multiplies bilateral dbLoadSnapshot=each volume by 2', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 0,
+      pausedSec: 0,
+      name: 'Arms',
+      updatedAt: 0,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'dumbbell-biceps-curl',
+          nameSnapshot: 'Dumbbell Biceps Curl',
+          supersetGroupId: 'ss1',
+          supersetMode: 'superset',
+          dbLoadSnapshot: 'each',
+          sets: [
+            { id: 'w1', phase: 'warmup', type: 'normal', weightKg: 8, reps: 10, done: true },
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 14, reps: 10, done: false, restSecOverride: 75 },
+          ],
+        },
+        {
+          id: 'e2',
+          exerciseId: 'rope-tricep-pushdown',
+          nameSnapshot: 'Rope Tricep Pushdown',
+          supersetGroupId: 'ss1',
+          supersetMode: 'superset',
+          sets: [
+            { id: 's2', phase: 'work', type: 'normal', weightKg: 25, reps: 12, done: false, restSecOverride: 90 },
+          ],
+        },
+      ],
+    };
+
+    // First exercise in a true superset does NOT start rest timer
+    const first = toggleSetDone(draft, 0, 1, { now: 1000 });
+    expect(first.triggerRestSec).toBeNull();
+
+    // Last exercise in a true superset DOES start rest timer
+    const second = toggleSetDone(first.draft, 1, 0, { now: 2000 });
+    expect(second.triggerRestSec).toBe(90);
+
+    // Jump-set mode DOES trigger rest after every exercise
+    const jumpDraft: ActiveWorkoutDraft = {
+      ...draft,
+      exercises: draft.exercises.map((e) => ({ ...e, supersetMode: 'jump' })),
+    };
+    const jumpFirst = toggleSetDone(jumpDraft, 0, 1, { now: 1000 });
+    expect(jumpFirst.triggerRestSec).toBe(75);
+
+    // Bilateral dbLoadSnapshot='each' multiplies working volume by 2, warmups excluded
+    // Curl: 14 * 10 * 2 = 280; Pushdown: 25 * 12 = 300; Total = 580
+    expect(computeWorkingVolumeKg({ exercises: second.draft.exercises })).toBe(580);
+  });
+
+  it('strips weightOrigin on finish, subtracts pausedSec, materializes trainingDays, and reopens cleanly', async () => {
+    await cacheDb.exercises.put({
+      id: 'barbell-bench-press',
+      name: 'Barbell Bench Press',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'chest',
+      secondaryMuscles: ['triceps', 'front-delts'],
+      equipment: 'barbell',
+    });
+
+    const routine = makeBenchRoutine();
+    const draft = startWorkoutFromRoutine(routine, { now: 1_000_000 });
+    expect(draft.exercises[0].sets).toHaveLength(4); // 1 warmup + 3 working
+
+    // Complete 1 warmup + 2 working sets
+    let cur: ActiveWorkoutDraft = { ...draft, pausedSec: 600 };
+    cur = toggleSetDone(cur, 0, 0, { now: 1_100_000 }).draft;
+    cur = toggleSetDone(cur, 0, 1, { now: 1_200_000 }).draft;
+    cur = toggleSetDone(cur, 0, 2, { now: 1_300_000 }).draft;
+
+    // Reorder sets sanity check
+    const reordered = reorderSets(cur, 0, 1, 2);
+    expect(reordered.exercises[0].sets[1].id).toBe(cur.exercises[0].sets[2].id);
+
+    // Routine diff detects updated weight
+    const modified = updateSetValue(cur, 0, 1, { weightKg: 85 }, { cascade: true });
+    const diff = computeRoutineDiff(modified, routine);
+    expect(diff.hasChanges).toBe(true);
+    expect(diff.updatedRoutine.slots[0].targetWeightKg).toBe(85);
+
+    const finished: WorkoutSession = await finishActiveWorkout(modified, {
+      finishedAt: 1_000_000 + 3600_000, // 60 min elapsed - 10 min paused = 3000s
+      note: 'Felt strong',
+    });
+
+    expect(() => WorkoutSessionSchema.parse(finished)).not.toThrow();
+    expect(finished.durationSec).toBe(3000);
+    expect(finished.pausedSec).toBe(600);
+    expect(finished.exercises[0].sets.every((s) => s.weightOrigin === undefined)).toBe(true);
+    expect(await db.activeWorkout.get('current')).toBeUndefined();
+
+    const daySummary = await db.trainingDays.get(finished.date);
+    expect(daySummary).toBeDefined();
+    expect(() => TrainingDaySchema.parse(daySummary)).not.toThrow();
+    expect(daySummary!.workingSets).toBe(2);
+    expect(daySummary!.primaryMuscles).toContain('chest');
+
+    // Reopen finished workout and re-finish preserves session id
+    const reopened = await reopenFinishedWorkout(finished.id);
+    expect(reopened.reopenedFromWorkoutId).toBe(finished.id);
+    const updated = await finishActiveWorkout(reopened, {
+      finishedAt: 1_000_000 + 3700_000,
+    });
+    expect(updated.id).toBe(finished.id);
+
+    // Deleting workout removes trainingDays summary
+    await db.workouts.delete(finished.id);
+    const cleared = await materializeTrainingDay(finished.date);
+    expect(cleared).toBeNull();
+    expect(await db.trainingDays.get(finished.date)).toBeUndefined();
+  });
+
+  it('starts freestyle and muscle-targeted workouts cleanly', () => {
+    const freestyle = startFreestyleWorkout('Quick Pump', 'gym_1');
+    expect(freestyle.name).toBe('Quick Pump');
+    expect(freestyle.gymId).toBe('gym_1');
+    expect(freestyle.exercises).toEqual([]);
+
+    const catalog: CatalogExercise[] = [
+      {
+        id: 'barbell-bench-press',
+        name: 'Barbell Bench Press',
+        aliases: [],
+        instructions: [],
+        primaryMuscle: 'chest',
+        secondaryMuscles: ['triceps'],
+        equipment: 'barbell',
+      },
+      {
+        id: 'pull-up',
+        name: 'Pull-up',
+        aliases: [],
+        instructions: [],
+        primaryMuscle: 'lats',
+        secondaryMuscles: ['biceps'],
+        equipment: 'bodyweight',
+      },
+    ];
+    const muscleDraft = startMuscleWorkout(['chest'], catalog, []);
+    expect(muscleDraft.exercises).toHaveLength(1);
+    expect(muscleDraft.exercises[0].exerciseId).toBe('barbell-bench-press');
+    expect(muscleDraft.exercises[0].sets).toHaveLength(3);
+  });
+});
