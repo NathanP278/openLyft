@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Activity, ChevronRight } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';

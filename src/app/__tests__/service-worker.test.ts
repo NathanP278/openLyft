@@ -6,7 +6,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 describe('vanilla Service Worker contract (Review Focus #5)', () => {
   it('keeps /api/* and .json.gz archives network-only and uses network-first for HTML navigations', () => {
     const sw = fs.readFileSync('public/sw.js', 'utf8');
-    expect(sw).toContain("CACHE_NAME = 'openlift-v1'");
+    expect(sw).toContain("CACHE_NAME = 'openlyft-v1'");
     expect(sw).toContain("pathname.startsWith('/api/')");
     expect(sw).toContain(".endsWith('.json.gz')");
     expect(sw).toContain("request.mode === 'navigate'");
@@ -66,7 +66,7 @@ describe('vanilla Service Worker contract (Review Focus #5)', () => {
     const mockCaches = { open: cachesOpen, keys: vi.fn().mockResolvedValue([]), delete: vi.fn() };
     const mockFetch = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
     const mockSelf = {
-      location: { origin: 'https://openlift.app' },
+      location: { origin: 'https://openlyft.app' },
       addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
       skipWaiting: vi.fn().mockResolvedValue(undefined),
       clients: { claim: vi.fn().mockResolvedValue(undefined) },
@@ -107,10 +107,10 @@ describe('vanilla Service Worker contract (Review Focus #5)', () => {
 
     // 1. /api/*, .json.gz, RSC header, and ?_rsc query must bypass Cache Storage completely
     for (const [url, headers] of [
-      ['https://openlift.app/api/db/sync', undefined],
-      ['https://openlift.app/data/exercises-v1.json.gz', undefined],
-      ['https://openlift.app/routines', { RSC: '1' }],
-      ['https://openlift.app/routines?_rsc=abc123', undefined],
+      ['https://openlyft.app/api/db/sync', undefined],
+      ['https://openlyft.app/data/exercises-v1.json.gz', undefined],
+      ['https://openlyft.app/routines', { RSC: '1' }],
+      ['https://openlyft.app/routines?_rsc=abc123', undefined],
     ] as const) {
       cachesOpen.mockClear();
       mockFetch.mockClear();
@@ -121,17 +121,17 @@ describe('vanilla Service Worker contract (Review Focus #5)', () => {
 
     // 2. Online navigation & static requests register waitUntil synchronously (no InvalidStateError)
     mockFetch.mockImplementation(() => Promise.resolve(new Response('page', { status: 200 })));
-    await dispatchFetch('https://openlift.app/routines', { mode: 'navigate' });
-    await dispatchFetch('https://openlift.app/art/bench-press.json');
-    await dispatchFetch('https://openlift.app/_next/static/chunk.js');
+    await dispatchFetch('https://openlyft.app/routines', { mode: 'navigate' });
+    await dispatchFetch('https://openlyft.app/art/bench-press.json');
+    await dispatchFetch('https://openlyft.app/_next/static/chunk.js');
     expect(cachePut).toHaveBeenCalledTimes(3);
 
     // 3. Offline cache misses resolve to Response.error()
     mockFetch.mockRejectedValue(new TypeError('Offline'));
     for (const [url, mode] of [
-      ['https://openlift.app/routines', 'navigate'],
-      ['https://openlift.app/art/missing.json', 'cors'],
-      ['https://openlift.app/_next/static/missing.js', 'cors'],
+      ['https://openlyft.app/routines', 'navigate'],
+      ['https://openlyft.app/art/missing.json', 'cors'],
+      ['https://openlyft.app/_next/static/missing.js', 'cors'],
     ] as const) {
       const res = await dispatchFetch(url, { mode });
       expect(res?.type).toBe('error');

@@ -1,5 +1,5 @@
-// openLift Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-const CACHE_NAME = 'openlift-v1';
+// openLyft Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
+const CACHE_NAME = 'openlyft-v1';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -157,7 +157,7 @@ self.addEventListener('push', (event) => {
       body,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: 'openlift-rest-timer',
+      tag: 'openlyft-rest-timer',
       renotify: true,
       data: { url: '/workout' },
     })

@@ -48,7 +48,7 @@ export function ShareCardCarousel({
     setExporting(true);
     try {
       const blob = await renderShareCardPng(activeSlide, report, unit);
-      const filename = `openlift-${report.periodKey}-${activeSlide}.png`;
+      const filename = `openlyft-${report.periodKey}-${activeSlide}.png`;
 
       if (
         useNativeShare &&
@@ -58,7 +58,7 @@ export function ShareCardCarousel({
       ) {
         const file = new File([blob], filename, { type: 'image/png' });
         if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: `openLift · ${report.periodLabel}`, files: [file] });
+          await navigator.share({ title: `openLyft · ${report.periodLabel}`, files: [file] });
           return;
         }
       }
@@ -119,7 +119,7 @@ export function ShareCardCarousel({
         <div className="rounded-3xl bg-[#1e2229] text-white p-5 border border-white/10 space-y-3 min-h-[220px] flex flex-col justify-between">
           <div className="space-y-1">
             <p className="text-[10px] font-semibold tracking-widest text-cobalt uppercase">
-              openLift Training Report
+              openLyft Training Report
             </p>
             <h3 className="text-xl font-bold">{report.periodLabel}</h3>
           </div>
@@ -169,7 +169,7 @@ export function ShareCardCarousel({
             </div>
           )}
 
-          <p className="text-[10px] text-neutral-500">openLift · Offline-First Gym Tracker</p>
+          <p className="text-[10px] text-neutral-500">openLyft · Offline-First Gym Tracker</p>
         </div>
 
         <div className="flex gap-2">

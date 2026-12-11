@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect } from 'vitest';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import {
   DEFAULT_MODULES,
   GOAL_PRESETS,

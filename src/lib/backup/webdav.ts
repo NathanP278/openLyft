@@ -1,15 +1,15 @@
 // Client-direct browser WebDAV daily backup (GET/PUT/DELETE/MKCOL only; zero PROPFIND).
-// Credentials stay strictly in device-only localStorage['openlift_webdav_v1'] and are NEVER
+// Credentials stay strictly in device-only localStorage['openlyft_webdav_v1'] and are NEVER
 // persisted to Dexie userSettings, exportBackupJson(), or /api/db/sync payloads.
 // Adapted from openGym's frontend/src/lib/webdav.js (AGPL-3.0, credit: DuarteSantos8).
 
 import { exportBackupJson, importBackupJson, type ImportBackupResult } from '@/lib/db/backup';
 
-export const WEBDAV_STORAGE_KEY = 'openlift_webdav_v1';
-export const WEBDAV_INDEX_NAME = 'openlift-backups.json';
+export const WEBDAV_STORAGE_KEY = 'openlyft_webdav_v1';
+export const WEBDAV_INDEX_NAME = 'openlyft-backups.json';
 export const WEBDAV_KEEP = 14;
 export const WEBDAV_DUE_MS = 20 * 3_600_000;
-const BACKUP_NAME_RE = /^openlift-backup-\d{4}-\d{2}-\d{2}\.json$/;
+const BACKUP_NAME_RE = /^openlyft-backup-\d{4}-\d{2}-\d{2}\.json$/;
 
 export interface WebdavConfig {
   url: string;
@@ -133,7 +133,7 @@ function formatBackupFileName(ms: number): string {
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
-  return `openlift-backup-${y}-${m}-${day}.json`;
+  return `openlyft-backup-${y}-${m}-${day}.json`;
 }
 
 function cleanIndexEntries(doc: unknown): WebdavIndexEntry[] {
@@ -273,7 +273,7 @@ export async function runWebdavBackup(
 
   await client.put(
     WEBDAV_INDEX_NAME,
-    JSON.stringify({ v: 1, app: 'openLift', backups: kept }, null, 2),
+    JSON.stringify({ v: 1, app: 'openLyft', backups: kept }, null, 2),
   );
 
   for (const old of dropped) {
@@ -300,7 +300,7 @@ export async function restoreWebdavBackup(
   opts: { fetchFn?: typeof fetch } = {},
 ): Promise<ImportBackupResult> {
   if (!BACKUP_NAME_RE.test(fileName)) {
-    throw new Error('Invalid openLift backup filename.');
+    throw new Error('Invalid openLyft backup filename.');
   }
   const client = createDavClient(cfg, opts.fetchFn);
   const raw = await client.get(fileName);

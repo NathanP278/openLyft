@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { detectAndParseImport, commitImportPreview } from '@/lib/import/commit-import';
 import { clearRememberedMappings } from '@/lib/import/exercise-matcher';
 import type { CatalogExercise } from '@/types/exercise';

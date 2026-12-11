@@ -13,7 +13,7 @@ import {
   STARTER_PROGRAMS,
   installStarterProgram,
 } from '@/lib/routines/starters';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { RoutineSchema, UserSettingsSchema } from '@/lib/db/backup';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import type { CatalogExercise } from '@/types/exercise';

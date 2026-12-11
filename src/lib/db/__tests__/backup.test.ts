@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { db, cacheDb, generateId } from '@/lib/db/openlift-db';
+import { db, cacheDb, generateId } from '@/lib/db/openlyft-db';
 import {
   exportBackupJson,
   importBackupJson,
@@ -201,7 +201,7 @@ const sampleTrainingDay: TrainingDaySummary = {
   updatedAt: 2000,
 };
 
-describe('openLiftDB & backup envelope', () => {
+describe('openLyftDB & backup envelope', () => {
   beforeEach(async () => {
     setCloudSyncEnabledForTests(false);
     setLocalOnlyMode(false);
@@ -370,7 +370,7 @@ describe('openLiftDB & backup envelope', () => {
     expect(partial.tombstones).toEqual([]);
   });
 
-  it('supports OpenLiftCacheDB tables and generateId helper', async () => {
+  it('supports OpenLyftCacheDB tables and generateId helper', async () => {
     const rawId = generateId();
     const prefixedId = generateId('wo');
     expect(rawId).toMatch(/^[0-9a-f-]{36}$/i);

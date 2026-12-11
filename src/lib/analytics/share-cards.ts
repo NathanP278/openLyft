@@ -68,7 +68,7 @@ export async function renderShareCardPng(
   // Header
   ctx.fillStyle = '#6c8eff';
   ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText('OPENLIFT TRAINING REPORT', 80, 120);
+  ctx.fillText('OPENLYFT TRAINING REPORT', 80, 120);
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 64px system-ui, -apple-system, sans-serif';
@@ -177,7 +177,7 @@ export async function renderShareCardPng(
   // Footer
   ctx.fillStyle = '#64748b';
   ctx.font = '600 26px system-ui, sans-serif';
-  ctx.fillText('openLift · Offline-First Gym Tracker', 80, CARD_H - 72);
+  ctx.fillText('openLyft · Offline-First Gym Tracker', 80, CARD_H - 72);
 
   return new Promise<Blob>((resolve) => {
     if (typeof canvas.toBlob === 'function') {

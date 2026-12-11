@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { validatePeerUrl } from '@/lib/suite/url-guard';
 import {
   buildWeightDeepLink,
@@ -117,7 +117,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
             id: 'w_ol_1',
             date: '2026-12-11',
             weightKg: 78.1,
-            source: 'openlift',
+            source: 'openlyft',
             recordedAt: '2026-12-11T08:00:00.000Z',
             createdAt: 1000,
             updatedAt: 2000,
@@ -143,7 +143,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
         id: 'w_1',
         date: '2026-12-11',
         weightKg: 78.2,
-        source: 'openlift',
+        source: 'openlyft',
         recordedAt: '2026-12-11T07:00:00.000Z',
         createdAt: 1000,
         updatedAt: 1000,

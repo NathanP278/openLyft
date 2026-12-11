@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Plus, Trash2, X } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import {
   DEFAULT_KG_PLATE_PAIRS,
   DEFAULT_LB_PLATE_PAIRS,

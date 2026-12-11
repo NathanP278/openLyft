@@ -1,4 +1,4 @@
-import { generateId } from '@/lib/db/openlift-db';
+import { generateId } from '@/lib/db/openlyft-db';
 import type { DumbbellLoadMode } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,

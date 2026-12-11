@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { MonthlyReportView } from '@/components/stats/monthly-report-view';

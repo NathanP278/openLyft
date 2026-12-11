@@ -17,7 +17,7 @@ import {
   DIRTY_SYNC_KEY,
   PENDING_REPLACE_SYNC_KEY,
 } from '@/lib/db/cloud-sync';
-import { OpenLiftDB } from '@/lib/db/openlift-db';
+import { OpenLyftDB } from '@/lib/db/openlyft-db';
 import { GET as syncGet, POST as syncPost } from '@/app/api/db/sync/route';
 
 describe('server-db tombstoned sync & openCalory shared-DB compatibility', () => {
@@ -25,7 +25,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
 
   beforeEach(async () => {
     process.env = { ...originalEnv, NODE_ENV: 'test' };
-    delete process.env.OPENSUITE_WEIGHT_SOURCE_OPENLIFT;
+    delete process.env.OPENSUITE_WEIGHT_SOURCE_OPENLYFT;
     delete process.env.LOCAL_ONLY;
     delete process.env.NEXT_PUBLIC_LOCAL_ONLY;
     delete process.env.SYNC_ACCESS_KEY;
@@ -138,7 +138,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
       id: 'w_ol',
       date: '2026-12-11',
       weightKg: 77,
-      source: 'openlift' as const,
+      source: 'openlyft' as const,
       recordedAt: '2026-12-11T07:00:00.000Z',
       createdAt: now,
       updatedAt: now,
@@ -151,7 +151,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
     });
     expect(JSON.parse(String(row.rows[0].data)).source).toBe('manual');
 
-    // Also verify applyCentralMutation coerces source: 'openlift' -> 'manual'
+    // Also verify applyCentralMutation coerces source: 'openlyft' -> 'manual'
     await applyCentralMutation({
       table: 'weightLogs',
       op: 'put',
@@ -164,13 +164,13 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
     expect(JSON.parse(String(mutRow.rows[0].data)).source).toBe('manual');
   });
 
-  it('preserves weight_logs.source = openlift when openCalory server_metadata or env flag is enabled', async () => {
+  it('preserves weight_logs.source = openlyft when openCalory server_metadata or env flag is enabled', async () => {
     const now = Date.now();
     const entry = {
       id: 'w_ol_flag',
       date: '2026-12-11',
       weightKg: 77.5,
-      source: 'openlift' as const,
+      source: 'openlyft' as const,
       recordedAt: '2026-12-11T07:00:00.000Z',
       createdAt: now,
       updatedAt: now,
@@ -183,7 +183,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
     );
     await client.execute({
       sql: 'INSERT OR REPLACE INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?)',
-      args: ['opensuite_weight_source_openlift', '1', now],
+      args: ['opensuite_weight_source_openlyft', '1', now],
     });
 
     await syncCentralTables({ weightLogs: [entry], tombstones: [] }, 'merge');
@@ -191,12 +191,12 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
       sql: 'SELECT data FROM weight_logs WHERE id = ?',
       args: ['w_ol_flag'],
     });
-    expect(JSON.parse(String(row.rows[0].data)).source).toBe('openlift');
+    expect(JSON.parse(String(row.rows[0].data)).source).toBe('openlyft');
 
-    // Also works via env var OPENSUITE_WEIGHT_SOURCE_OPENLIFT=1 without server_metadata
+    // Also works via env var OPENSUITE_WEIGHT_SOURCE_OPENLYFT=1 without server_metadata
     resetServerDbForTests();
     await ensureServerSchema();
-    process.env.OPENSUITE_WEIGHT_SOURCE_OPENLIFT = '1';
+    process.env.OPENSUITE_WEIGHT_SOURCE_OPENLYFT = '1';
     await applyCentralMutation({
       table: 'weightLogs',
       op: 'put',
@@ -206,7 +206,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
       sql: 'SELECT data FROM weight_logs WHERE id = ?',
       args: ['w_ol_env'],
     });
-    expect(JSON.parse(String(envRow.rows[0].data)).source).toBe('openlift');
+    expect(JSON.parse(String(envRow.rows[0].data)).source).toBe('openlyft');
   });
 
   it('preserves openCalory tombstones in the shared tombstones table across merge and replace syncs', async () => {
@@ -371,7 +371,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
   });
 
   it('never intercepts activeWorkout, clears local tombstone on re-put, and suppresses echo on hydration', async () => {
-    const testDb = new OpenLiftDB();
+    const testDb = new OpenLyftDB();
     await testDb.open();
     await Promise.all(testDb.tables.map((t) => t.clear()));
 
@@ -515,7 +515,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
   });
 
   it('does not treat bounded deleteRange as full-table clear in Dexie middleware', async () => {
-    const testDb = new OpenLiftDB();
+    const testDb = new OpenLyftDB();
     await testDb.open();
     await Promise.all(testDb.tables.map((t) => t.clear()));
 
@@ -563,7 +563,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
   });
 
   it('does not poison PENDING_REPLACE_SYNC_KEY when syncWithServer(replace) runs in Local-Only mode', async () => {
-    const testDb = new OpenLiftDB();
+    const testDb = new OpenLyftDB();
     await testDb.open();
     const fetchMock = vi.fn().mockImplementation(async () => {
       const data = await readAllCentralTables();
@@ -574,7 +574,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    window.localStorage.setItem('openlift_central_migrated_v1', '1');
+    window.localStorage.setItem('openlyft_central_migrated_v1', '1');
     setLocalOnlyMode(true);
     await syncWithServer('replace', testDb);
     expect(window.localStorage.getItem(PENDING_REPLACE_SYNC_KEY)).toBeNull();
@@ -591,7 +591,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
   });
 
   it('preserves concurrent local Dexie writes and tombstones made while syncWithServer() is in flight', async () => {
-    const testDb = new OpenLiftDB();
+    const testDb = new OpenLyftDB();
     await testDb.open();
     await Promise.all(testDb.tables.map((t) => t.clear()));
 
@@ -617,7 +617,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
     await syncCentralTables({ weightLogs: [serverRow, deletedRow], tombstones: [] }, 'replace');
     await testDb.weightLogs.put(deletedRow);
 
-    window.localStorage.setItem('openlift_central_migrated_v1', '1');
+    window.localStorage.setItem('openlyft_central_migrated_v1', '1');
     window.localStorage.removeItem(DIRTY_SYNC_KEY);
 
     let releaseFetch!: () => void;
@@ -715,7 +715,7 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
     expect((await readAllCentralTables()).tables.weightLogs.map((w) => w.id)).toEqual(['123']);
 
     // 3. Dexie .update() chains onto mutationQueue synchronously before subsequent .delete()
-    const testDb = new OpenLiftDB();
+    const testDb = new OpenLyftDB();
     await testDb.open();
     await Promise.all(testDb.tables.map((t) => t.clear()));
     const opsOrder: string[] = [];

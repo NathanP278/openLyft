@@ -1,13 +1,13 @@
 # Third-party notices
 
-openLift's own code is licensed under the **GNU Affero General Public License v3.0 or later** (see [LICENSE](LICENSE)).
+openLyft's own code is licensed under the **GNU Affero General Public License v3.0 or later** (see [LICENSE](LICENSE)).
 
 ## Upstream open-source projects
 
-openLift incorporates design patterns, curated exercise metadata, anatomical muscle mappings, and exercise artwork conventions from the following free and open-source projects:
+openLyft incorporates design patterns, curated exercise metadata, anatomical muscle mappings, and exercise artwork conventions from the following free and open-source projects:
 
-- [**openGym**](https://github.com/DuarteSantos8/openGym) by **DuarteSantos8** (Duarte Santos) — licensed under the **GNU AGPL v3.0** (compatible with openLift's AGPL-3.0-or-later license). Used for community-curated exercise text metadata, muscle-group taxonomy, and body-map coordinate geometry derived from MuscleMap.
-  - **Strict media exclusion:** openLift does **not** include, copy, hotlink, or process any proprietary Gym Visual animations or stills from `openGym/catalogue/media/`.
+- [**openGym**](https://github.com/DuarteSantos8/openGym) by **DuarteSantos8** (Duarte Santos) — licensed under the **GNU AGPL v3.0** (compatible with openLyft's AGPL-3.0-or-later license). Used for community-curated exercise text metadata, muscle-group taxonomy, and body-map coordinate geometry derived from MuscleMap.
+  - **Strict media exclusion:** openLyft does **not** include, copy, hotlink, or process any proprietary Gym Visual animations or stills from `openGym/catalogue/media/`.
 - [**GymMane**](https://github.com/InlitX/GymMane) by **InlitX** — licensed under the **GNU GPL v3.0** (combined under Section 13 of AGPL-3.0). Used for progression architecture ideas, equipment math concepts, and CC BY-SA 4.0 vector pose art path conventions (see [CREDITS.md](CREDITS.md)).
 
 ## Body diagram geometry — `MuscleMap`

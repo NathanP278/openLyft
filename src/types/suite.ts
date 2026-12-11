@@ -1,4 +1,4 @@
-export type WeightLogSource = 'manual' | 'apple_health' | 'openlift';
+export type WeightLogSource = 'manual' | 'apple_health' | 'openlyft';
 
 export interface WeightLogEntry {
   id: string;

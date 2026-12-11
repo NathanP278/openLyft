@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { gzipSync } from 'node:zlib';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { cacheDb } from '@/lib/db/openlift-db';
+import { cacheDb } from '@/lib/db/openlyft-db';
 import type { CatalogExercise } from '@/types/exercise';
 import {
   loadExerciseCatalog,

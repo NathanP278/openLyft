@@ -7,7 +7,7 @@ import { RestBar } from '@/components/workout/rest-bar';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import * as soundLib from '@/lib/pwa/sound';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import { cacheDb, db } from '@/lib/db/openlift-db';
+import { cacheDb, db } from '@/lib/db/openlyft-db';
 import { TrainingDaySchema, WorkoutSessionSchema } from '@/lib/db/backup';
 import type { ActiveWorkoutDraft, WorkoutSession } from '@/types/workout';
 

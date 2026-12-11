@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Archive, Download, FileSpreadsheet, FileUp, Upload, Watch } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { exportBackupJson, importBackupJson } from '@/lib/db/backup';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { exportWeighInsCsv, exportWorkoutsCsv } from '@/lib/export/csv-export';
@@ -31,8 +31,8 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
   async function handleExportJson() {
     const json = await exportBackupJson();
     const today = new Date().toISOString().slice(0, 10);
-    downloadBlob(json, `openlift-backup-${today}.json`, 'application/json');
-    setStatus('Exported full openLift JSON backup.');
+    downloadBlob(json, `openlyft-backup-${today}.json`, 'application/json');
+    setStatus('Exported full openLyft JSON backup.');
   }
 
   async function handleRestoreJson(e: React.ChangeEvent<HTMLInputElement>) {
@@ -45,7 +45,7 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
         `Restored backup (${restoreMode}): ${res.counts.workouts ?? 0} workouts, ${res.counts.routines ?? 0} routines.`,
       );
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'Failed to restore openLift backup.');
+      setStatus(err instanceof Error ? err.message : 'Failed to restore openLyft backup.');
     } finally {
       e.target.value = '';
     }
@@ -54,14 +54,14 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
   async function handleExportWorkoutsCsv() {
     const sessions = await db.workouts.toArray();
     const csv = exportWorkoutsCsv(sessions, weightUnit);
-    downloadBlob(csv, `openlift-workouts-${weightUnit}.csv`, 'text/csv;charset=utf-8');
+    downloadBlob(csv, `openlyft-workouts-${weightUnit}.csv`, 'text/csv;charset=utf-8');
     setStatus(`Exported ${sessions.length} workouts as formula-safe RFC-4180 CSV.`);
   }
 
   async function handleExportWeighInsCsv() {
     const weights = await db.weightLogs.toArray();
     const csv = exportWeighInsCsv(weights);
-    downloadBlob(csv, 'openlift-weigh-ins.csv', 'text/csv;charset=utf-8');
+    downloadBlob(csv, 'openlyft-weigh-ins.csv', 'text/csv;charset=utf-8');
     setStatus(`Exported ${weights.length} weigh-ins in openCalory CSV format.`);
   }
 
@@ -76,7 +76,7 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
     const bytes = encodeWorkoutFit(latest, { unit: weightUnit, catalogById });
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
-    downloadBlob(copy.buffer, `openlift-${latest.date}.fit`, 'application/octet-stream');
+    downloadBlob(copy.buffer, `openlyft-${latest.date}.fit`, 'application/octet-stream');
     setStatus(`Exported "${latest.name}" (${latest.date}) as Garmin .FIT.`);
   }
 
@@ -151,7 +151,7 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
         </div>
         <label className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer">
           <Upload className="h-3.5 w-3.5" />
-          Restore openLift JSON
+          Restore openLyft JSON
           <input
             type="file"
             accept=".json"

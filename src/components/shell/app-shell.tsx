@@ -36,7 +36,7 @@ export function AppShell({ children }: AppShellProps) {
   // Restore & persist per-route scroll position
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const key = `openlift_scroll_${pathname}`;
+    const key = `openlyft_scroll_${pathname}`;
     try {
       const y = parseInt(window.sessionStorage?.getItem(key) ?? '', 10);
       if (Number.isFinite(y) && y > 0) {
@@ -137,7 +137,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <MotionConfig reducedMotion="user" transition={SPRING_EXPRESSIVE}>
-      <LayoutGroup id="openlift-root">
+      <LayoutGroup id="openlyft-root">
         <div className="min-h-dvh bg-background text-foreground lg:flex lg:items-start">
           {/* Safe-area top fill without live backdrop-filter */}
           <div
@@ -167,7 +167,7 @@ export function AppShell({ children }: AppShellProps) {
                     oL
                   </span>
                   <span className="text-sm font-bold tracking-tight text-foreground">
-                    openLift
+                    openLyft
                   </span>
                 </Link>
 

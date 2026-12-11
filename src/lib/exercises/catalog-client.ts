@@ -1,4 +1,4 @@
-import { cacheDb } from '@/lib/db/openlift-db';
+import { cacheDb } from '@/lib/db/openlyft-db';
 import {
   filterAndRankExercises,
   type ExerciseSearchFilters,

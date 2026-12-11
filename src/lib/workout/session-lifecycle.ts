@@ -1,4 +1,4 @@
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { advanceRotation } from '@/lib/routines/schedule';
 import { materializeTrainingDay } from '@/lib/workout/training-days';
 import type {

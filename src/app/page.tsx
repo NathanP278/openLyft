@@ -13,7 +13,7 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { getNextScheduledRoutine, rescheduleDay } from '@/lib/routines/schedule';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';

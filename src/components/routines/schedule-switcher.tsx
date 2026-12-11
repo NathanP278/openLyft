@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Calendar, Repeat, X } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { REST_SLOT_ID } from '@/lib/routines/schedule';
 import type { Routine } from '@/types/workout';
 import type { ScheduleMode, UserSettings, WeekdayKey } from '@/types/settings';

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, FileUp, Search, X } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { commitImportPreview, detectAndParseImport } from '@/lib/import/commit-import';
 import type { ImportPreview } from '@/lib/import/types';

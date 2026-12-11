@@ -9,7 +9,7 @@ import {
   testWebdavConnection,
 } from '@/lib/backup/webdav';
 import { exportBackupJson } from '@/lib/db/backup';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import type { WorkoutSession } from '@/types/workout';
 
 describe('CSV export, Garmin FIT & WebDAV backup', () => {
@@ -80,7 +80,7 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
         id: 'wl1',
         date: '2026-12-11',
         weightKg: 80.5,
-        source: 'openlift',
+        source: 'openlyft',
         recordedAt: '2026-12-11T07:00:00.000Z',
         note: '=HYPERLINK("bad")',
         createdAt: 1000,
@@ -136,7 +136,7 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
 
   it('isolates WebDAV credentials in localStorage and never leaks them into Dexie backup JSON (Review Focus #5)', async () => {
     saveWebdavConfigLocal({
-      url: 'https://dav.example.com/openlift/',
+      url: 'https://dav.example.com/openlyft/',
       username: 'lifter',
       password: 'SUPER_SECRET_PASSWORD',
       enabled: true,
@@ -144,7 +144,7 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
     });
 
     const loaded = loadWebdavConfigLocal();
-    expect(loaded?.url).toBe('https://dav.example.com/openlift/');
+    expect(loaded?.url).toBe('https://dav.example.com/openlyft/');
     expect(loaded?.password).toBe('SUPER_SECRET_PASSWORD');
 
     const backup = await exportBackupJson();
@@ -181,9 +181,9 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
     };
 
     const res = await runWebdavBackup(loaded!, { fetchFn: mockFetch, now: Date.parse('2026-12-11T08:00:00Z') });
-    expect(res.name).toBe('openlift-backup-2026-12-11.json');
+    expect(res.name).toBe('openlyft-backup-2026-12-11.json');
     expect(calls.some((c) => c.method === 'MKCOL')).toBe(true);
-    expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('openlift-backups.json'))).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('openlyft-backups.json'))).toBe(true);
 
     const testRes = await testWebdavConnection(loaded!, { fetchFn: mockFetch });
     expect(testRes.ok).toBe(true);

@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import SettingsPage from '@/app/settings/page';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { ensureDefaultSettings } from '@/lib/settings/modules';
 import { isLocalOnlyMode, setLocalOnlyMode } from '@/lib/db/cloud-sync';
 

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DownloadCloud, Image as ImageIcon } from 'lucide-react';
-import { cacheDb } from '@/lib/db/openlift-db';
+import { cacheDb } from '@/lib/db/openlyft-db';
 import { downloadFullArtPack } from '@/lib/exercises/catalog-client';
 
 export function OfflineArtPanel() {

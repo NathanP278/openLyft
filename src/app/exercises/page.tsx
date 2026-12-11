@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Search, Star, X } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';

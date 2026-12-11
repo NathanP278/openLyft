@@ -45,7 +45,7 @@ export interface ExerciseArtCacheRecord {
   updatedAt: number;
 }
 
-export class OpenLiftDB extends Dexie {
+export class OpenLyftDB extends Dexie {
   workouts!: Table<WorkoutSession, string>;
   activeWorkout!: Table<ActiveWorkoutDraft, string>;
   routines!: Table<Routine, string>;
@@ -60,7 +60,7 @@ export class OpenLiftDB extends Dexie {
   tombstones!: Table<SyncTombstone, string>;
 
   constructor() {
-    super('openLiftDB');
+    super('openLyftDB');
     this.version(1).stores({
       workouts: 'id, date, startedAt, routineId, updatedAt',
       activeWorkout: 'id',
@@ -79,13 +79,13 @@ export class OpenLiftDB extends Dexie {
   }
 }
 
-export class OpenLiftCacheDB extends Dexie {
+export class OpenLyftCacheDB extends Dexie {
   catalogMeta!: Table<CatalogMetaRecord, string>;
   exercises!: Table<CatalogExercise, string>;
   exerciseArtCache!: Table<ExerciseArtCacheRecord, string>;
 
   constructor() {
-    super('openLiftCacheDB');
+    super('openLyftCacheDB');
     this.version(1).stores({
       catalogMeta: 'key',
       exercises: 'id, primaryMuscle, equipment',
@@ -97,6 +97,6 @@ export class OpenLiftCacheDB extends Dexie {
 export const generateId = (prefix?: string): string =>
   prefix ? `${prefix}_${crypto.randomUUID()}` : crypto.randomUUID();
 
-export const db = new OpenLiftDB();
+export const db = new OpenLyftDB();
 registerDefaultSyncDb(db);
-export const cacheDb = new OpenLiftCacheDB();
+export const cacheDb = new OpenLyftCacheDB();

@@ -1,14 +1,14 @@
-# openLift Plan 04 — Multi-App Importers, WebDAV/FIT Exports, Settings & openSuite (`openCalory`) Bridge
+# openLyft Plan 04 — Multi-App Importers, WebDAV/FIT Exports, Settings & openSuite (`openCalory`) Bridge
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Deliver zero-lock-in data portability (pure-client importers for Hevy, Strong, FitNotes CSV & binary `.fitnotes` SQLite, `openGym`, and `GymMane`; RFC-4180 CSV, Garmin `.fit`, and client-direct WebDAV daily backup), complete the `/settings` experience, and ship all 3 tiers of the **`openSuite` (`openCalory` ↔ `openLift`) Bridge** alongside the exact non-breaking companion PR specification for `openCalory`.
+**Goal:** Deliver zero-lock-in data portability (pure-client importers for Hevy, Strong, FitNotes CSV & binary `.fitnotes` SQLite, `openGym`, and `GymMane`; RFC-4180 CSV, Garmin `.fit`, and client-direct WebDAV daily backup), complete the `/settings` experience, and ship all 3 tiers of the **`openSuite` (`openCalory` ↔ `openLyft`) Bridge** alongside the exact non-breaking companion PR specification for `openCalory`.
 
 **Architecture:** All importers run 100% client-side through a unified `ImportPreview` pipeline (with interactive exercise-mapping confirmation and remembered mappings) before touching Dexie. The cross-domain REST bridge proxies strictly server-to-server using env vars (`OPENCALORY_URL`, `OPENCALORY_BRIDGE_KEY`) with strict SSRF guards (`OPENCALORY_ALLOW_PRIVATE_URL=1` opt-in for Docker LAN), while Local-Only users get instant `openCalory` v2-compatible JSON/CSV handoff.
 
 **Tech Stack:** TypeScript `^5`, Next.js `16.4.6` App Router API routes, `zod`, `dexie`, `vitest`, pure-TS SQLite3 B-tree binary reader + pure-TS Garmin FIT binary encoder (zero native/WASM deps).
 
-**Spec:** `docs/superpowers/specs/2026-12-11-openlift-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-11-openlyft-design.md`
 
 ## Global Constraints
 
@@ -111,7 +111,7 @@ Commit: `feat(import): add pure-TS SQLite3 B-tree binary reader for offline FitN
 ```ts
 // src/lib/import/__tests__/importers.test.ts
 import { describe, it, expect, beforeEach } from 'vitest';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { detectAndParseImport, commitImportPreview } from '@/lib/import/commit-import';
 
 describe('multi-app workout importers', () => {
@@ -194,7 +194,7 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
   it('produces a valid .FIT header and never leaks WebDAV credentials into backup JSON (Review Focus #5)', async () => {
     const fit = encodeWorkoutFit({ id: 'w1', date: '2026-12-11', startedAt: 1700000000000, finishedAt: 1700003600000, durationSec: 3600, name: 'Test', exercises: [] } as any);
     expect(new TextDecoder().decode(fit.slice(8, 12))).toBe('.FIT');
-    saveWebdavConfigLocal({ url: 'https://dav.example.com/openlift/', username: 'u', password: 'SUPER_SECRET_PASSWORD', enabled: true });
+    saveWebdavConfigLocal({ url: 'https://dav.example.com/openlyft/', username: 'u', password: 'SUPER_SECRET_PASSWORD', enabled: true });
     const backup = await exportBackupJson();
     expect(backup).not.toContain('SUPER_SECRET_PASSWORD');
   });
@@ -208,7 +208,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `csv-export.ts`, `fit-export.ts` (ported from `openGym/frontend/src/lib/fit-export.js`), and `webdav.ts`**
 
-Keep WebDAV config exclusively in `localStorage['openlift_webdav_v1']` (never in Dexie `userSettings`). Retain 14 dated backups + `openlift-backups.json` using only `GET/PUT/DELETE/MKCOL`.
+Keep WebDAV config exclusively in `localStorage['openlyft_webdav_v1']` (never in Dexie `userSettings`). Retain 14 dated backups + `openlyft-backups.json` using only `GET/PUT/DELETE/MKCOL`.
 
 - [ ] **Step 4: Run test to verify pass and commit**
 
@@ -218,7 +218,7 @@ Commit: `feat(export): add formula-safe CSV export, Garmin FIT encoder, and clie
 
 ---
 
-### Task 4: The `openSuite` (`openCalory` ↔ `openLift`) Bridge & Companion PR Spec
+### Task 4: The `openSuite` (`openCalory` ↔ `openLyft`) Bridge & Companion PR Spec
 
 **Files:**
 - Create: `src/lib/suite/url-guard.ts`, `src/lib/suite/handoff.ts`, `src/app/api/suite/status/route.ts`, `src/app/api/suite/sync/route.ts`, `docs/opensuite-opencalory-pr.md`
@@ -228,7 +228,7 @@ Commit: `feat(export): add formula-safe CSV export, Garmin FIT encoder, and clie
 - Consumes: `db`, `server-db.ts`, `WeightLogEntry`, `TrainingDaySummary`, `requireSyncAuth`
 - Produces:
   - `src/lib/suite/url-guard.ts`: `validatePeerUrl(rawUrl: string, allowPrivate?: boolean): { ok: true; url: URL } | { ok: false; reason: string }`
-  - `src/lib/suite/handoff.ts`: `importOpenCaloryWeights(rawJsonOrCsv: string): Promise<{ imported: number; updated: number }>`, `exportOpenCaloryWeightHandoff(weightLogs: WeightLogEntry[], allowOpenLiftSource?: boolean): string`, `buildWeightDeepLink(openCaloryOrigin: string, entry: { weightKg: number; date: string }): string`
+  - `src/lib/suite/handoff.ts`: `importOpenCaloryWeights(rawJsonOrCsv: string): Promise<{ imported: number; updated: number }>`, `exportOpenCaloryWeightHandoff(weightLogs: WeightLogEntry[], allowOpenLyftSource?: boolean): string`, `buildWeightDeepLink(openCaloryOrigin: string, entry: { weightKg: number; date: string }): string`
   - API Routes:
     - `GET /api/suite/status` -> `{ configured: boolean; mode: 'shared-db' | 'rest-bridge' | 'file-only'; peerHost?: string }` (NEVER exposes `OPENCALORY_BRIDGE_KEY`)
     - `POST /api/suite/sync` -> server-to-server delta sync with `openCalory` (tries `/api/suite/bridge`, falls back cleanly to `openCalory` v0.3.2 `/api/weight/latest?includeImported=1` + `/api/weight/import`)
@@ -252,7 +252,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
 
   it('emits an exact openCalory v2 backup envelope with source=manual for v0.3.2 merge safety (Review Focus #4)', () => {
     const raw = exportOpenCaloryWeightHandoff([{
-      id: 'w_1', date: '2026-12-11', weightKg: 78.2, source: 'openlift',
+      id: 'w_1', date: '2026-12-11', weightKg: 78.2, source: 'openlyft',
       recordedAt: '2026-12-11T07:00:00.000Z', createdAt: 1000, updatedAt: 1000,
     }]);
     const parsed = JSON.parse(raw);

@@ -1,4 +1,4 @@
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { ensureDefaultSettings } from '@/lib/settings/modules';
 import type { GoalPresetId, ScheduleMode, WeekdayKey } from '@/types/settings';
 import type { Routine, RoutineFolder, RoutineSlot } from '@/types/workout';

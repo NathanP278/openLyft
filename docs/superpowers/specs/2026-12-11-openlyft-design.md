@@ -1,4 +1,4 @@
-# openLift — Architecture & Product Design Specification
+# openLyft — Architecture & Product Design Specification
 
 **Date:** 2026-12-11  
 **Status:** Draft (pending Builder Check & user approval)  
@@ -10,14 +10,14 @@
 
 ## 1. Intent & The Why
 
-Build **openLift**, an open-source, offline-first gym tracker **PWA** designed as a true sibling to **openCalory**.
+Build **openLyft**, an open-source, offline-first gym tracker **PWA** designed as a true sibling to **openCalory**.
 
 Existing workout apps force bad trade-offs:
 - **Hevy** nails clean list-first logging and motivating Monthly Reports, but paywalls basic features (4 routines, 7 custom exercises, 3-month stats cap, no historical monthly reports), lacks auto-progression, machine weight stacks, multi-gym profiles, collapsible exercises, true unilateral tracking, and local-first ownership.
 - **openGym** has brilliant domain math (stateless progression, bounded-knapsack DP plate solver, 21-muscle ACWR fatigue), but suffers from single-blob `localStorage` serialization (5 MB ceiling), an eager 1.19 MB exercise JS bundle, 50+ global toggles, massive monolith files, and proprietary Gym Visual media that third parties cannot legally reuse.
 - **GymMane** has killer gym-floor ergonomics (mid-exercise swap continuity, unilateral L/R tracking, Gym Places, 473 CC BY-SA 4.0 vector animations), but stores the entire app in one `SharedPreferences` JSON string without sync tombstones, splits UX across incompatible Cards/List views, and bloats into nutrition/fasting/sauna/stickers.
 
-**openLift** combines the best engineering from `openGym`, `GymMane`, and `Hevy` on top of `openCalory`'s proven **Next.js 16 + Dexie v4 + Turso/libSQL + Liquid Glass PWA** foundation—keeping nutrition strictly out of `openLift` while letting `openCalory` and `openLift` exchange bodyweight and training-day context cleanly across separate deployments.
+**openLyft** combines the best engineering from `openGym`, `GymMane`, and `Hevy` on top of `openCalory`'s proven **Next.js 16 + Dexie v4 + Turso/libSQL + Liquid Glass PWA** foundation—keeping nutrition strictly out of `openLyft` while letting `openCalory` and `openLyft` exchange bodyweight and training-day context cleanly across separate deployments.
 
 ---
 
@@ -63,7 +63,7 @@ Existing workout apps force bad trade-offs:
    - Local calendar dates: `YYYY-MM-DD` (`getTodayIsoDate()`).
    - Timestamps: `createdAt: number`, `updatedAt: number` (epoch ms), `recordedAt: string` (ISO-8601 UTC).
    - Canonical mass storage: `kg` (rounded to 2 decimal places; `KG_TO_LB = 2.2046226218`). Per-exercise display unit override (`kg | lb`) never mutates stored canonical `kg` except explicit unit-native bar defaults.
-   - `WeightLogEntry` compatibility: When writing to a shared Turso `weight_logs` table or exporting to `openCalory` v0.3.2, `source` defaults to `'manual'` unless `openCalory` companion PR (`'openlift'` enum value) is enabled—preventing Zod parse failures on older `openCalory` instances.
+   - `WeightLogEntry` compatibility: When writing to a shared Turso `weight_logs` table or exporting to `openCalory` v0.3.2, `source` defaults to `'manual'` unless `openCalory` companion PR (`'openlyft'` enum value) is enabled—preventing Zod parse failures on older `openCalory` instances.
 5. **Adherence-Neutral UI Copy & Color Discipline:**
    - No punitive reds or broken-streak guilt language. Semantic palette: Cobalt `#6c8eff` / `#4f6fe6` (active/PRs), Emerald `#4caf79` / `#2e965e` (recovered/target hit), Coral `#e56b4e` / `#d45338` (high fatigue/failure sets), Amber `#e8c547` / `#c59610` (warmups/deloads), Violet `#9f85ff` / `#7c5ce6` (bodyweight/e1RM trend).
 
@@ -74,7 +74,7 @@ Existing workout apps force bad trade-offs:
 | Approach | Summary | Trade-off | Verdict |
 | :--- | :--- | :--- | :--- |
 | **A — Modular Progressive-Core PWA + Decoupled openSuite Bridge** | Independent Next.js/Dexie/Turso repo; single collapsible Hevy-style workout UI with opt-in Modules; ~900-exercise ~200 KB gzip JSON catalog + 473 lazy-cached CC BY-SA vector animations; 3-tier `openCalory` bridge (shared Turso, REST bridge, local file/URL). | Requires disciplined module gating and a tiny additive companion PR in `openCalory` for live cross-domain sync. | **Selected** — clean MIT/AGPL boundary, fast `<150ms` cold start, scales cleanly from beginner to powerlifter. |
-| **B — Shared Monorepo (`@opensuite/core`) + OPFS SQLite 5.6k Catalog** | Extract shared package & single unified Turso DB + OPFS SQLite FTS5 for all 5,632 `openGym` exercises. | Entangles MIT (`openCalory`) & AGPL-3.0 (`openLift`), couples release cycles, adds heavy WASM overhead for 5k mostly redundant exercises. | Rejected |
+| **B — Shared Monorepo (`@opensuite/core`) + OPFS SQLite 5.6k Catalog** | Extract shared package & single unified Turso DB + OPFS SQLite FTS5 for all 5,632 `openGym` exercises. | Entangles MIT (`openCalory`) & AGPL-3.0 (`openLyft`), couples release cycles, adds heavy WASM overhead for 5k mostly redundant exercises. | Rejected |
 | **C — Lean Hevy-Clone v1, Power Modules Deferred to v2** | Basic logger + Monthly Reports first; bolt on progression, unilateral sets, gym profiles, and live bridge later. | Risks feeling like a lesser Hevy clone and causes invasive Dexie schema migrations later. | Rejected |
 
 ---
@@ -116,10 +116,10 @@ Every per-exercise knob (machine pin stack, bar weight, per-exercise `kg`/`lb` t
 
 ---
 
-## 6. Data Model, IndexedDB (`openLiftDB`) & Sync Architecture
+## 6. Data Model, IndexedDB (`openLyftDB`) & Sync Architecture
 
-### 6.1 Dexie v4 Schema (`src/lib/db/openlift-db.ts`)
-Database name: `openLiftDB` (v1), registered with `createCentralSyncMiddleware(() => this)`:
+### 6.1 Dexie v4 Schema (`src/lib/db/openlyft-db.ts`)
+Database name: `openLyftDB` (v1), registered with `createCentralSyncMiddleware(() => this)`:
 
 | Dexie Table | Indexes | Purpose & Merge Strategy |
 | :--- | :--- | :--- |
@@ -136,7 +136,7 @@ Database name: `openLiftDB` (v1), registered with `createCentralSyncMiddleware((
 | `trainingDays` | `'date, updatedAt'` | Lightweight materialized daily summary (`{ id: date, date, sessionCount, durationSec, workingSets, volumeKg, primaryMuscles[], sessionNames[], updatedAt }`) for instant calendar/Monthly Report queries AND direct `openCalory` sharing (`updatedAt` LWW) |
 | `tombstones` | `'id, tableName, deletedAt'` (`id = "${tableName}:${recordId}"`) | 90-day delete tombstones (`TOMBSTONE_RETENTION_MS = 90 * 86_400_000`) preventing zombie resurrection |
 
-*Note on local caches (excluded from cloud sync):* `catalogMeta` & `exerciseArtCache` live in a separate local-only Dexie DB (`openLiftCacheDB`) so clearing/refreshing the offline art pack never triggers sync mutations or touches user training history.
+*Note on local caches (excluded from cloud sync):* `catalogMeta` & `exerciseArtCache` live in a separate local-only Dexie DB (`openLyftCacheDB`) so clearing/refreshing the offline art pack never triggers sync mutations or touches user training history.
 
 ### 6.2 Core TypeScript Interfaces (`src/types/workout.ts`)
 - **`WorkoutSet`**:
@@ -180,7 +180,7 @@ Database name: `openLiftDB` (v1), registered with `createCentralSyncMiddleware((
 
 ### 6.3 Server Turso/libSQL Schema & Sync (`/api/db/sync`)
 Identical architecture to `openCalory`'s `src/lib/db/server-db.ts` + `src/lib/auth/sync-auth.ts`:
-- Supports `turso-cloud` (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`), `local-sqlite` (`file:./openlift.db` or Docker `file:/app/data/openlift.db`), `vercel-ephemeral` (local IndexedDB authoritative), and **Local-Only Mode** (`LOCAL_ONLY=1` / user toggle).
+- Supports `turso-cloud` (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`), `local-sqlite` (`file:./openlyft.db` or Docker `file:/app/data/openlyft.db`), `vercel-ephemeral` (local IndexedDB authoritative), and **Local-Only Mode** (`LOCAL_ONLY=1` / user toggle).
 - **Zero-collision shared-DB DDL (verbatim parity with `openCalory` v0.3.2 for shared tables):**
   ```sql
   -- Shared with openCalory (exact column parity with openCalory v0.3.2)
@@ -189,10 +189,10 @@ Identical architecture to `openCalory`'s `src/lib/db/server-db.ts` + `src/lib/au
   CREATE TABLE IF NOT EXISTS tombstones (id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL, deleted_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_tombstones_table_record ON tombstones(table_name, record_id);
   CREATE INDEX IF NOT EXISTS idx_tombstones_deleted_at ON tombstones(deleted_at);
-  -- Shared openSuite summary table (written by openLift, optionally read by openCalory companion PR)
+  -- Shared openSuite summary table (written by openLyft, optionally read by openCalory companion PR)
   CREATE TABLE IF NOT EXISTS training_days (id TEXT PRIMARY KEY, date TEXT NOT NULL, session_count INTEGER NOT NULL, duration_sec INTEGER NOT NULL, working_sets INTEGER NOT NULL, volume_kg REAL NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_training_days_date ON training_days(date DESC);
-  -- openLift-exclusive tables (ol_ prefix guarantees zero collision with openCalory)
+  -- openLyft-exclusive tables (ol_ prefix guarantees zero collision with openCalory)
   CREATE TABLE IF NOT EXISTS ol_workouts (id TEXT PRIMARY KEY, date TEXT NOT NULL, started_at INTEGER NOT NULL, routine_id TEXT, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_ol_workouts_date ON ol_workouts(date DESC, started_at DESC);
   CREATE TABLE IF NOT EXISTS ol_routines (id TEXT PRIMARY KEY, folder_id TEXT, sort_order INTEGER NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
@@ -205,9 +205,9 @@ Identical architecture to `openCalory`'s `src/lib/db/server-db.ts` + `src/lib/au
   CREATE TABLE IF NOT EXISTS ol_push_subscriptions (device_id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS ol_server_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
   ```
-- **Shared-DB `weight_logs.source` safety guard (builder call):** When writing `weightLogs` to `weight_logs` in Tier 1 shared DB mode, `openLift` writes `source: 'manual'` by default so an un-upgraded `openCalory` v0.3.2 instance never hits a Zod enum error. Once `openCalory`'s companion PR runs, it writes `server_metadata` key `opensuite_weight_source_openlift = '1'` (or user sets `OPENSUITE_WEIGHT_SOURCE_OPENLIFT=1`), allowing `openLift` to persist `source: 'openlift'`.
-- Single-passphrase `SYNC_ACCESS_KEY` issuing HMAC-SHA256 `HttpOnly; SameSite=Lax` cookie (`openlift_sync_session`, 30-day TTL) + CSRF origin validation (`OPENLIFT_PUBLIC_ORIGIN`).
-- **Zero-block boot**: Unlike `openCalory`'s 560ms splash gate, `openLift` ALWAYS renders immediately from Dexie IndexedDB and runs background sync reconciliation asynchronously on mount/focus/online.
+- **Shared-DB `weight_logs.source` safety guard (builder call):** When writing `weightLogs` to `weight_logs` in Tier 1 shared DB mode, `openLyft` writes `source: 'manual'` by default so an un-upgraded `openCalory` v0.3.2 instance never hits a Zod enum error. Once `openCalory`'s companion PR runs, it writes `server_metadata` key `opensuite_weight_source_openlyft = '1'` (or user sets `OPENSUITE_WEIGHT_SOURCE_OPENLYFT=1`), allowing `openLyft` to persist `source: 'openlyft'`.
+- Single-passphrase `SYNC_ACCESS_KEY` issuing HMAC-SHA256 `HttpOnly; SameSite=Lax` cookie (`openlyft_sync_session`, 30-day TTL) + CSRF origin validation (`OPENLYFT_PUBLIC_ORIGIN`).
+- **Zero-block boot**: Unlike `openCalory`'s 560ms splash gate, `openLyft` ALWAYS renders immediately from Dexie IndexedDB and runs background sync reconciliation asynchronously on mount/focus/online.
 
 ---
 
@@ -229,7 +229,7 @@ Identical architecture to `openCalory`'s `src/lib/db/server-db.ts` + `src/lib/au
   2. Combined opt-in offline pack `public/data/exercise-art-pack.json.gz` (~5–6 MB total) for Settings → *"Download Full Offline Art Pack"*.
 - **3-Tier PWA Caching:**
   - Tier 0 (Install): `0 MB` of exercise art in initial bundle.
-  - Tier 1 (Auto-cache on routine save/start): Automatically caches only the `artSlug`s used by the user's routines (~250–400 KB total) in `openLiftCacheDB`.
+  - Tier 1 (Auto-cache on routine save/start): Automatically caches only the `artSlug`s used by the user's routines (~250–400 KB total) in `openLyftCacheDB`.
   - Tier 2 (Opt-in full pack): Streams `exercise-art-pack.json.gz` via `DecompressionStream('gzip')` after checking `navigator.storage.estimate()` and requesting `navigator.storage.persist()`.
 - Rendered via an inline `<svg viewBox="0 0 512 512">` component using `fill="currentColor"` (auto-tinted to Liquid Glass dark/light palette, smooth 2–3 frame crossfade, paused automatically when `prefers-reduced-motion: reduce`).
 
@@ -308,7 +308,7 @@ Ported and streamlined from `openGym/frontend/src/lib/progression.js` + `GymMane
 
 ---
 
-## 10. Importers, Exports & The `openSuite` (`openCalory` ↔ `openLift`) Bridge
+## 10. Importers, Exports & The `openSuite` (`openCalory` ↔ `openLyft`) Bridge
 
 ### 10.1 Importers & Exporters (`src/lib/import/`, `src/lib/export/`)
 - **Pure-client Importers** (preview + interactive exercise-mapping review before commit, remembered mappings, day-level deduplication, unmatched exercises saved as `customExercises`):
@@ -319,31 +319,31 @@ Ported and streamlined from `openGym/frontend/src/lib/progression.js` + `GymMane
   - **GymMane JSON / ZIP backup**
   - **Generic CSV** (column mapper fallback)
 - **Exporters & Backups:**
-  - Zod-validated `openLift-backup-YYYY-MM-DD.json` (`version: 1`, `merge | replace` modes matching `openCalory`).
+  - Zod-validated `openLyft-backup-YYYY-MM-DD.json` (`version: 1`, `merge | replace` modes matching `openCalory`).
   - RFC-4180 formula-injection-hardened CSVs (Workouts, Weigh-ins, Body Measurements).
-  - Optional **WebDAV automated daily backup** (builder call, matching `openGym/frontend/src/lib/webdav.js`): **Client-direct** from the browser (`GET/PUT/DELETE/MKCOL`), triggered opportunistically on app open or workout finish when `>20h` since last upload, retaining 14 dated backups + `openlift-backups.json` index. Credentials live in device-local storage only (never synced to Turso), preserving full Local-Only Mode parity with zero server SSRF surface; Settings includes a 1-click connection test and concise CORS setup note for Nextcloud/Synology/Caddy.
+  - Optional **WebDAV automated daily backup** (builder call, matching `openGym/frontend/src/lib/webdav.js`): **Client-direct** from the browser (`GET/PUT/DELETE/MKCOL`), triggered opportunistically on app open or workout finish when `>20h` since last upload, retaining 14 dated backups + `openlyft-backups.json` index. Credentials live in device-local storage only (never synced to Turso), preserving full Local-Only Mode parity with zero server SSRF surface; Settings includes a 1-click connection test and concise CORS setup note for Nextcloud/Synology/Caddy.
   - **Garmin `.fit` binary workout export** (pure-TS zero-dep encoder ported from `openGym/frontend/src/lib/fit-export.js`).
 
-### 10.2 The `openSuite` Bridge (`openCalory` ↔ `openLift`)
+### 10.2 The `openSuite` Bridge (`openCalory` ↔ `openLyft`)
 Designed for **separate deployments and separate domains** while staying 100% optional (users of either app alone experience zero overhead):
 
 1. **Tier 1 — Shared Turso/libSQL Mode (Zero-Latency, Zero Extra HTTP):**
    - Users self-hosting both apps (or using one Turso DB) simply set the same `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` on both deployments.
-   - Both apps read/write the identical `weight_logs` table (and `tombstones` for `table_name = 'weightLogs'`), while `openLift` writes `training_days` (`date, session_count, duration_sec, working_sets, volume_kg, primary_muscles, updated_at, data`) that `openCalory` reads optionally.
+   - Both apps read/write the identical `weight_logs` table (and `tombstones` for `table_name = 'weightLogs'`), while `openLyft` writes `training_days` (`date, session_count, duration_sec, working_sets, volume_kg, primary_muscles, updated_at, data`) that `openCalory` reads optionally.
 2. **Tier 2 — Cross-Domain openSuite REST Bridge (Separate Deployments & Separate DBs) (builder call):**
-   - **Secret & SSRF boundary:** Sibling connection secrets live strictly in **server environment variables** (`OPENCALORY_URL` + `OPENCALORY_BRIDGE_KEY`, never stored in client IndexedDB or exposed to client JS). By default `openLift` enforces public `https://` URLs and rejects RFC-1918/loopback/link-local hosts to prevent SSRF; self-hosted Docker Compose users connecting over a private LAN/Docker network (`http://opencalory:3000`) explicitly opt in via `OPENCALORY_ALLOW_PRIVATE_URL=1`.
+   - **Secret & SSRF boundary:** Sibling connection secrets live strictly in **server environment variables** (`OPENCALORY_URL` + `OPENCALORY_BRIDGE_KEY`, never stored in client IndexedDB or exposed to client JS). By default `openLyft` enforces public `https://` URLs and rejects RFC-1918/loopback/link-local hosts to prevent SSRF; self-hosted Docker Compose users connecting over a private LAN/Docker network (`http://opencalory:3000`) explicitly opt in via `OPENCALORY_ALLOW_PRIVATE_URL=1`.
    - Client `userSettings.suiteBridge` stores only non-secret user toggles (`enabled`, `syncWeight`, `pushTrainingDays`, `lastSyncedAt`). `GET /api/suite/status` reports `{ configured, mode: 'shared-db' | 'rest-bridge' | 'file-only', peerHost? }`.
    - `POST /api/suite/sync` proxies server-to-server to `openCalory`:
-     - **Immediate compatibility with `openCalory` v0.3.2:** Reads `GET /api/weight/latest?includeImported=1` and pushes new `openLift` weigh-ins via `POST /api/weight/import`.
-     - **Full bidirectional sync with the Companion PR to `openCalory` (`GET/POST /api/suite/bridge`):** Exchanges delta `weightLogs` (since `sinceUpdatedAt`) bidirectionally using LWW + tombstones, AND pushes `openLift`'s `trainingDays` summaries to `openCalory` so `openCalory` can display a subtle training-day indicator on the Diary/Trends and optionally apply a user-configured training-day vs. rest-day macro target—strictly without adding "burned workout calories."
+     - **Immediate compatibility with `openCalory` v0.3.2:** Reads `GET /api/weight/latest?includeImported=1` and pushes new `openLyft` weigh-ins via `POST /api/weight/import`.
+     - **Full bidirectional sync with the Companion PR to `openCalory` (`GET/POST /api/suite/bridge`):** Exchanges delta `weightLogs` (since `sinceUpdatedAt`) bidirectionally using LWW + tombstones, AND pushes `openLyft`'s `trainingDays` summaries to `openCalory` so `openCalory` can display a subtle training-day indicator on the Diary/Trends and optionally apply a user-configured training-day vs. rest-day macro target—strictly without adding "burned workout calories."
 3. **Tier 3 — Local-Only Portable Bridge (Zero Backend):**
-   - `openLift` imports `tables.weightLogs` directly from `opencalory-backup-*.json` and `opencalory-weigh-ins-*.csv`.
-   - `openLift` exports `opensuite-weight-handoff.json` formatted as an **exact `openCalory` v2 backup envelope** (`{ version: 2, exportedAt, tables: { foodLogs: [], foodsCache: [], customRecipes: [], userGoals: [], weightLogs: [...], pinnedFoods: [] } }` with `source: 'manual'` by default) so `openCalory` v0.3.2's existing **Merge** import ingests it cleanly today with zero changes to `openCalory`.
+   - `openLyft` imports `tables.weightLogs` directly from `opencalory-backup-*.json` and `opencalory-weigh-ins-*.csv`.
+   - `openLyft` exports `opensuite-weight-handoff.json` formatted as an **exact `openCalory` v2 backup envelope** (`{ version: 2, exportedAt, tables: { foodLogs: [], foodsCache: [], customRecipes: [], userGoals: [], weightLogs: [...], pinnedFoods: [] } }` with `source: 'manual'` by default) so `openCalory` v0.3.2's existing **Merge** import ingests it cleanly today with zero changes to `openCalory`.
    - Optional deep-link handoff URL (`<openCaloryOrigin>/?suiteImport=weight&weightKg=78.4&date=2026-12-11`) supported once the Companion PR lands.
 
 ### 10.3 Companion PR Specification for `openCalory` (Non-Breaking, MIT)
-Documented inside `docs/opensuite-opencalory-pr.md` in the `openLift` repo so it can be applied cleanly to `openCalory`:
-1. Extend `WeightLogEntry.source` in `openCalory` from `'manual' | 'apple_health'` to `'manual' | 'apple_health' | 'openlift'` (backwards-compatible) and write `server_metadata` key `opensuite_weight_source_openlift = '1'` on schema init.
+Documented inside `docs/opensuite-opencalory-pr.md` in the `openLyft` repo so it can be applied cleanly to `openCalory`:
+1. Extend `WeightLogEntry.source` in `openCalory` from `'manual' | 'apple_health'` to `'manual' | 'apple_health' | 'openlyft'` (backwards-compatible) and write `server_metadata` key `opensuite_weight_source_openlyft = '1'` on schema init.
 2. Add optional `training_days` table (`CREATE TABLE IF NOT EXISTS training_days (...)` matching Section 6.3 verbatim) in `openCalory/src/lib/db/server-db.ts` + `trainingDays` Dexie v3 table (read-only cache in `openCalory`).
 3. Add `/api/suite/bridge` (`GET` & `POST`, authenticated by `SUITE_BRIDGE_KEY` or `SHORTCUT_API_KEY`) returning `weightLogs` delta + accepting `trainingDays` upsert.
 4. Support `/?suiteImport=weight&weightKg=...&date=YYYY-MM-DD` query params to prefill `WeighInDrawer` for Tier 3 Local-Only users.

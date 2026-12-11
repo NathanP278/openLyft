@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog, prefetchRoutineArt } from '@/lib/exercises/catalog-client';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';

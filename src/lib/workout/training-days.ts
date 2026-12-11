@@ -1,4 +1,4 @@
-import { cacheDb, db } from '@/lib/db/openlift-db';
+import { cacheDb, db } from '@/lib/db/openlyft-db';
 import type { MuscleSlug } from '@/types/exercise';
 import type {
   TrainingDaySummary,

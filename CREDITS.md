@@ -2,20 +2,20 @@
 
 ## Exercise illustrations (CC BY-SA 4.0)
 
-The monochrome vector exercise illustrations used in openLift come from
+The monochrome vector exercise illustrations used in openLyft come from
 [Workout Guide](https://github.com/bryllim/workout-guide) by
 [Bryl Lim](https://bryllim.com), which builds on pose artwork from
 [Everkinetic](https://github.com/everkinetic/data), together with pose paths
 curated in [GymMane](https://github.com/InlitX/GymMane) by **InlitX**.
 
 Both Workout Guide and Everkinetic are licensed under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and openLift's
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and openLyft's
 copies of these exercise illustrations remain under that same **CC BY-SA 4.0**
-license (while openLift's own code is licensed under GNU AGPL v3.0-or-later).
+license (while openLyft's own code is licensed under GNU AGPL v3.0-or-later).
 
 **Changes made.** Each Workout Guide frame is a 512 × 512 SVG holding a single
 `<path>`. Following GymMane's pipeline, the path data is stored as compact
-plain-text SVG path strings (one path per frame) so openLift renders and tints
+plain-text SVG path strings (one path per frame) so openLyft renders and tints
 each frame dynamically with the active theme instead of shipping fixed-color
 raster images. The pose geometry is preserved unmodified.
 

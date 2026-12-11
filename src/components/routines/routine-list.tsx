@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Copy, Edit3, Play, Sparkles, Trash2 } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { STARTER_PROGRAMS, installStarterProgram } from '@/lib/routines/starters';
 import type { Routine, RoutineFolder } from '@/types/workout';
 

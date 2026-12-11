@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { RoutineSchema } from '@/lib/db/backup';
 import type { CatalogExercise } from '@/types/exercise';
 import * as catalogClient from '@/lib/exercises/catalog-client';

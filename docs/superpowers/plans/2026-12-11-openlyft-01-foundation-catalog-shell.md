@@ -1,30 +1,30 @@
-# openLift Plan 01 — Foundation, Storage/Sync, Exercise Catalog & Liquid Glass Shell
+# openLyft Plan 01 — Foundation, Storage/Sync, Exercise Catalog & Liquid Glass Shell
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Stand up the `openLift` Next.js 16 PWA repository with AGPL-3.0/CC BY-SA/MIT compliance, `openCalory`-parity Liquid Glass UI shell, Dexie v4 + Turso/libSQL tombstoned sync (zero-block boot), reproducible ~900-exercise catalog & 473 quantized vector art assets, MIT 21-muscle `BodyMap`, and opt-in Goal/Module onboarding.
+**Goal:** Stand up the `openLyft` Next.js 16 PWA repository with AGPL-3.0/CC BY-SA/MIT compliance, `openCalory`-parity Liquid Glass UI shell, Dexie v4 + Turso/libSQL tombstoned sync (zero-block boot), reproducible ~900-exercise catalog & 473 quantized vector art assets, MIT 21-muscle `BodyMap`, and opt-in Goal/Module onboarding.
 
-**Architecture:** Mirrors `openCalory`'s exact Next.js 16 App Router + Turbopack + Tailwind v4 + Dexie v4 + `@libsql/client` + vanilla `public/sw.js` architecture with zero-collision `ol_*` SQL tables alongside shared `weight_logs`, `training_days`, and `tombstones`. Exercise metadata (~200 KB gzip) and CC BY-SA vector animations (~12 KB/exercise) load lazily into a separate `openLiftCacheDB` so cold start stays `<150ms` offline.
+**Architecture:** Mirrors `openCalory`'s exact Next.js 16 App Router + Turbopack + Tailwind v4 + Dexie v4 + `@libsql/client` + vanilla `public/sw.js` architecture with zero-collision `ol_*` SQL tables alongside shared `weight_logs`, `training_days`, and `tombstones`. Exercise metadata (~200 KB gzip) and CC BY-SA vector animations (~12 KB/exercise) load lazily into a separate `openLyftCacheDB` so cold start stays `<150ms` offline.
 
 **Tech Stack:** Next.js `16.4.6`, React `19.3.0`, TypeScript `^5` (`strict: true`), Tailwind CSS `4.3.3`, shadcn `^4.23.0` (`base-nova`), `@base-ui/react`, `lucide-react`, `motion`, `zod@^4.6.7`, `dexie@^4.4.7`, `dexie-react-hooks`, `zustand@^5.1.0`, `@libsql/client`, `vitest@^5.1.0`, `fake-indexeddb`, `fast-check`.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-openlift-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-11-openlyft-design.md`
 
 ## Global Constraints
 
 - License: GNU AGPL v3.0-or-later (`LICENSE`); `NOTICE.md` and `CREDITS.md` must credit `DuarteSantos8/openGym` (AGPL-3.0), `InlitX/GymMane` (GPL-3.0), `Workout Guide` / `Everkinetic` / `Open Exercise Art` (CC BY-SA 4.0), `MuscleMap` (MIT), and `ExerciseDB v1` (MIT). NEVER include any file from `openGym/catalogue/media/`.
-- Zero nutrition, calorie, macro, social feed, or watch code in `openLift`.
+- Zero nutrition, calorie, macro, social feed, or watch code in `openLyft`.
 - Strict 2-tier Liquid Glass performance (unit-tested): live `backdrop-filter` ONLY on `.surface-elevated-sheet` and `.surface-floating-bar`, disabled when `html.keyboard-open`; zero `backdrop-filter` on scrolling cards or modal scrims.
 - Canonical data primitives: local `YYYY-MM-DD` date strings, epoch-ms `createdAt`/`updatedAt`, ISO-8601 `recordedAt`, canonical metric `kg` (`KG_TO_LB = 2.2046226218`).
-- Shared-DB `weight_logs.source` defaults to `'manual'` unless `server_metadata` key `opensuite_weight_source_openlift = '1'` or `OPENSUITE_WEIGHT_SOURCE_OPENLIFT=1`.
+- Shared-DB `weight_logs.source` defaults to `'manual'` unless `server_metadata` key `opensuite_weight_source_openlyft = '1'` or `OPENSUITE_WEIGHT_SOURCE_OPENLYFT=1`.
 - Zero network boot gate: UI renders immediately from Dexie IndexedDB; sync runs asynchronously in the background.
 - Keep source modules focused (`<=450 LOC`).
 
 ## Review Focus
 
-1. **Corrupted or partial `openCalory` v2 / `openLift` v1 backup JSON**: malformed rows or unknown fields must fail Zod validation cleanly without wiping existing IndexedDB tables (pinned in Task 3).
+1. **Corrupted or partial `openCalory` v2 / `openLyft` v1 backup JSON**: malformed rows or unknown fields must fail Zod validation cleanly without wiping existing IndexedDB tables (pinned in Task 3).
 2. **Zombie delete resurrection across offline devices**: deleting a routine or weigh-in offline while another device has an older copy must keep it deleted via 90-day tombstones, while a *newer* edit after `deletedAt` must resurrect it cleanly (pinned in Task 4).
-3. **Shared Turso DB with un-upgraded `openCalory` v0.3.2**: writing a weigh-in in `openLift` must persist `source: 'manual'` (never `'openlift'`) when the capability flag is absent so `openCalory` v0.3.2 Zod parsing never throws (pinned in Task 4).
+3. **Shared Turso DB with un-upgraded `openCalory` v0.3.2**: writing a weigh-in in `openLyft` must persist `source: 'manual'` (never `'openlyft'`) when the capability flag is absent so `openCalory` v0.3.2 Zod parsing never throws (pinned in Task 4).
 4. **Offline art fetch / low-quota storage failure**: when network is offline and an exercise's art is uncached, or `navigator.storage.estimate()` reports insufficient quota for the full offline pack, the UI must render a clean fallback silhouette without crashing or throwing unhandled rejections (pinned in Task 6).
 5. **Glass performance & Service Worker cache poisoning**: CSS edits adding `backdrop-filter` to `.surface-glass-card` or SW caching `/api/*` or `.json.gz` archives must fail automated guardrail tests (pinned in Task 2 & Task 8).
 
@@ -34,7 +34,7 @@
 
 - Root config & legal: `package.json`, `next.config.ts`, `tsconfig.json`, `vitest.config.ts`, `vitest.setup.ts`, `eslint.config.mjs`, `components.json`, `Dockerfile`, `docker-compose.yml`, `LICENSE`, `NOTICE.md`, `CREDITS.md`
 - Core types & units: `src/types/workout.ts`, `src/types/exercise.ts`, `src/types/settings.ts`, `src/types/suite.ts`, `src/lib/units.ts`
-- Storage & sync: `src/lib/db/openlift-db.ts`, `src/lib/db/backup.ts`, `src/lib/db/server-db.ts`, `src/lib/db/cloud-sync.ts`, `src/lib/auth/sync-auth.ts`, `src/lib/auth/request-origin.ts`, `src/app/api/db/sync/route.ts`, `src/app/api/auth/sync-session/route.ts`
+- Storage & sync: `src/lib/db/openlyft-db.ts`, `src/lib/db/backup.ts`, `src/lib/db/server-db.ts`, `src/lib/db/cloud-sync.ts`, `src/lib/auth/sync-auth.ts`, `src/lib/auth/request-origin.ts`, `src/app/api/db/sync/route.ts`, `src/app/api/auth/sync-session/route.ts`
 - Catalog & art pipeline: `scripts/build-exercise-catalog.ts`, `scripts/build-exercise-art.ts`, `public/data/exercises-v1.json.gz`, `public/data/catalog-manifest.json`, `public/art/*.json`, `public/data/exercise-art-pack.json.gz`, `src/lib/exercises/catalog-client.ts`, `src/components/exercises/exercise-art.tsx`
 - 21-muscle anatomy: `src/lib/muscles/muscles.ts`, `src/lib/muscles/body-paths.ts`, `src/components/muscles/body-map.tsx`
 - PWA & Liquid Glass shell: `public/sw.js`, `src/app/manifest.ts`, `src/app/globals.css`, `src/app/layout.tsx`, `src/lib/motion.ts`, `src/lib/settings/modules.ts`, `src/stores/ui-store.ts`, `src/components/theme/theme-provider.tsx`, `src/components/shell/{app-shell,bottom-nav,desktop-sidebar,pwa-register,visual-viewport-sync,undo-toast}.tsx`, `src/components/onboarding/onboarding-gate.tsx`
@@ -109,7 +109,7 @@ Implement `KG_TO_LB`, `round2`, `kgToLb`, `lbToKg`, `formatWeight`, and `getToda
 
 Run: `npx vitest run src/lib/__tests__/units.test.ts src/lib/__tests__/license-hygiene.test.ts`
 Expected: PASS.
-Commit: `chore: scaffold openLift Next.js 16 repo, AGPL-3.0 notices, and unit utilities`
+Commit: `chore: scaffold openLyft Next.js 16 repo, AGPL-3.0 notices, and unit utilities`
 
 ---
 
@@ -163,18 +163,18 @@ Commit: `feat: add core domain types and openCalory-parity Liquid Glass tokens`
 
 ---
 
-### Task 3: Dexie v4 `openLiftDB`, `openLiftCacheDB` & Zod Backup Engine
+### Task 3: Dexie v4 `openLyftDB`, `openLyftCacheDB` & Zod Backup Engine
 
 **Files:**
-- Create: `src/lib/db/openlift-db.ts`, `src/lib/db/backup.ts`
+- Create: `src/lib/db/openlyft-db.ts`, `src/lib/db/backup.ts`
 - Test: `src/lib/db/__tests__/backup.test.ts`
 
 **Interfaces:**
-- Produces (`src/lib/db/openlift-db.ts`):
-  - `class OpenLiftDB extends Dexie` (tables: `workouts`, `activeWorkout`, `routines`, `routineFolders`, `customExercises`, `exerciseConfigs`, `gymProfiles`, `weightLogs`, `bodyMeasurements`, `userSettings`, `trainingDays`, `tombstones`)
-  - `db: OpenLiftDB`, `cacheDb: OpenLiftCacheDB`, `generateId(prefix?: string): string`
+- Produces (`src/lib/db/openlyft-db.ts`):
+  - `class OpenLyftDB extends Dexie` (tables: `workouts`, `activeWorkout`, `routines`, `routineFolders`, `customExercises`, `exerciseConfigs`, `gymProfiles`, `weightLogs`, `bodyMeasurements`, `userSettings`, `trainingDays`, `tombstones`)
+  - `db: OpenLyftDB`, `cacheDb: OpenLyftCacheDB`, `generateId(prefix?: string): string`
 - Produces (`src/lib/db/backup.ts`):
-  - `OpenLiftBackupSchema`, `WeightLogEntrySchema`, `TrainingDaySchema`, `WorkoutSessionSchema`, `CentralTablesSyncSchema`
+  - `OpenLyftBackupSchema`, `WeightLogEntrySchema`, `TrainingDaySchema`, `WorkoutSessionSchema`, `CentralTablesSyncSchema`
   - `exportBackupJson(): Promise<string>`
   - `importBackupJson(rawJson: string, mode: 'merge' | 'replace'): Promise<{ counts: Record<string, number> }>`
 
@@ -183,10 +183,10 @@ Commit: `feat: add core domain types and openCalory-parity Liquid Glass tokens`
 ```ts
 // src/lib/db/__tests__/backup.test.ts
 import { describe, it, expect, beforeEach } from 'vitest';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { exportBackupJson, importBackupJson } from '@/lib/db/backup';
 
-describe('openLiftDB & backup envelope', () => {
+describe('openLyftDB & backup envelope', () => {
   beforeEach(async () => { await db.delete(); await db.open(); });
 
   it('round-trips workouts, routines, gymProfiles, and weightLogs via merge & replace', async () => {
@@ -217,7 +217,7 @@ describe('openLiftDB & backup envelope', () => {
 Run: `npx vitest run src/lib/db/__tests__/backup.test.ts`
 Expected: FAIL with module not found.
 
-- [ ] **Step 3: Implement `src/lib/db/openlift-db.ts` and `src/lib/db/backup.ts`**
+- [ ] **Step 3: Implement `src/lib/db/openlyft-db.ts` and `src/lib/db/backup.ts`**
 
 Validate full backup payload with Zod *before* opening a Dexie write transaction so invalid inputs never partially wipe data. Enforce LWW by `updatedAt` on `merge`. Keep `activeWorkout` excluded from cloud sync tables (local crash-recovery draft).
 
@@ -225,7 +225,7 @@ Validate full backup payload with Zod *before* opening a Dexie write transaction
 
 Run: `npx vitest run src/lib/db/__tests__/backup.test.ts`
 Expected: PASS.
-Commit: `feat(db): implement Dexie v4 openLiftDB, openLiftCacheDB, and Zod backup engine`
+Commit: `feat(db): implement Dexie v4 openLyftDB, openLyftCacheDB, and Zod backup engine`
 
 ---
 
@@ -233,7 +233,7 @@ Commit: `feat(db): implement Dexie v4 openLiftDB, openLiftCacheDB, and Zod backu
 
 **Files:**
 - Create: `src/lib/db/server-db.ts`, `src/lib/db/cloud-sync.ts`, `src/lib/auth/sync-auth.ts`, `src/lib/auth/request-origin.ts`, `src/app/api/db/sync/route.ts`, `src/app/api/auth/sync-session/route.ts`
-- Modify: `src/lib/db/openlift-db.ts` (register `createCentralSyncMiddleware`)
+- Modify: `src/lib/db/openlyft-db.ts` (register `createCentralSyncMiddleware`)
 - Test: `src/lib/db/__tests__/server-sync.test.ts`, `src/lib/auth/__tests__/sync-auth.test.ts`
 
 **Interfaces:**
@@ -267,7 +267,7 @@ describe('server-db tombstoned sync & openCalory shared-DB compatibility', () =>
   });
 
   it('coerces weight_logs.source to manual when openCalory capability flag is absent (Review Focus #3)', async () => {
-    const entry = { id: 'w_ol', date: '2026-12-11', weightKg: 77, source: 'openlift' as const, recordedAt: '2026-12-11T07:00:00.000Z', createdAt: 1000, updatedAt: 1000 };
+    const entry = { id: 'w_ol', date: '2026-12-11', weightKg: 77, source: 'openlyft' as const, recordedAt: '2026-12-11T07:00:00.000Z', createdAt: 1000, updatedAt: 1000 };
     await syncCentralTables({ weightLogs: [entry], tombstones: [] }, 'merge');
     const row = await getLibsqlClient().execute({ sql: 'SELECT data FROM weight_logs WHERE id = ?', args: ['w_ol'] });
     expect(JSON.parse(String(row.rows[0].data)).source).toBe('manual');
@@ -282,7 +282,7 @@ Expected: FAIL with module not found.
 
 - [ ] **Step 3: Implement `server-db.ts`, `cloud-sync.ts`, `sync-auth.ts`, `request-origin.ts`, and API routes**
 
-Use exact DDL from Spec Section 6.3 (`weight_logs`, `tombstones`, `training_days`, `ol_*`, `ol_server_metadata`). Check optional `server_metadata` key `opensuite_weight_source_openlift = '1'` (ignoring if `server_metadata` table does not exist) before persisting `source: 'openlift'`. Guard against re-entrant echo in `cloud-sync.ts` via `isHydratingFromServer` flag. Implement HMAC-SHA256 `openlift_sync_session` cookie and CSRF origin check matching `openCalory`.
+Use exact DDL from Spec Section 6.3 (`weight_logs`, `tombstones`, `training_days`, `ol_*`, `ol_server_metadata`). Check optional `server_metadata` key `opensuite_weight_source_openlyft = '1'` (ignoring if `server_metadata` table does not exist) before persisting `source: 'openlyft'`. Guard against re-entrant echo in `cloud-sync.ts` via `isHydratingFromServer` flag. Implement HMAC-SHA256 `openlyft_sync_session` cookie and CSRF origin check matching `openCalory`.
 
 - [ ] **Step 4: Run tests to verify pass and commit**
 
@@ -361,7 +361,7 @@ Commit: `feat(catalog): build curated ~900-exercise catalog and quantized CC BY-
 - Test: `src/lib/exercises/__tests__/catalog-client.test.ts`
 
 **Interfaces:**
-- Consumes: `cacheDb` (`openLiftCacheDB`), `CatalogExercise`
+- Consumes: `cacheDb` (`openLyftCacheDB`), `CatalogExercise`
 - Produces (`src/lib/exercises/catalog-client.ts`):
   - `loadExerciseCatalog(): Promise<CatalogExercise[]>`
   - `searchExercises(query: string, filters?: { muscle?: MuscleSlug; equipment?: EquipmentKind; favouritesOnly?: boolean; usedIds?: Set<string>; favIds?: Set<string> }): Promise<CatalogExercise[]>`
@@ -376,7 +376,7 @@ Commit: `feat(catalog): build curated ~900-exercise catalog and quantized CC BY-
 ```ts
 // src/lib/exercises/__tests__/catalog-client.test.ts
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cacheDb } from '@/lib/db/openlift-db';
+import { cacheDb } from '@/lib/db/openlyft-db';
 import { loadExerciseArt, downloadFullArtPack } from '@/lib/exercises/catalog-client';
 
 describe('catalog-client 3-tier art cache', () => {

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Scale } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlift-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import {
   formatWeight,
   getTodayIsoDate,
@@ -19,7 +19,7 @@ async function saveWeighIn(weightKg: number, note: string): Promise<void> {
     date: getTodayIsoDate(),
     weightKg: round2(weightKg),
     note: note.trim() || undefined,
-    source: 'openlift',
+    source: 'openlyft',
     recordedAt: new Date(now).toISOString(),
     createdAt: now,
     updatedAt: now,

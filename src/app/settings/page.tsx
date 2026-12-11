@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Dumbbell, HeartHandshake } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { ensureDefaultSettings } from '@/lib/settings/modules';
 import { ModulesPanel } from '@/components/settings/modules-panel';
 import { SyncPanel } from '@/components/settings/sync-panel';
@@ -80,7 +80,7 @@ export default function SettingsPage() {
       <footer className="surface-glass-card rounded-2xl p-4 space-y-1.5 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
           <HeartHandshake className="h-4 w-4 text-primary" />
-          <span>openLift · GNU AGPL-3.0-or-later</span>
+          <span>openLyft · GNU AGPL-3.0-or-later</span>
         </div>
         <p>
           Built as a sibling PWA to <strong>openCalory</strong>, with deep gratitude and attribution

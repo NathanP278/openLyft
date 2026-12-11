@@ -24,7 +24,7 @@ describe('sync-auth HMAC-SHA256 sessions, CSRF origin checks & /api/auth/sync-se
   beforeEach(() => {
     process.env = { ...originalEnv, NODE_ENV: 'test' };
     delete process.env.SYNC_ACCESS_KEY;
-    delete process.env.OPENLIFT_PUBLIC_ORIGIN;
+    delete process.env.OPENLYFT_PUBLIC_ORIGIN;
     delete process.env.VERCEL;
   });
 
@@ -33,7 +33,7 @@ describe('sync-auth HMAC-SHA256 sessions, CSRF origin checks & /api/auth/sync-se
   });
 
   it('operates in single-user open mode when SYNC_ACCESS_KEY is unset', () => {
-    expect(SYNC_SESSION_COOKIE).toBe('openlift_sync_session');
+    expect(SYNC_SESSION_COOKIE).toBe('openlyft_sync_session');
     expect(SYNC_SESSION_MAX_AGE_SECONDS).toBe(2_592_000);
     expect(isSyncAuthConfigured()).toBe(false);
     expect(requireSyncAuth(new Request('http://localhost:3000/api/db/sync'))).toBeNull();
@@ -85,7 +85,7 @@ describe('sync-auth HMAC-SHA256 sessions, CSRF origin checks & /api/auth/sync-se
     expect(requireSyncAuth(bearerReq)).toBeNull();
   });
 
-  it('validates same-origin CSRF rules and OPENLIFT_PUBLIC_ORIGIN', () => {
+  it('validates same-origin CSRF rules and OPENLYFT_PUBLIC_ORIGIN', () => {
     const sameOriginReq = new Request('http://localhost:3000/api/auth/sync-session', {
       method: 'POST',
       headers: { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' },
@@ -104,7 +104,7 @@ describe('sync-auth HMAC-SHA256 sessions, CSRF origin checks & /api/auth/sync-se
     });
     expect(hasValidRequestOrigin(wrongOriginReq)).toBe(false);
 
-    process.env.OPENLIFT_PUBLIC_ORIGIN = 'https://lift.example.com';
+    process.env.OPENLYFT_PUBLIC_ORIGIN = 'https://lift.example.com';
     expect(
       hasValidRequestOrigin(
         new Request('http://internal:3000/api/auth/sync-session', {
@@ -125,12 +125,12 @@ describe('sync-auth HMAC-SHA256 sessions, CSRF origin checks & /api/auth/sync-se
       true
     );
 
-    // Invalid OPENLIFT_PUBLIC_ORIGIN (http instead of https) rejects requests
-    process.env.OPENLIFT_PUBLIC_ORIGIN = 'http://not-https.example.com';
+    // Invalid OPENLYFT_PUBLIC_ORIGIN (http instead of https) rejects requests
+    process.env.OPENLYFT_PUBLIC_ORIGIN = 'http://not-https.example.com';
     expect(hasValidRequestOrigin(sameOriginReq)).toBe(false);
 
     // Plain HTTP LAN without public origin does not force Secure cookie
-    delete process.env.OPENLIFT_PUBLIC_ORIGIN;
+    delete process.env.OPENLYFT_PUBLIC_ORIGIN;
     expect(shouldUseSecureCookie(new Request('http://192.168.1.10:3000/api/auth/sync-session'))).toBe(
       false
     );

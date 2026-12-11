@@ -32,7 +32,7 @@ function parseStrictOrigin(
 }
 
 function resolveConfiguredPublicOrigin(): PublicOriginState {
-  const raw = process.env.OPENLIFT_PUBLIC_ORIGIN?.trim() ?? '';
+  const raw = process.env.OPENLYFT_PUBLIC_ORIGIN?.trim() ?? '';
   if (!raw) {
     return { configured: false, origin: null };
   }
@@ -44,7 +44,7 @@ function resolveConfiguredPublicOrigin(): PublicOriginState {
 
 /**
  * Validates that a mutating request comes from the expected same-origin context.
- * Rejects `sec-fetch-site: cross-site`, invalid `OPENLIFT_PUBLIC_ORIGIN` values,
+ * Rejects `sec-fetch-site: cross-site`, invalid `OPENLYFT_PUBLIC_ORIGIN` values,
  * and mismatched `Origin` headers without trusting spoofable `X-Forwarded-Host`.
  */
 export function hasValidRequestOrigin(request?: Request): boolean {

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Sparkles, X } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import {
   GOAL_PRESETS,
   GOAL_PRESET_ORDER,
@@ -69,7 +69,7 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label="Choose your openLift training focus"
+          aria-label="Choose your openLyft training focus"
           data-testid="onboarding-gate"
           initial={isTestEnvironment() ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}

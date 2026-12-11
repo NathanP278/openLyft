@@ -1,4 +1,4 @@
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { parseCsvNumber, parseCsvRows, parseFlexibleDate, round2 } from '@/lib/import/types';
 import { lbToKg } from '@/lib/units';
 import type { WeightLogEntry, WeightLogSource } from '@/types/suite';
@@ -12,7 +12,7 @@ const MAX_WEIGHT_KG = 400;
  */
 export function exportOpenCaloryWeightHandoff(
   weightLogs: WeightLogEntry[],
-  allowOpenLiftSource = false,
+  allowOpenLyftSource = false,
 ): string {
   const mapped = weightLogs
     .filter((w) => Number.isFinite(w.weightKg) && w.weightKg >= MIN_WEIGHT_KG && w.weightKg <= MAX_WEIGHT_KG)
@@ -21,7 +21,7 @@ export function exportOpenCaloryWeightHandoff(
       date: w.date,
       weightKg: round2(w.weightKg),
       ...(w.note ? { note: w.note } : {}),
-      source: (w.source === 'openlift' && !allowOpenLiftSource ? 'manual' : w.source) as WeightLogSource,
+      source: (w.source === 'openlyft' && !allowOpenLyftSource ? 'manual' : w.source) as WeightLogSource,
       recordedAt: w.recordedAt,
       createdAt: w.createdAt,
       updatedAt: w.updatedAt,
@@ -46,7 +46,7 @@ export function exportOpenCaloryWeightHandoff(
 }
 
 function normalizeSource(raw: unknown): WeightLogSource {
-  if (raw === 'apple_health' || raw === 'openlift' || raw === 'manual') return raw;
+  if (raw === 'apple_health' || raw === 'openlyft' || raw === 'manual') return raw;
   return 'manual';
 }
 

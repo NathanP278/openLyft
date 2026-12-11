@@ -45,7 +45,7 @@ describe('PWA gym-floor gauntlet', () => {
     delete process.env.VAPID_PUBLIC_KEY;
     delete process.env.VAPID_PRIVATE_KEY;
     delete process.env.VAPID_SUBJECT;
-    delete process.env.OPENLIFT_LOCAL_ONLY;
+    delete process.env.OPENLYFT_LOCAL_ONLY;
     delete process.env.PUSH_ALLOWED_HOSTS;
   });
 

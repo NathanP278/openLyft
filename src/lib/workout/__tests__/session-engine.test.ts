@@ -17,7 +17,7 @@ import {
   getWeakSideSetStats,
   materializeTrainingDay,
 } from '@/lib/workout/training-days';
-import { cacheDb, db } from '@/lib/db/openlift-db';
+import { cacheDb, db } from '@/lib/db/openlyft-db';
 import { TrainingDaySchema, WorkoutSessionSchema } from '@/lib/db/backup';
 import type { CatalogExercise } from '@/types/exercise';
 import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';

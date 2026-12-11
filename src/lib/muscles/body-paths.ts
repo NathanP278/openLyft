@@ -1,4 +1,4 @@
-// Body geometry — the SVG outlines every muscle map in openLift is drawn from.
+// Body geometry — the SVG outlines every muscle map in openLyft is drawn from.
 //
 // Converted from MuscleMap by Melih Colpan (MIT License); see NOTICE.md.
 // Four views (male/female x front/back), each a viewBox plus one SVG path list

@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Clock, RefreshCw, X } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import {
   checkForgottenEndTime,
   computeActiveDurationSec,

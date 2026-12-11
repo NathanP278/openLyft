@@ -1,4 +1,4 @@
-import { generateId } from '@/lib/db/openlift-db';
+import { generateId } from '@/lib/db/openlyft-db';
 import { formatWeight, round2, type WeightUnit } from '@/lib/units';
 import { updateSetValue } from '@/lib/workout/session-engine';
 import type { PreviousSetHint } from '@/components/workout/set-row';

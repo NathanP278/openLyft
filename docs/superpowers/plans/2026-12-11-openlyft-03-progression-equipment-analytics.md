@@ -1,14 +1,14 @@
-# openLift Plan 03 — Stateless Progression, DP Plate Solver, ACWR Recovery & Hevy-Grade Monthly Reports
+# openLyft Plan 03 — Stateless Progression, DP Plate Solver, ACWR Recovery & Hevy-Grade Monthly Reports
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement `openLift`'s training intelligence and analytics layer: Tuchscherer RPE/e1RM math, bounded-knapsack DP plate solver + `plateDelta` (`2×20 + 10`) + machine pin stacks, stateless progression & %TM wave engine with auditable `why[]` strips, 21-muscle ACWR fatigue/recovery + weekly hard-set landmarks, per-exercise Rep-Max ladders, and **Hevy-grade Monthly Reports** for *every* historical month with swipeable PNG share cards.
+**Goal:** Implement `openLyft`'s training intelligence and analytics layer: Tuchscherer RPE/e1RM math, bounded-knapsack DP plate solver + `plateDelta` (`2×20 + 10`) + machine pin stacks, stateless progression & %TM wave engine with auditable `why[]` strips, 21-muscle ACWR fatigue/recovery + weekly hard-set landmarks, per-exercise Rep-Max ladders, and **Hevy-grade Monthly Reports** for *every* historical month with swipeable PNG share cards.
 
 **Architecture:** All sports-science engines live as pure, deterministic TypeScript modules under `src/lib/training/` and `src/lib/analytics/` with zero side effects and property-based `fast-check` invariants. Zero stored progression counters—editing any historical workout immediately recomputes targets, PRs, recovery, and monthly reports cleanly.
 
 **Tech Stack:** TypeScript `^5`, `vitest`, `fast-check`, React 19, Tailwind v4, Dexie `useLiveQuery`, zero-dep responsive SVG charts + HTML5 `<canvas>` PNG share-card renderer.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-openlift-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-11-openlyft-design.md`
 
 ## Global Constraints
 

@@ -5,7 +5,7 @@ import {
   SyncTombstoneSchema, TrainingDaySchema, UserSettingsSchema,
   WeightLogEntrySchema, WorkoutSessionSchema,
 } from './backup';
-import { SYNC_TABLE_NAMES } from './openlift-db';
+import { SYNC_TABLE_NAMES } from './openlyft-db';
 import type { Routine, RoutineFolder, TrainingDaySummary, WorkoutSession } from '@/types/workout';
 import type { CustomExercise, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { BodyMeasurementEntry, UserSettings } from '@/types/settings';
@@ -98,9 +98,9 @@ function resolveConnectionConfig(): { url: string; authToken?: string; status: S
     return { url: ':memory:', status: { configured: true, mode: 'local-sqlite', label: 'Local SQLite (Test Memory)' } };
   }
   if (process.env.VERCEL === '1') {
-    return { url: 'file:/tmp/openlift.db', status: { configured: false, mode: 'vercel-ephemeral', label: 'Ephemeral (/tmp) — Set TURSO_DATABASE_URL' } };
+    return { url: 'file:/tmp/openlyft.db', status: { configured: false, mode: 'vercel-ephemeral', label: 'Ephemeral (/tmp) — Set TURSO_DATABASE_URL' } };
   }
-  return { url: 'file:./openlift.db', status: { configured: true, mode: 'local-sqlite', label: 'Local SQLite (openlift.db)' } };
+  return { url: 'file:./openlyft.db', status: { configured: true, mode: 'local-sqlite', label: 'Local SQLite (openlyft.db)' } };
 }
 
 export function getLibsqlClient(): Client {
@@ -135,11 +135,11 @@ export async function ensureServerSchema(): Promise<void> {
   await schemaReadyPromise;
 }
 
-async function canPersistOpenLiftWeightSource(client: Client): Promise<boolean> {
-  if (process.env.OPENSUITE_WEIGHT_SOURCE_OPENLIFT?.trim() === '1') return true;
+async function canPersistOpenLyftWeightSource(client: Client): Promise<boolean> {
+  if (process.env.OPENSUITE_WEIGHT_SOURCE_OPENLYFT?.trim() === '1') return true;
   try {
     const res = await client.execute({
-      sql: "SELECT value FROM server_metadata WHERE key = 'opensuite_weight_source_openlift' LIMIT 1",
+      sql: "SELECT value FROM server_metadata WHERE key = 'opensuite_weight_source_openlyft' LIMIT 1",
       args: [],
     });
     const row = res.rows[0] as Record<string, unknown> | undefined;
@@ -155,7 +155,7 @@ const getRecordTimestamp = (item: { updatedAt?: number; createdAt?: number }): n
 function buildPreparedPut(
   table: CentralTableName,
   rawItem: unknown,
-  allowOpenLiftWeightSource: boolean
+  allowOpenLyftWeightSource: boolean
 ): { id: string; ts: number; stmt: InStatement } {
   switch (table) {
     case 'workouts': {
@@ -184,7 +184,7 @@ function buildPreparedPut(
     }
     case 'weightLogs': {
       const parsed = WeightLogEntrySchema.parse(rawItem);
-      const i = parsed.source === 'openlift' && !allowOpenLiftWeightSource
+      const i = parsed.source === 'openlyft' && !allowOpenLyftWeightSource
         ? { ...parsed, source: 'manual' as const }
         : parsed;
       return { id: i.id, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO weight_logs (id, date, recorded_at, created_at, updated_at, data) VALUES (?, ?, ?, ?, ?, ?)', args: [i.id, i.date, i.recordedAt, i.createdAt, i.updatedAt, JSON.stringify(i)] } };
@@ -355,8 +355,8 @@ export async function applyCentralMutation(input: TableMutationInput): Promise<v
   if (input.op === 'put') {
     const values = input.values ?? [];
     if (values.length === 0) return;
-    const allowOpenLiftWeightSource = input.table === 'weightLogs' ? await canPersistOpenLiftWeightSource(client) : false;
-    const prepared = values.map((raw) => buildPreparedPut(input.table, raw, allowOpenLiftWeightSource));
+    const allowOpenLyftWeightSource = input.table === 'weightLogs' ? await canPersistOpenLyftWeightSource(client) : false;
+    const prepared = values.map((raw) => buildPreparedPut(input.table, raw, allowOpenLyftWeightSource));
     const uniqueIds = Array.from(new Set(prepared.map((p) => p.id)));
     const [existingTs, activeTombs] = await Promise.all([
       fetchExistingTimestamps(client, sqlTable, uniqueIds),
@@ -383,19 +383,19 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
   const client = getLibsqlClient();
   const tables = CentralTablesSyncSchema.parse(incomingTables ?? {});
   const cutoff = Date.now() - TOMBSTONE_RETENTION_MS;
-  const allowOpenLiftWeightSource = tables.weightLogs.some((w) => w.source === 'openlift')
-    ? await canPersistOpenLiftWeightSource(client)
+  const allowOpenLyftWeightSource = tables.weightLogs.some((w) => w.source === 'openlyft')
+    ? await canPersistOpenLyftWeightSource(client)
     : false;
   const stmts: InStatement[] = [];
-  const deleteOpenLiftTombstonesStmt: InStatement = {
+  const deleteOpenLyftTombstonesStmt: InStatement = {
     sql: `DELETE FROM tombstones WHERE table_name IN (${TOMBSTONE_TABLE_PLACEHOLDERS})`,
     args: [...DATA_TABLE_NAMES],
   };
 
   if (mode === 'replace') {
-    stmts.push(...DATA_TABLE_NAMES.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`), deleteOpenLiftTombstonesStmt);
+    stmts.push(...DATA_TABLE_NAMES.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`), deleteOpenLyftTombstonesStmt);
     for (const t of DATA_TABLE_NAMES) {
-      for (const item of tables[t]) stmts.push(buildPreparedPut(t, item, allowOpenLiftWeightSource).stmt);
+      for (const item of tables[t]) stmts.push(buildPreparedPut(t, item, allowOpenLyftWeightSource).stmt);
     }
     const active = new Map<string, SyncTombstone>();
     collectTombstones(active, tables.tombstones, cutoff);
@@ -434,11 +434,11 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
         const prev = survivingUpdatedAt[t].get(row.id);
         if (prev !== undefined && (t === 'userSettings' ? ts <= prev : ts < prev)) continue;
         survivingUpdatedAt[t].set(row.id, ts);
-        stmts.push(buildPreparedPut(t, row, allowOpenLiftWeightSource).stmt);
+        stmts.push(buildPreparedPut(t, row, allowOpenLyftWeightSource).stmt);
       }
     }
 
-    stmts.push(deleteOpenLiftTombstonesStmt);
+    stmts.push(deleteOpenLyftTombstonesStmt);
     for (const tomb of mergedTombstones.values()) stmts.push(buildTombstoneUpsertStatement(tomb));
   }
 

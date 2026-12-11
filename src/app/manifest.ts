@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'openLift',
-    short_name: 'openLift',
+    name: 'openLyft',
+    short_name: 'openLyft',
     description: 'Offline-first strength & hypertrophy training PWA with progressive disclosure',
     start_url: '/',
     display: 'standalone',

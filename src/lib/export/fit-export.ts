@@ -356,7 +356,7 @@ export function encodeWorkoutFit(
         [3, 'uint32z', serial],
         [4, 'uint16', 0],
         [5, 'uint16', swVersion],
-        [27, 'string', 'openLift', 16],
+        [27, 'string', 'openLyft', 16],
       ],
     },
   ];

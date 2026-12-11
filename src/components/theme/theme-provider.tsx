@@ -17,7 +17,7 @@ interface ThemeContextType {
   resolvedTheme: ResolvedTheme;
 }
 
-const STORAGE_KEY = 'openlift-theme';
+const STORAGE_KEY = 'openlyft-theme';
 const DEFAULT_THEME: Theme = 'dark';
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);

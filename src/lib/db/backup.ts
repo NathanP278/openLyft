@@ -1,6 +1,6 @@
 import type { Table } from 'dexie';
 import { z } from 'zod';
-import { db, SYNC_TABLE_NAMES } from './openlift-db';
+import { db, SYNC_TABLE_NAMES } from './openlyft-db';
 import {
   DIRTY_SYNC_KEY, PENDING_REPLACE_SYNC_KEY,
   isCloudSyncEnabled, isLocalOnlyMode, runWithoutCentralSyncEcho, syncWithServer,
@@ -218,7 +218,7 @@ export const WeightLogEntrySchema = z.object({
   date: z.string(),
   weightKg: z.number(),
   note: z.string().optional(),
-  source: z.enum(['manual', 'apple_health', 'openlift']),
+  source: z.enum(['manual', 'apple_health', 'openlyft']),
   recordedAt: z.string(),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -325,13 +325,13 @@ export const CentralTablesSyncSchema = z.object({
   tombstones: z.array(SyncTombstoneSchema).default([]),
 });
 
-export const OpenLiftBackupSchema = z.object({
+export const OpenLyftBackupSchema = z.object({
   version: z.literal(1),
   exportedAt: z.number(),
   tables: z.object(SYNC_TABLES_SHAPE),
 });
 
-export type OpenLiftBackup = z.infer<typeof OpenLiftBackupSchema>;
+export type OpenLyftBackup = z.infer<typeof OpenLyftBackupSchema>;
 export type CentralTablesSyncPayload = z.infer<typeof CentralTablesSyncSchema>;
 export interface ImportBackupResult {
   counts: Record<SyncTableName, number>;
@@ -374,8 +374,8 @@ export async function exportBackupJson(): Promise<string> {
   );
   const tables = Object.fromEntries(
     SYNC_TABLE_NAMES.map((k, idx) => [k, rows[idx]])
-  ) as OpenLiftBackup['tables'];
-  const payload: OpenLiftBackup = { version: 1, exportedAt: Date.now(), tables };
+  ) as OpenLyftBackup['tables'];
+  const payload: OpenLyftBackup = { version: 1, exportedAt: Date.now(), tables };
   return JSON.stringify(payload, null, 2);
 }
 
@@ -391,7 +391,7 @@ export async function importBackupJson(
   }
 
   // Validate full backup envelope BEFORE opening any Dexie write transaction.
-  const validated = OpenLiftBackupSchema.parse(parsed);
+  const validated = OpenLyftBackupSchema.parse(parsed);
   const t = validated.tables;
   const counts = Object.fromEntries(SYNC_TABLE_NAMES.map((k) => [k, 0])) as Record<SyncTableName, number>;
   const allTables = [...SYNC_TABLE_NAMES.map((k) => db[k]), db.tombstones];

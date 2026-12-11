@@ -1,4 +1,4 @@
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { lbToKg } from '@/lib/units';
 import { materializeTrainingDay } from '@/lib/workout/training-days';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
@@ -121,7 +121,7 @@ export function detectAndParseImport(
       } else if (isGymManeJson(parsed)) {
         rawResult = parseGymManeJson(parsed);
       } else {
-        throw new Error('Unrecognized JSON backup format. For openLift JSON backups, use Restore Backup.');
+        throw new Error('Unrecognized JSON backup format. For openLyft JSON backups, use Restore Backup.');
       }
     } else if (isHevyText(trimmed)) {
       rawResult = parseHevyText(trimmed);
@@ -352,7 +352,7 @@ export async function commitImportPreview(
       date: w.date,
       weightKg: round2(w.weightKg),
       note: w.note,
-      source: 'openlift',
+      source: 'openlyft',
       recordedAt: w.recordedAt ?? `${w.date}T12:00:00.000Z`,
       createdAt: now,
       updatedAt: now,

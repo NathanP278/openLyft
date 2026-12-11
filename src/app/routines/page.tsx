@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
 import { RoutineList } from '@/components/routines/routine-list';

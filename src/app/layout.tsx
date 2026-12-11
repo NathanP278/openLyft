@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'openLift — Offline-First Strength & Hypertrophy Tracker',
+  title: 'openLyft — Offline-First Strength & Hypertrophy Tracker',
   description:
     '100% free, offline-first strength and hypertrophy training PWA with Liquid Glass precision, 21-muscle recovery maps, and progressive disclosure.',
   manifest: '/manifest.webmanifest',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'openLift',
+    title: 'openLyft',
   },
   formatDetection: {
     telephone: false,

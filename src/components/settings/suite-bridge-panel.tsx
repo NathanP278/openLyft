@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Download, ExternalLink, Link2, Upload } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { isLocalOnlyMode } from '@/lib/db/cloud-sync';
 import {
   buildWeightDeepLink,

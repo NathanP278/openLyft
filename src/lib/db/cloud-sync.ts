@@ -2,7 +2,7 @@ import Dexie, {
   type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse,
   type DBCoreTable, type Middleware,
 } from 'dexie';
-import type { OpenLiftDB } from './openlift-db';
+import type { OpenLyftDB } from './openlyft-db';
 import type { CentralTableCounts, CentralTableName, CentralTablesPayload, ServerDbMode } from './server-db';
 import type { SyncTableName } from '@/types/suite';
 
@@ -22,13 +22,13 @@ const SYNC_TABLES = new Set<CentralTableName>(SYNC_TABLE_LIST);
 const ALL_DEXIE_SYNC_TABLES = [...SYNC_TABLE_LIST, 'tombstones'] as const;
 const DBCORE_RANGE_TYPE_ANY = 3; // DBCoreRangeType.Any (full-table clear)
 
-export const LOCAL_ONLY_STORAGE_KEY = 'openlift_local_only_v1';
-const MIGRATED_KEY = 'openlift_central_migrated_v1';
-export const DIRTY_SYNC_KEY = 'openlift_dirty_sync';
-export const PENDING_REPLACE_SYNC_KEY = 'openlift_pending_replace_sync';
+export const LOCAL_ONLY_STORAGE_KEY = 'openlyft_local_only_v1';
+const MIGRATED_KEY = 'openlyft_central_migrated_v1';
+export const DIRTY_SYNC_KEY = 'openlyft_dirty_sync';
+export const PENDING_REPLACE_SYNC_KEY = 'openlyft_pending_replace_sync';
 const TOMBSTONE_TTL_MS = 90 * 86_400_000;
 
-let defaultSyncDb: OpenLiftDB | null = null;
+let defaultSyncDb: OpenLyftDB | null = null;
 let forceEnableInTests = false;
 let hydrationDepth = 0;
 let syncEchoSuppressionDepth = 0;
@@ -71,7 +71,7 @@ export function subscribeSyncAuthLocked(listener: (locked: boolean) => void): ()
   return () => authLockListeners.delete(listener);
 }
 
-export const registerDefaultSyncDb = (instance: OpenLiftDB): void => { defaultSyncDb = instance; };
+export const registerDefaultSyncDb = (instance: OpenLyftDB): void => { defaultSyncDb = instance; };
 export const isServerLocalOnlyEnv = (): boolean =>
   parseBoolEnv(process.env.LOCAL_ONLY) || parseBoolEnv(process.env.NEXT_PUBLIC_LOCAL_ONLY);
 export const isLocalOnlyMode = (): boolean =>
@@ -133,7 +133,7 @@ export async function flushPendingMutationsForTests(): Promise<void> {
   await tombstoneQueue; await mutationQueue; await tombstoneQueue; await mutationQueue;
 }
 
-export function createCentralSyncMiddleware(getDb: () => OpenLiftDB): Middleware<DBCore> {
+export function createCentralSyncMiddleware(getDb: () => OpenLyftDB): Middleware<DBCore> {
   return {
     stack: 'dbcore',
     name: 'CentralSyncMiddleware',
@@ -269,7 +269,7 @@ export function createCentralSyncMiddleware(getDb: () => OpenLiftDB): Middleware
   };
 }
 
-async function readLocalCounts(dbInstance: OpenLiftDB): Promise<CentralTableCounts> {
+async function readLocalCounts(dbInstance: OpenLyftDB): Promise<CentralTableCounts> {
   const counts = await Promise.all(ALL_DEXIE_SYNC_TABLES.map((t) => dbInstance[t].count()));
   return Object.fromEntries(ALL_DEXIE_SYNC_TABLES.map((t, idx) => [t, counts[idx]])) as CentralTableCounts;
 }
@@ -278,7 +278,7 @@ const getRowTs = (row: { updatedAt?: number; createdAt?: number }): number =>
   Math.max(row.updatedAt ?? 0, row.createdAt ?? 0);
 
 async function mergeServerSnapshotLocally(
-  dbInstance: OpenLiftDB,
+  dbInstance: OpenLyftDB,
   incoming: Partial<CentralTablesPayload>
 ): Promise<void> {
   const cutoff = Date.now() - TOMBSTONE_TTL_MS;
@@ -329,7 +329,7 @@ async function mergeServerSnapshotLocally(
 }
 
 async function runSyncWithServer(
-  dbInstance: OpenLiftDB,
+  dbInstance: OpenLyftDB,
   mode?: 'merge' | 'replace'
 ): Promise<CentralSyncResult> {
   if (isLocalOnlyMode()) {
@@ -430,9 +430,9 @@ async function runSyncWithServer(
   };
 }
 
-export async function syncWithServer(mode?: 'merge' | 'replace', dbInstance?: OpenLiftDB): Promise<CentralSyncResult> {
+export async function syncWithServer(mode?: 'merge' | 'replace', dbInstance?: OpenLyftDB): Promise<CentralSyncResult> {
   const targetDb = dbInstance ?? defaultSyncDb;
-  if (!targetDb) throw new Error('OpenLiftDB instance is not initialized for cloud sync');
+  if (!targetDb) throw new Error('OpenLyftDB instance is not initialized for cloud sync');
   if (mode === 'replace' && !isLocalOnlyMode()) lsSet(PENDING_REPLACE_SYNC_KEY, '1');
   if (inFlightSync && !mode && !dbInstance) return inFlightSync;
   if (inFlightSync && mode) await inFlightSync.catch(() => {});

@@ -1,8 +1,8 @@
 # openSuite Companion PR Specification for `openCalory` (MIT, Non-Breaking)
 
-This document specifies the minimal, 100% backwards-compatible companion PR for [`NathanP278/openCalory`](https://github.com/NathanP278/openCalory) that upgrades `openLift` ↔ `openCalory` from fallback weight-only sync to full bidirectional **openSuite** integration (shared bodyweight + training-day context) while keeping `openCalory` standalone and MIT-licensed.
+This document specifies the minimal, 100% backwards-compatible companion PR for [`NathanP278/openCalory`](https://github.com/NathanP278/openCalory) that upgrades `openLyft` ↔ `openCalory` from fallback weight-only sync to full bidirectional **openSuite** integration (shared bodyweight + training-day context) while keeping `openCalory` standalone and MIT-licensed.
 
-> **Compatibility Guarantee:** `openLift` already works with **unpatched `openCalory` v0.3.2** across all 3 tiers (Tier 1 shared Turso DB via `source: 'manual'` fallback, Tier 2 REST fallback to `/api/weight/latest` + `/api/weight/import`, and Tier 3 v2 JSON/CSV handoff). Applying this PR unlocks `source: 'openlift'`, full delta sync, `training_days` badges in the Diary, and one-tap deep-link handoff.
+> **Compatibility Guarantee:** `openLyft` already works with **unpatched `openCalory` v0.3.2** across all 3 tiers (Tier 1 shared Turso DB via `source: 'manual'` fallback, Tier 2 REST fallback to `/api/weight/latest` + `/api/weight/import`, and Tier 3 v2 JSON/CSV handoff). Applying this PR unlocks `source: 'openlyft'`, full delta sync, `training_days` badges in the Diary, and one-tap deep-link handoff.
 
 ---
 
@@ -10,7 +10,7 @@ This document specifies the minimal, 100% backwards-compatible companion PR for 
 
 ### `src/types/nutrition.ts`
 ```ts
-export type WeightLogSource = 'manual' | 'apple_health' | 'openlift';
+export type WeightLogSource = 'manual' | 'apple_health' | 'openlyft';
 ```
 
 ### `src/lib/db/backup.ts`
@@ -20,7 +20,7 @@ export const WeightLogEntrySchema = z.object({
   date: z.string(),
   weightKg: z.number(),
   note: z.string().optional(),
-  source: z.enum(['manual', 'apple_health', 'openlift']),
+  source: z.enum(['manual', 'apple_health', 'openlyft']),
   recordedAt: z.string(),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -28,11 +28,11 @@ export const WeightLogEntrySchema = z.object({
 ```
 
 ### `src/lib/db/server-db.ts` (Capability Flag in `server_metadata`)
-On schema initialization (`ensureServerSchema`), write a capability row so `openLift` in Tier 1 (shared Turso DB) knows it can safely store `source: 'openlift'` without breaking older `openCalory` Zod schemas:
+On schema initialization (`ensureServerSchema`), write a capability row so `openLyft` in Tier 1 (shared Turso DB) knows it can safely store `source: 'openlyft'` without breaking older `openCalory` Zod schemas:
 
 ```sql
 INSERT OR REPLACE INTO server_metadata (key, value, updated_at)
-VALUES ('opensuite_weight_source_openlift', '1', CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+VALUES ('opensuite_weight_source_openlyft', '1', CAST(strftime('%s', 'now') AS INTEGER) * 1000);
 ```
 
 ---
@@ -159,7 +159,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // 3. Return current openCalory weightLogs to openLift
+  // 3. Return current openCalory weightLogs to openLyft
   const all = await readAllCentralTables();
   return NextResponse.json(
     { ok: true, weightLogs: all.tables.weightLogs },
@@ -184,5 +184,5 @@ In `openCalory`'s main Diary entry client component, inspect `window.location.se
 1. **Diary Header Pill:** When a `training_days` row exists for the selected Diary date, render a subtle single-line Liquid Glass pill below the date bar:
    - `Trained today · Upper Power · 18 working sets`
 2. **Optional Training-Day Calorie/Macro Cycling:** In `openCalory`'s Weekly Cycling settings, add an opt-in checkbox:
-   - `"Automatically use Training-Day targets when openLift logs a workout on that date"`
+   - `"Automatically use Training-Day targets when openLyft logs a workout on that date"`
    - Purely additive; disabled by default so existing `openCalory` users see zero behavior change.

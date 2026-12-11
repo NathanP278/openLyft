@@ -1,7 +1,7 @@
 export type TransitionDirection = 'forward' | 'backward' | null;
 
 /**
- * Unified spring & easing physics for openLift (openCalory sibling parity).
+ * Unified spring & easing physics for openLyft (openCalory sibling parity).
  * Crisp acceleration, subtle physical settle, and immediate gym-floor feedback.
  */
 export const SPRING_EXPRESSIVE = {

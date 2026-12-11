@@ -162,7 +162,7 @@ export function exportWorkoutsCsv(
  */
 export function exportWeighInsCsv(
   weightLogs: WeightLogEntry[],
-  allowOpenLiftSource = false,
+  allowOpenLyftSource = false,
 ): string {
   const header = 'date,recordedAt,id,weightKg,weightLb,source,note';
   const ordered = [...weightLogs].sort(
@@ -172,7 +172,7 @@ export function exportWeighInsCsv(
   for (const w of ordered) {
     const kg = round2(w.weightKg);
     const lb = round2(kgToLb(kg));
-    const source = w.source === 'openlift' && !allowOpenLiftSource ? 'manual' : w.source;
+    const source = w.source === 'openlyft' && !allowOpenLyftSource ? 'manual' : w.source;
     lines.push(
       csvRow([
         w.date,

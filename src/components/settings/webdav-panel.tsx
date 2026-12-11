@@ -122,7 +122,7 @@ export function WebdavPanel() {
           type="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://dav.example.com/openlift/"
+          placeholder="https://dav.example.com/openlyft/"
           className="sm:col-span-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs"
         />
         <input

@@ -7,7 +7,7 @@ import {
   syncCentralTables,
   type CentralTableName,
 } from '@/lib/db/server-db';
-import { SYNC_TABLE_NAMES } from '@/lib/db/openlift-db';
+import { SYNC_TABLE_NAMES } from '@/lib/db/openlyft-db';
 import { isServerLocalOnlyEnv } from '@/lib/db/cloud-sync';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { hasValidRequestOrigin } from '@/lib/auth/request-origin';

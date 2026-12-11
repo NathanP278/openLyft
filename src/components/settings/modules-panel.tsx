@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Bell, Sliders, Volume2 } from 'lucide-react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import {
   applyGoalPreset,
   GOAL_PRESET_ORDER,
@@ -99,9 +99,9 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
         applicationServerKey: urlBase64ToUint8Array(pushState.publicKey),
       });
       const deviceId =
-        window.localStorage.getItem('openlift_device_id') ??
+        window.localStorage.getItem('openlyft_device_id') ??
         `dev_${Math.random().toString(36).slice(2, 10)}`;
-      window.localStorage.setItem('openlift_device_id', deviceId);
+      window.localStorage.setItem('openlyft_device_id', deviceId);
       const res = await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

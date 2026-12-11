@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import { useUiStore } from '@/stores/ui-store';
 import { BottomNav } from '@/components/shell/bottom-nav';
 import { PwaRegister } from '@/components/shell/pwa-register';
@@ -89,7 +89,7 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
         screen.getByRole('button', { name: 'Dismiss Add to Home Screen notice' })
       );
       expect(screen.queryByTestId('ios-a2hs-nudge')).not.toBeInTheDocument();
-      expect(window.localStorage.getItem('openlift_ios_a2hs_dismissed_v1')).toBe('1');
+      expect(window.localStorage.getItem('openlyft_ios_a2hs_dismissed_v1')).toBe('1');
     } finally {
       Object.defineProperty(navigator, 'userAgent', {
         value: origUa,

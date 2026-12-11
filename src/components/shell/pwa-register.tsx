@@ -3,7 +3,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { Share, X } from 'lucide-react';
 
-const IOS_NUDGE_DISMISSED_KEY = 'openlift_ios_a2hs_dismissed_v1';
+const IOS_NUDGE_DISMISSED_KEY = 'openlyft_ios_a2hs_dismissed_v1';
 const iosNudgeListeners = new Set<() => void>();
 let iosNudgeDismissedInMemory = false;
 
@@ -127,7 +127,7 @@ export function PwaRegister() {
       {showIosNudge && (
         <aside
           role="note"
-          aria-label="Install openLift for 7-day storage protection"
+          aria-label="Install openLyft for 7-day storage protection"
           data-testid="ios-a2hs-nudge"
           className="surface-floating-bar pointer-events-auto w-full max-w-md rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-foreground"
         >

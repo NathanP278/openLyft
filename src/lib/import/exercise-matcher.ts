@@ -1,7 +1,7 @@
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 import type { ExerciseMatchCandidate, ImportedWorkout } from './types';
 
-const REMEMBERED_MAPPINGS_KEY = 'openlift_import_mappings_v1';
+const REMEMBERED_MAPPINGS_KEY = 'openlyft_import_mappings_v1';
 
 export function normalizeExerciseKey(raw: string): string {
   return raw

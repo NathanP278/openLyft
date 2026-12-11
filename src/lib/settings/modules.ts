@@ -1,4 +1,4 @@
-import { db } from '@/lib/db/openlift-db';
+import { db } from '@/lib/db/openlyft-db';
 import type {
   EffortScale,
   FeatureModules,

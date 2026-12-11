@@ -1,4 +1,4 @@
-# openLift Plan 02 — Routines, Active Workout Engine & PWA Gym-Floor Gauntlet
+# openLyft Plan 02 — Routines, Active Workout Engine & PWA Gym-Floor Gauntlet
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js `16.4.6`, React `19.3.0`, TypeScript `^5`, Tailwind v4, `dexie` + `useLiveQuery`, `zustand`, `motion`, Web Audio API + `navigator.audioSession`, Screen Wake Lock API, `web-push` (self-hosted Docker/Node only).
 
-**Spec:** `docs/superpowers/specs/2026-12-11-openlift-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-11-openlyft-design.md`
 
 ## Global Constraints
 
