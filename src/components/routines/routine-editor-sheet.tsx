@@ -1,0 +1,433 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { db, generateId } from '@/lib/db/openlift-db';
+import { loadExerciseCatalog, prefetchRoutineArt } from '@/lib/exercises/catalog-client';
+import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
+import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { BodyMap } from '@/components/muscles/body-map';
+import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
+import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
+import type { Routine, RoutineSlot } from '@/types/workout';
+
+export interface RoutineEditorSheetProps {
+  open: boolean;
+  initialRoutine: Routine | null;
+  catalog?: CatalogExercise[];
+  bodyMapSex?: 'male' | 'female';
+  onClose: () => void;
+  onSaved?: (routine: Routine) => void;
+}
+
+export function RoutineEditorSheet(props: RoutineEditorSheetProps) {
+  if (!props.open) return null;
+  return (
+    <RoutineEditorSheetInner
+      key={props.initialRoutine?.id ?? 'new'}
+      {...props}
+    />
+  );
+}
+
+function RoutineEditorSheetInner({
+  open,
+  initialRoutine,
+  catalog: providedCatalog,
+  bodyMapSex = 'male',
+  onClose,
+  onSaved,
+}: RoutineEditorSheetProps) {
+  const [name, setName] = useState(initialRoutine?.name ?? '');
+  const [slots, setSlots] = useState<RoutineSlot[]>(initialRoutine?.slots ?? []);
+  const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
+  const [heatmapOpen, setHeatmapOpen] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
+
+  useEffect(() => {
+    if (providedCatalog || !open) return;
+    let cancelled = false;
+    void loadExerciseCatalog().then((items) => {
+      if (!cancelled) setLoadedCatalog(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, providedCatalog]);
+
+  const effectiveCatalog = providedCatalog ?? loadedCatalog;
+
+  const catalogById = useMemo(
+    () => new Map(effectiveCatalog.map((ex) => [ex.id, ex])),
+    [effectiveCatalog],
+  );
+
+  const muscleLoad = useMemo(
+    () => computeRoutineMuscleLoad({ slots }, catalogById),
+    [slots, catalogById],
+  );
+
+  const normalizedMapValues = useMemo(() => {
+    const entries = Object.entries(muscleLoad) as Array<[MuscleSlug, number]>;
+    const maxVal = entries.reduce((m, [, v]) => Math.max(m, v), 0);
+    if (maxVal <= 0) return {};
+    const out: Partial<Record<MuscleSlug, number>> = {};
+    for (const [slug, val] of entries) {
+      out[slug] = Math.min(1, val / Math.max(6, maxVal));
+    }
+    return out;
+  }, [muscleLoad]);
+
+  const rankedMuscles = useMemo(
+    () =>
+      (Object.entries(muscleLoad) as Array<[MuscleSlug, number]>)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1]),
+    [muscleLoad],
+  );
+
+  const totalWorkingSets = useMemo(
+    () => slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0),
+    [slots],
+  );
+
+  const handleAddExercise = (exercise: CatalogExercise) => {
+    const nextSlot: RoutineSlot = {
+      id: generateId('slot'),
+      exerciseId: exercise.id,
+      nameSnapshot: exercise.name,
+      sets: 3,
+      warmupSets: 0,
+      repsMin: exercise.hold ? null : 8,
+      repsMax: exercise.hold ? null : 12,
+      targetDurationSec: exercise.hold ? 30 : null,
+      restSec: 90,
+    };
+    setSlots((prev) => [...prev, nextSlot]);
+    setPickerOpen(false);
+  };
+
+  const updateSlot = (slotId: string, patch: Partial<RoutineSlot>) => {
+    setSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, ...patch } : s)));
+  };
+
+  const removeSlot = (slotId: string) => {
+    setSlots((prev) => prev.filter((s) => s.id !== slotId));
+  };
+
+  const moveSlot = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= slots.length) return;
+    setSlots((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const handleSave = async () => {
+    const now = Date.now();
+    const existingCount = await db.routines.count();
+    const routine: Routine = {
+      id: initialRoutine?.id ?? generateId('rtn'),
+      name: name.trim() || 'Untitled Routine',
+      folderId: initialRoutine?.folderId ?? null,
+      order: initialRoutine?.order ?? existingCount,
+      note: initialRoutine?.note ?? null,
+      slots,
+      createdAt: initialRoutine?.createdAt ?? now,
+      updatedAt: now,
+    };
+
+    await db.routines.put(routine);
+
+    const artSlugs = slots
+      .map((slot) => catalogById.get(slot.exerciseId)?.artSlug ?? slot.exerciseId)
+      .filter(Boolean);
+    if (artSlugs.length > 0) {
+      void prefetchRoutineArt(artSlugs).catch(() => {});
+    }
+
+    onSaved?.(routine);
+    onClose();
+  };
+
+  if (!open) return null;
+
+  return (
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={initialRoutine ? 'Edit Routine' : 'New Routine'}
+        className="modal-viewport-overlay fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55"
+        onClick={onClose}
+      >
+        <div
+          className="surface-elevated-sheet w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-border/60">
+            <input
+              type="text"
+              aria-label="Routine name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Routine name (e.g. Push A)"
+              className="liquid-input-well flex-1 px-3.5 py-2 rounded-xl text-base font-semibold text-foreground"
+            />
+            <button
+              type="button"
+              onClick={handleSave}
+              className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold shrink-0"
+            >
+              Save Routine
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close routine editor"
+              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+            {/* Exercises first */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Exercises ({slots.length}) · {totalWorkingSets} working sets
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="touch-target px-3.5 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Add Exercise</span>
+                </button>
+              </div>
+
+              {slots.length === 0 ? (
+                <div className="surface-glass-card rounded-2xl p-6 text-center space-y-2">
+                  <p className="text-sm font-medium text-foreground">No exercises yet</p>
+                  <p className="text-xs text-muted-foreground">
+                    Add exercises first — your 21-muscle volume balance updates live below.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {slots.map((slot, idx) => {
+                    const isExpanded = expandedSlotId === slot.id;
+                    return (
+                      <div key={slot.id} className="surface-glass-card rounded-2xl p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-foreground truncate">
+                              {slot.nameSnapshot}
+                            </p>
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              {slot.sets} sets
+                              {slot.repsMin ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps` : ''}
+                              {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Decrease sets for ${slot.nameSnapshot}`}
+                              onClick={() => updateSlot(slot.id, { sets: Math.max(1, slot.sets - 1) })}
+                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+                            >
+                              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <span className="w-6 text-center text-sm font-semibold tabular-nums">
+                              {slot.sets}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Increase sets for ${slot.nameSnapshot}`}
+                              onClick={() => updateSlot(slot.id, { sets: Math.min(12, slot.sets + 1) })}
+                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+                            >
+                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`More options for ${slot.nameSnapshot}`}
+                              aria-expanded={isExpanded}
+                              onClick={() => setExpandedSlotId(isExpanded ? null : slot.id)}
+                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground"
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {isExpanded ? (
+                          <div className="pt-2 border-t border-border/50 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <label className="space-y-1">
+                              <span className="text-muted-foreground">Warmup sets</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={6}
+                                value={slot.warmupSets ?? 0}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { warmupSets: Math.max(0, Number(e.target.value) || 0) })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-muted-foreground">Rep range min</span>
+                              <input
+                                type="number"
+                                min={1}
+                                value={slot.repsMin ?? ''}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { repsMin: e.target.value ? Number(e.target.value) : null })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-muted-foreground">Rep range max</span>
+                              <input
+                                type="number"
+                                min={1}
+                                value={slot.repsMax ?? ''}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { repsMax: e.target.value ? Number(e.target.value) : null })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-muted-foreground">Rest (sec)</span>
+                              <input
+                                type="number"
+                                min={15}
+                                step={15}
+                                value={slot.restSec ?? 90}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { restSec: e.target.value ? Number(e.target.value) : null })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <div className="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => moveSlot(idx, -1)}
+                                  className="px-2.5 py-1 rounded-full liquid-pill-glass disabled:opacity-40"
+                                >
+                                  Move Up
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === slots.length - 1}
+                                  onClick={() => moveSlot(idx, 1)}
+                                  className="px-2.5 py-1 rounded-full liquid-pill-glass disabled:opacity-40"
+                                >
+                                  Move Down
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeSlot(slot.id)}
+                                className="px-2.5 py-1 rounded-full liquid-pill-glass text-coral inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Remove</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Collapsible Live 21-Muscle Heatmap */}
+            <section
+              data-testid="routine-live-heatmap"
+              className="surface-glass-card rounded-2xl p-4 space-y-3"
+            >
+              <button
+                type="button"
+                onClick={() => setHeatmapOpen((v) => !v)}
+                aria-expanded={heatmapOpen}
+                className="w-full flex items-center justify-between text-left"
+              >
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Live Muscle Volume Map</h3>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    Primary 1.0 · Secondary 0.4 · Warm-ups excluded
+                  </p>
+                </div>
+                {heatmapOpen ? (
+                  <ChevronUp className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                )}
+              </button>
+
+              {heatmapOpen ? (
+                <div className="flex flex-col sm:flex-row items-center gap-4 pt-1">
+                  <div className="w-40 shrink-0">
+                    <BodyMap mode="volume" sex={bodyMapSex} values={normalizedMapValues} />
+                  </div>
+                  <div className="flex-1 w-full flex flex-wrap gap-1.5">
+                    {rankedMuscles.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Add working sets to preview targeted muscle load.
+                      </p>
+                    ) : (
+                      rankedMuscles.map(([slug, count]) => (
+                        <span
+                          key={slug}
+                          className="surface-glass-pill px-2.5 py-1 rounded-full text-xs tabular-nums"
+                        >
+                          <span className="font-medium text-foreground">
+                            {MUSCLE_METADATA[slug].label}
+                          </span>{' '}
+                          <span className="text-cobalt font-semibold">{count}</span>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <ExercisePickerSheet
+        open={pickerOpen}
+        title="Add Exercise to Routine"
+        catalog={effectiveCatalog}
+        onSelect={handleAddExercise}
+        onClose={() => setPickerOpen(false)}
+      />
+    </>
+  );
+}

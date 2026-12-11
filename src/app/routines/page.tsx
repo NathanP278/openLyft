@@ -1,0 +1,89 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Plus } from 'lucide-react';
+import { db } from '@/lib/db/openlift-db';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
+import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
+import { RoutineList } from '@/components/routines/routine-list';
+import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
+import { ScheduleSwitcher } from '@/components/routines/schedule-switcher';
+import type { Routine } from '@/types/workout';
+
+export default function RoutinesPage() {
+  const router = useRouter();
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
+
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
+  const folders = useLiveQuery(() => db.routineFolders.orderBy('order').toArray(), [], []);
+  const workouts = useLiveQuery(
+    () => db.workouts.orderBy('startedAt').reverse().limit(25).toArray(),
+    [],
+    [],
+  );
+  const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+
+  const effectiveSettings = settings ?? createDefaultUserSettings(0);
+
+  const handleNewRoutine = () => {
+    setEditingRoutine(null);
+    setEditorOpen(true);
+  };
+
+  const handleEditRoutine = (routine: Routine) => {
+    setEditingRoutine(routine);
+    setEditorOpen(true);
+  };
+
+  const handleStartRoutine = async (routine: Routine) => {
+    const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
+    const draft = startWorkoutFromRoutine(routine, {
+      gymId: effectiveSettings.activeGymId,
+      prevHistory: workouts ?? [],
+      exerciseConfigs: cfgMap,
+    });
+    await db.activeWorkout.put(draft);
+    router.push('/workout');
+  };
+
+  return (
+    <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Routines</h1>
+          <p className="text-xs text-muted-foreground">
+            Build splits with live 21-muscle volume maps or install a starter program.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleNewRoutine}
+          className="touch-target px-4 py-2.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          <span>New Routine</span>
+        </button>
+      </header>
+
+      <ScheduleSwitcher settings={effectiveSettings} routines={routines ?? []} />
+
+      <RoutineList
+        routines={routines ?? []}
+        folders={folders ?? []}
+        onStartRoutine={(r) => void handleStartRoutine(r)}
+        onEditRoutine={handleEditRoutine}
+      />
+
+      <RoutineEditorSheet
+        open={editorOpen}
+        initialRoutine={editingRoutine}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        onClose={() => setEditorOpen(false)}
+      />
+    </div>
+  );
+}
