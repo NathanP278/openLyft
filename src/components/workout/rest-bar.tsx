@@ -1,0 +1,132 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { SkipForward, Timer } from 'lucide-react';
+import { useTimerStore } from '@/lib/pwa/timer-store';
+import { playRestChime } from '@/lib/pwa/sound';
+
+export function formatClockMs(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export interface RestBarProps {
+  respectSilentSwitch?: boolean;
+  onClearTimer?: () => void;
+}
+
+export function RestBar({
+  respectSilentSwitch = true,
+  onClearTimer,
+}: RestBarProps) {
+  const mode = useTimerStore((s) => s.mode);
+  const endsAt = useTimerStore((s) => s.endsAt);
+  const durationSec = useTimerStore((s) => s.durationSec);
+  const label = useTimerStore((s) => s.label);
+  const adjustTimer = useTimerStore((s) => s.adjustTimer);
+  const skipTimer = useTimerStore((s) => s.skipTimer);
+  const evaluateTick = useTimerStore((s) => s.evaluateTick);
+
+  const [tick, setTick] = useState({ remainingMs: 0, overtimeMs: 0, expired: false });
+
+  useEffect(() => {
+    if (mode === 'idle' || endsAt === null) return;
+
+    const run = () => {
+      const res = evaluateTick(Date.now());
+      setTick({
+        remainingMs: res.remainingMs,
+        overtimeMs: res.overtimeMs,
+        expired: res.expired,
+      });
+      if (res.shouldChime) {
+        playRestChime({ respectSilentSwitch });
+      }
+    };
+
+    run();
+    const id = window.setInterval(run, 250);
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', run);
+    };
+  }, [mode, endsAt, evaluateTick, respectSilentSwitch]);
+
+  if (mode === 'idle' || endsAt === null) return null;
+
+  const progressPct = tick.expired
+    ? 100
+    : Math.min(
+        100,
+        Math.max(0, ((durationSec * 1000 - tick.remainingMs) / Math.max(1, durationSec * 1000)) * 100),
+      );
+
+  const handleSkip = () => {
+    skipTimer();
+    onClearTimer?.();
+  };
+
+  return (
+    <div
+      data-testid="rest-bar"
+      className="fixed left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-3xl px-4 py-3 space-y-2"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Timer
+            className={`w-4 h-4 ${tick.expired ? 'text-amber-400' : 'text-cobalt'}`}
+            aria-hidden="true"
+          />
+          <span className="text-xs font-medium text-muted-foreground">{label}</span>
+          <span
+            className={`text-lg font-bold tabular-nums ${
+              tick.expired ? 'text-amber-400' : 'text-foreground'
+            }`}
+          >
+            {tick.expired ? `+${formatClockMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => adjustTimer(-15)}
+            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+          >
+            -15s
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustTimer(15)}
+            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+          >
+            +15s
+          </button>
+          <button
+            type="button"
+            onClick={handleSkip}
+            aria-label="Skip timer"
+            className="touch-target px-3 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
+          >
+            <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Skip</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="h-1 w-full rounded-full bg-surface-sub overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-[width] duration-200 ${
+            tick.expired ? 'bg-amber-400' : 'bg-cobalt'
+          }`}
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+    </div>
+  );
+}

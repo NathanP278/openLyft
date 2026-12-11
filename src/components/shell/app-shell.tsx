@@ -9,6 +9,7 @@ import { BottomNav } from './bottom-nav';
 import { DesktopSidebar } from './desktop-sidebar';
 import { UndoToast } from './undo-toast';
 import { OnboardingGate } from '@/components/onboarding/onboarding-gate';
+import { LiveSessionPill } from '@/components/workout/live-session-pill';
 import {
   isCloudSyncEnabled,
   isLocalOnlyMode,
@@ -187,6 +188,7 @@ export function AppShell({ children }: AppShellProps) {
             </main>
 
             <UndoToast />
+            <LiveSessionPill />
             <BottomNav onQuickStart={handleQuickStart} />
           </div>
         </div>
