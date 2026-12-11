@@ -2,7 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_PILL,
+  isTestEnvironment,
+  triggerHaptic,
+} from '@/lib/motion';
 import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
@@ -85,42 +93,67 @@ export default function StatsPage() {
             ['recovery', 'Recovery', Activity],
             ['body', 'Body', Scale],
           ] as const
-        ).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`touch-target px-3.5 py-2 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-              tab === id ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
+        ).map(([id, label, Icon]) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                triggerHaptic(6);
+                setTab(id);
+              }}
+              className={`relative touch-target px-3.5 py-2 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                active ? 'text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {active ? (
+                <motion.span
+                  layoutId="stats-tab-active-pill"
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full liquid-pill-primary"
+                />
+              ) : null}
+              <Icon className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+              <span className="relative z-10">{label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {tab === 'reports' ? (
-        <MonthlyReportView
-          sessions={sessions ?? []}
-          catalogById={catalogById}
-          unit={effectiveSettings.weightUnit}
-          bodyMapSex={effectiveSettings.bodyMapSex}
-          onInspectExercise={setInspectExerciseId}
-        />
-      ) : tab === 'recovery' ? (
-        <MuscleRecoveryPanel
-          sessions={sessions ?? []}
-          catalogById={catalogById}
-          weeklyGoals={effectiveSettings.muscleWeeklyGoals}
-          bodyMapSex={effectiveSettings.bodyMapSex}
-          referenceNowMs={effectiveNowMs}
-        />
-      ) : (
-        <BodyMetricsPanel unit={effectiveSettings.weightUnit} />
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tab}
+          role="tabpanel"
+          initial={isTestEnvironment() ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={isTestEnvironment() ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+        >
+          {tab === 'reports' ? (
+            <MonthlyReportView
+              sessions={sessions ?? []}
+              catalogById={catalogById}
+              unit={effectiveSettings.weightUnit}
+              bodyMapSex={effectiveSettings.bodyMapSex}
+              onInspectExercise={setInspectExerciseId}
+            />
+          ) : tab === 'recovery' ? (
+            <MuscleRecoveryPanel
+              sessions={sessions ?? []}
+              catalogById={catalogById}
+              weeklyGoals={effectiveSettings.muscleWeeklyGoals}
+              bodyMapSex={effectiveSettings.bodyMapSex}
+              referenceNowMs={effectiveNowMs}
+            />
+          ) : (
+            <BodyMetricsPanel unit={effectiveSettings.weightUnit} />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
       <ExerciseDetailSheet
         exerciseId={inspectExerciseId}
