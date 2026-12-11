@@ -74,6 +74,7 @@ export interface ActiveWorkoutDraft {
   startedAt: number;
   pausedAt?: number | null;
   pausedSec: number;
+  pausedSecAtLastSet?: number;
   name: string;
   routineId?: string | null;
   gymId?: string | null;

@@ -167,6 +167,7 @@ export function toggleSetDone(
   return {
     draft: {
       ...draft,
+      pausedSecAtLastSet: updatedSet.done ? draft.pausedSec : draft.pausedSecAtLastSet,
       exercises: draft.exercises.map((ex, i) =>
         i === exIdx
           ? { ...ex, sets: ex.sets.map((s, j) => (j === setIdx ? updatedSet : s)) }

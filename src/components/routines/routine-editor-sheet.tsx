@@ -282,9 +282,9 @@ function RoutineEditorSheetInner({
                         </div>
 
                         {isExpanded ? (
-                          <div className="pt-2 border-t border-border/50 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                          <div className="pt-2 border-t border-border/50 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                             <label className="space-y-1">
-                              <span className="text-muted-foreground">Warmup sets</span>
+                              <span className="text-muted-foreground">Warmup</span>
                               <input
                                 type="number"
                                 min={0}
@@ -297,7 +297,7 @@ function RoutineEditorSheetInner({
                               />
                             </label>
                             <label className="space-y-1">
-                              <span className="text-muted-foreground">Rep range min</span>
+                              <span className="text-muted-foreground">Reps min</span>
                               <input
                                 type="number"
                                 min={1}
@@ -309,13 +309,26 @@ function RoutineEditorSheetInner({
                               />
                             </label>
                             <label className="space-y-1">
-                              <span className="text-muted-foreground">Rep range max</span>
+                              <span className="text-muted-foreground">Reps max</span>
                               <input
                                 type="number"
                                 min={1}
                                 value={slot.repsMax ?? ''}
                                 onChange={(e) =>
                                   updateSlot(slot.id, { repsMax: e.target.value ? Number(e.target.value) : null })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-muted-foreground">Hold (sec)</span>
+                              <input
+                                type="number"
+                                min={5}
+                                step={5}
+                                value={slot.targetDurationSec ?? ''}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { targetDurationSec: e.target.value ? Number(e.target.value) : null })
                                 }
                                 className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
                               />
@@ -333,7 +346,7 @@ function RoutineEditorSheetInner({
                                 className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
                               />
                             </label>
-                            <div className="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
+                            <div className="col-span-2 sm:col-span-5 flex items-center justify-between pt-1">
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
