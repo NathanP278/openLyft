@@ -19,7 +19,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
     delete process.env.OPENCALORY_URL;
     delete process.env.OPENCALORY_BRIDGE_KEY;
     delete process.env.OPENCALORY_ALLOW_PRIVATE_URL;
-    delete process.env.SYNC_PASSPHRASE;
+    delete process.env.SYNC_ACCESS_KEY;
     delete process.env.LOCAL_ONLY;
     delete process.env.NEXT_PUBLIC_LOCAL_ONLY;
   });
@@ -32,6 +32,11 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
   it('blocks private, loopback, metadata, and non-HTTPS SSRF targets unless explicitly allowed (Review Focus #1)', () => {
     expect(validatePeerUrl('http://169.254.169.254/latest/meta-data', false).ok).toBe(false);
     expect(validatePeerUrl('http://169.254.169.254/latest/meta-data', true).ok).toBe(false);
+    expect(validatePeerUrl('http://[::ffff:169.254.169.254]/latest/meta-data', true).ok).toBe(false);
+    expect(validatePeerUrl('https://metadata.google.internal./', false).ok).toBe(false);
+    expect(validatePeerUrl('https://localhost./', false).ok).toBe(false);
+    expect(validatePeerUrl('https://[fe90::1]/', false).ok).toBe(false);
+    expect(validatePeerUrl('http://[fd00:ec2::254]/', true).ok).toBe(false);
     expect(validatePeerUrl('http://127.0.0.1:3000', false).ok).toBe(false);
     expect(validatePeerUrl('https://[::1]:3000', false).ok).toBe(false);
     expect(validatePeerUrl('https://10.0.0.5', false).ok).toBe(false);
@@ -167,5 +172,27 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
 
     const link = buildWeightDeepLink('https://calory.example.com/', { weightKg: 78.2, date: '2026-12-11' });
     expect(link).toBe('https://calory.example.com/?suiteImport=weight&kg=78.2&date=2026-12-11');
+    expect(() => buildWeightDeepLink('javascript:alert(1)', { weightKg: 78.2, date: '2026-12-11' })).toThrow();
+  });
+
+  it('surfaces upstream 401 errors in v0.3.2 fallback instead of returning false 200 ok', async () => {
+    process.env.OPENCALORY_URL = 'https://calory.example.com';
+    process.env.OPENCALORY_BRIDGE_KEY = 'WRONG_KEY';
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/suite/bridge')) return new Response('Not Found', { status: 404 });
+      if (url.includes('/api/weight/latest')) return new Response('Unauthorized', { status: 401 });
+      return new Response('unexpected', { status: 500 });
+    });
+
+    const res = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ syncWeight: true }),
+      }),
+    );
+    expect(res.status).toBe(502);
   });
 });

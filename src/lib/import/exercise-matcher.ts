@@ -39,7 +39,9 @@ export function saveRememberedMappings(updates: Record<string, string | 'custom'
     if (typeof window === 'undefined' || !window.localStorage) return;
     const current = loadRememberedMappings();
     for (const [k, v] of Object.entries(updates)) {
-      if (v && v !== 'custom') {
+      if (v === 'custom') {
+        delete current[k];
+      } else if (v) {
         current[k] = v;
       }
     }

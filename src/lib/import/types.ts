@@ -85,8 +85,20 @@ export function round2(n: number): number {
 
 export function parseCsvNumber(raw: string | undefined | null): number | null {
   if (raw == null) return null;
-  const cleaned = raw.trim().replace(/,/g, '.');
+  let cleaned = raw.trim().replace(/\s+/g, '');
   if (!cleaned) return null;
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    // Both present: whichever occurs last is the decimal separator
+    cleaned =
+      cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+        ? cleaned.replace(/\./g, '').replace(',', '.')
+        : cleaned.replace(/,/g, '');
+  } else if (cleaned.includes(',')) {
+    // Thousands grouping like "1,500" or "12,345,678" vs European decimal comma like "82,5"
+    cleaned = /^-?\d{1,3}(?:,\d{3})+$/.test(cleaned)
+      ? cleaned.replace(/,/g, '')
+      : cleaned.replace(/,/g, '.');
+  }
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
@@ -111,8 +123,16 @@ export function parseFlexibleDate(raw: string | undefined | null): { date: strin
   const s = raw.trim();
   if (!s) return null;
 
-  // YYYY-MM-DD (optional HH:mm[:ss])
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  // Explicit timezone offset or UTC 'Z' (e.g. 2026-12-11T07:00:00.000Z): preserve exact instant
+  if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+    const parsedUtc = Date.parse(s);
+    if (Number.isFinite(parsedUtc)) {
+      return { date: s.slice(0, 10), ms: parsedUtc };
+    }
+  }
+
+  // YYYY-MM-DD (optional local HH:mm[:ss])
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if (isoMatch) {
     const [, y, mo, da, hh, mm, ss] = isoMatch;
     const d = new Date(
@@ -199,7 +219,7 @@ export function parseCsvRows(rawText: string, forcedDelimiter?: string): string[
       continue;
     }
 
-    if (ch === '"') {
+    if (ch === '"' && cell.length === 0) {
       inQuotes = true;
     } else if (ch === delimiter) {
       row.push(cell);

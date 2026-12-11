@@ -186,6 +186,9 @@ export function buildWeightDeepLink(
   entry: { weightKg: number; date: string },
 ): string {
   const parsed = new URL(openCaloryOrigin.trim());
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.origin === 'null') {
+    throw new Error('openCalory URL must start with https:// or http://.');
+  }
   const base = parsed.origin;
   const params = new URLSearchParams({
     suiteImport: 'weight',

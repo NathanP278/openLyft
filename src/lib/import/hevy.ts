@@ -38,7 +38,6 @@ export function parseHevyCsv(text: string): RawImportParseResult {
   };
 
   const usesLbs = col['weight_lbs'] != null && col['weight_kg'] == null;
-  const usesMiles = col['distance_miles'] != null && col['distance_km'] == null;
 
   interface WorkoutBucket {
     workout: ImportedWorkout;
@@ -115,7 +114,7 @@ export function parseHevyCsv(text: string): RawImportParseResult {
     const rawDistMi = parseCsvNumber(get(r, 'distance_miles'));
     let distanceM: number | null = null;
     if (rawDistKm != null) distanceM = Math.round(rawDistKm * 1000);
-    else if (rawDistMi != null && usesMiles) distanceM = Math.round(rawDistMi * 1609.344);
+    else if (rawDistMi != null) distanceM = Math.round(rawDistMi * 1609.344);
 
     const rpe = parseCsvNumber(get(r, 'rpe'));
     ex.sets.push({
@@ -185,14 +184,14 @@ export function parseHevyText(text: string): RawImportParseResult {
       const isDrop = /\[drop/i.test(body);
       const isFail = /\[fail/i.test(body);
 
-      const weightReps = /(\d+(?:\.\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)/i.exec(body);
+      const weightReps = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)/i.exec(body);
       const bwReps = /(\d+)\s*reps?/i.exec(body);
-      const rpeMatch = /rpe\s*(\d+(?:\.\d+)?)/i.exec(body);
+      const rpeMatch = /rpe\s*(\d+(?:[.,]\d+)?)/i.exec(body);
 
       let weightKg: number | null = null;
       let reps: number | null = null;
       if (weightReps) {
-        const val = Number(weightReps[1]);
+        const val = Number(weightReps[1].replace(',', '.'));
         weightKg = weightReps[2].toLowerCase().startsWith('lb') ? round2(lbToKg(val)) : round2(val);
         reps = Number(weightReps[3]);
       } else if (bwReps) {
@@ -204,7 +203,7 @@ export function parseHevyText(text: string): RawImportParseResult {
         type: isDrop ? 'drop' : isFail ? 'failure' : 'normal',
         weightKg,
         reps,
-        rir: rpeMatch ? rpeToRir(Number(rpeMatch[1])) : null,
+        rir: rpeMatch ? rpeToRir(Number(rpeMatch[1].replace(',', '.'))) : null,
       });
     } else {
       currentEx = { sourceName: line, sets: [] };

@@ -205,4 +205,32 @@ describe('multi-app workout importers', () => {
     expect(td?.workingSets).toBe(2);
     expect(td?.volumeKg).toBe(70 * 8 + 60 * 10);
   });
+
+  it('resolves catalog override displayName, handles thousands/decimal commas & Strong km distance, and reverts remembered mappings', async () => {
+    const strongCsv = [
+      'Date,Workout Name,Duration,Exercise Name,Set Order,Weight (kg),Reps,Distance (km),Seconds,Notes,Workout Notes,RPE',
+      '2026-12-11T07:00:00.000Z,Conditioning,30m,Bench 5" Board,1,"82,5",5,"1,5",0,,Good,',
+      '2026-12-11T07:00:00.000Z,Conditioning,30m,Bench 5" Board,2,"1,500",1,2,0,,Good,',
+    ].join('\n');
+
+    const preview = detectAndParseImport({ fileName: 'strong.csv', text: strongCsv }, MOCK_CATALOG);
+    expect(preview.workouts[0].startedAt).toBe(Date.parse('2026-12-11T07:00:00.000Z'));
+    expect(preview.workouts[0].exercises[0].sourceName).toBe('Bench 5" Board');
+    expect(preview.workouts[0].exercises[0].sets[0].weightKg).toBe(82.5);
+    expect(preview.workouts[0].exercises[0].sets[0].distanceM).toBe(1500);
+    expect(preview.workouts[0].exercises[0].sets[1].weightKg).toBe(1500);
+    expect(preview.workouts[0].exercises[0].sets[1].distanceM).toBe(2000);
+
+    const key = preview.exerciseMatches[0].sourceKey;
+    await commitImportPreview(preview, { [key]: 'barbell-bench-press' }, MOCK_CATALOG);
+    const saved = await db.workouts.toArray();
+    expect(saved[0].exercises[0].exerciseId).toBe('barbell-bench-press');
+    expect(saved[0].exercises[0].nameSnapshot).toBe('Barbell Bench Press');
+
+    // Revert mapping back to custom clears remembered mapping
+    await db.workouts.clear();
+    await commitImportPreview(preview, { [key]: 'custom' }, MOCK_CATALOG);
+    const rePreview = detectAndParseImport({ fileName: 'strong.csv', text: strongCsv }, MOCK_CATALOG);
+    expect(rePreview.exerciseMatches[0].matchedExerciseId).toBeNull();
+  });
 });

@@ -5,7 +5,7 @@ import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { WorkoutSession } from '@/types/workout';
 import type { WeightUnit } from '@/lib/units';
 
-export const FIT_EPOCH_OFFSET = 631_065_600; // Seconds between 1970-01-01 and 1989-12-31
+export const FIT_EPOCH_OFFSET = 631_065_600;
 
 export function fitTime(ms: number): number {
   return Math.max(0, Math.round(ms / 1000) - FIT_EPOCH_OFFSET);
@@ -92,23 +92,10 @@ const CATEGORY_BY_NAME: Array<[RegExp, number]> = [
 ];
 
 const CATEGORY_BY_MUSCLE: Partial<Record<MuscleSlug, number>> = {
-  chest: 0,
-  'front-delts': 24,
-  'side-delts': 14,
-  'rear-delts': 14,
-  lats: 21,
-  'upper-back': 23,
-  trapezius: 26,
-  'lower-back': 13,
-  biceps: 7,
-  triceps: 30,
-  forearm: 7,
-  abs: 6,
-  obliques: 6,
-  quadriceps: 28,
-  hamstring: 15,
-  gluteal: 10,
-  calves: 1,
+  chest: 0, 'front-delts': 24, 'side-delts': 14, 'rear-delts': 14,
+  lats: 21, 'upper-back': 23, trapezius: 26, 'lower-back': 13,
+  biceps: 7, triceps: 30, forearm: 7, abs: 6, obliques: 6,
+  quadriceps: 28, hamstring: 15, gluteal: 10, calves: 1,
 };
 
 function fitCategoryFor(name: string, primaryMuscle?: MuscleSlug): number {
@@ -199,7 +186,7 @@ export function encodeFit(messages: FitMessage[]): Uint8Array {
   header[1] = PROTOCOL_VERSION;
   hv.setUint16(2, PROFILE_VERSION, true);
   hv.setUint32(4, data.length, true);
-  header.set([0x2e, 0x46, 0x49, 0x54], 8); // ".FIT"
+  header.set([0x2e, 0x46, 0x49, 0x54], 8);
   hv.setUint16(12, fitCrc(header.subarray(0, 12)), true);
 
   const file = new Uint8Array(14 + data.length + 2);
@@ -220,12 +207,60 @@ function serialOf(session: WorkoutSession): number {
   return h || 1;
 }
 
+interface RawFitItem {
+  at: number | null;
+  chained: boolean;
+  lenMs: number;
+  reps: number | null;
+  weightKg: number | null;
+  category: number;
+}
+
 interface PlacedSet {
   start: number;
   end: number;
   reps: number | null;
   weightKg: number | null;
   category: number;
+}
+
+function placeFitItems(items: RawFitItem[], startMs: number, endMs: number): PlacedSet[] {
+  if (items.length === 0) return [];
+  if (items.every((x) => x.at != null || x.chained)) {
+    const units: RawFitItem[][] = [];
+    for (const x of items) {
+      if (x.chained && units.length > 0) units[units.length - 1].push(x);
+      else units.push([x]);
+    }
+    const ordered = units
+      .map((u, idx) => ({ u, idx, tick: u[0].at ?? 0 }))
+      .sort((a, b) => a.tick - b.tick || a.idx - b.idx)
+      .flatMap((x) => x.u);
+
+    let cursor = startMs;
+    const placed: PlacedSet[] = ordered.map((x) => {
+      const tick = x.chained ? cursor + x.lenMs : Math.max(x.at ?? cursor, cursor);
+      const s = x.chained ? cursor : Math.max(cursor, tick - x.lenMs);
+      const e = Math.max(tick, s + x.lenMs);
+      cursor = e;
+      return { start: s, end: e, reps: x.reps, weightKg: x.weightKg, category: x.category };
+    });
+    if (cursor <= endMs + 1000) return placed;
+  }
+
+  const totalMs = Math.max(1000, endMs - startMs);
+  const activeMs = items.reduce((sum, x) => sum + x.lenMs, 0);
+  const gaps = items.slice(1).filter((x) => !x.chained).length;
+  const scale = activeMs > totalMs && activeMs > 0 ? totalMs / activeMs : 1;
+  const restMs = gaps > 0 && activeMs < totalMs ? (totalMs - activeMs) / gaps : 0;
+  let cursor = startMs;
+  return items.map((item, i) => {
+    if (i > 0 && !item.chained) cursor += restMs;
+    const s = cursor;
+    const e = s + Math.max(1000, item.lenMs * scale);
+    cursor = e;
+    return { start: s, end: e, reps: item.reps, weightKg: item.weightKg, category: item.category };
+  });
 }
 
 export function encodeWorkoutFit(
@@ -237,65 +272,58 @@ export function encodeWorkoutFit(
   } = {},
 ): Uint8Array {
   const startMs = Number.isFinite(session.startedAt) ? session.startedAt : Date.now();
-  const rawItems: Array<{
-    at: number | null;
-    lenMs: number;
-    reps: number | null;
-    weightKg: number | null;
-    category: number;
-  }> = [];
+  const rawItems: RawFitItem[] = [];
 
   for (const ex of session.exercises ?? []) {
     const catMeta = opts.catalogById?.get(ex.exerciseId);
     const category = fitCategoryFor(ex.nameSnapshot, catMeta?.primaryMuscle);
     for (const s of ex.sets ?? []) {
-      const rows = s.sides
-        ? [s.sides.L, s.sides.R].filter((x) => x?.done)
-        : s.done
-          ? [s]
-          : [];
-      for (const r of rows) {
-        const reps = r.reps != null && r.reps > 0 ? Math.round(r.reps) : null;
-        const durSec = r.durationSec != null && r.durationSec > 0 ? r.durationSec : 0;
-        const lenMs =
-          durSec > 0
-            ? durSec * 1000
-            : Math.min(120_000, Math.max(15_000, (reps ?? 5) * 3000));
+      const tick = typeof s.completedAt === 'number' && Number.isFinite(s.completedAt) ? s.completedAt : null;
+      if (s.sides) {
+        for (const side of [s.sides.L, s.sides.R]) {
+          if (!side?.done) continue;
+          const reps = side.reps != null && side.reps > 0 ? Math.round(side.reps) : null;
+          const durSec = side.durationSec != null && side.durationSec > 0 ? side.durationSec : 0;
+          const lenMs = durSec > 0 ? durSec * 1000 : Math.min(120_000, Math.max(15_000, (reps ?? 5) * 3000));
+          rawItems.push({ at: tick, chained: false, lenMs, reps, weightKg: side.weightKg ?? s.weightKg ?? null, category });
+        }
+        continue;
+      }
+
+      if (!s.done) continue;
+      const clusterReps = s.clusters && s.clusters.length > 0
+        ? s.clusters.reduce((sum, c) => sum + (c.reps ?? 0), 0)
+        : null;
+      const effectiveReps = s.reps != null && s.reps > 0 ? Math.round(s.reps) : clusterReps && clusterReps > 0 ? clusterReps : null;
+      const durSec = s.durationSec != null && s.durationSec > 0 ? s.durationSec : 0;
+      const lenMs = durSec > 0 ? durSec * 1000 : Math.min(120_000, Math.max(15_000, (effectiveReps ?? 5) * 3000));
+      rawItems.push({ at: tick, chained: false, lenMs, reps: effectiveReps, weightKg: s.weightKg ?? null, category });
+
+      for (const drop of s.drops ?? []) {
+        if (drop.reps <= 0) continue;
         rawItems.push({
-          at: typeof s.completedAt === 'number' && Number.isFinite(s.completedAt) ? s.completedAt : null,
-          lenMs,
-          reps,
-          weightKg: r.weightKg ?? s.weightKg ?? null,
+          at: null,
+          chained: true,
+          lenMs: Math.min(120_000, Math.max(15_000, drop.reps * 3000)),
+          reps: Math.round(drop.reps),
+          weightKg: drop.weightKg,
           category,
         });
       }
     }
   }
 
+  const safeDurSec = Number.isFinite(session.durationSec) && session.durationSec > 0 ? session.durationSec : 0;
   const fallbackDurMs =
     rawItems.reduce((sum, x) => sum + x.lenMs, 0) + Math.max(0, rawItems.length - 1) * 60_000;
   let endMs =
     Number.isFinite(session.finishedAt) && session.finishedAt > startMs
       ? session.finishedAt
-      : startMs + Math.max(session.durationSec * 1000, fallbackDurMs, 60_000);
+      : startMs + Math.max(safeDurSec * 1000, fallbackDurMs, 60_000);
 
-  const placed: PlacedSet[] = [];
-  if (rawItems.length > 0) {
-    const totalMs = Math.max(1000, endMs - startMs);
-    const activeMs = rawItems.reduce((sum, x) => sum + x.lenMs, 0);
-    const gaps = Math.max(0, rawItems.length - 1);
-    const scale = activeMs > totalMs && activeMs > 0 ? totalMs / activeMs : 1;
-    const restMs = gaps > 0 && activeMs < totalMs ? (totalMs - activeMs) / gaps : 0;
-    let cursor = startMs;
-    for (let i = 0; i < rawItems.length; i++) {
-      if (i > 0) cursor += restMs;
-      const item = rawItems[i];
-      const s = cursor;
-      const e = s + Math.max(1000, item.lenMs * scale);
-      cursor = e;
-      placed.push({ start: s, end: e, reps: item.reps, weightKg: item.weightKg, category: item.category });
-    }
-    endMs = Math.max(endMs, cursor);
+  const placed = placeFitItems(rawItems, startMs, endMs);
+  if (placed.length > 0) {
+    endMs = Math.max(endMs, placed[placed.length - 1].end);
   }
 
   const t0 = fitTime(startMs);
@@ -373,43 +401,22 @@ export function encodeWorkoutFit(
   messages.push({
     global: MSG.lap,
     fields: [
-      [254, 'uint16', 0],
-      [253, 'uint32', t1],
-      [0, 'enum', 9],
-      [1, 'enum', 1],
-      [2, 'uint32', t0],
-      [7, 'uint32', elapsedMs],
-      [8, 'uint32', elapsedMs],
-      [25, 'enum', SPORT_TRAINING],
-      [39, 'enum', SUB_SPORT_STRENGTH],
+      [254, 'uint16', 0], [253, 'uint32', t1], [0, 'enum', 9], [1, 'enum', 1],
+      [2, 'uint32', t0], [7, 'uint32', elapsedMs], [8, 'uint32', elapsedMs],
+      [25, 'enum', SPORT_TRAINING], [39, 'enum', SUB_SPORT_STRENGTH],
     ],
   });
   messages.push({
     global: MSG.session,
     fields: [
-      [254, 'uint16', 0],
-      [253, 'uint32', t1],
-      [0, 'enum', 8],
-      [1, 'enum', 1],
-      [2, 'uint32', t0],
-      [5, 'enum', SPORT_TRAINING],
-      [6, 'enum', SUB_SPORT_STRENGTH],
-      [7, 'uint32', elapsedMs],
-      [8, 'uint32', elapsedMs],
-      [25, 'uint16', 0],
-      [26, 'uint16', 1],
+      [254, 'uint16', 0], [253, 'uint32', t1], [0, 'enum', 8], [1, 'enum', 1],
+      [2, 'uint32', t0], [5, 'enum', SPORT_TRAINING], [6, 'enum', SUB_SPORT_STRENGTH],
+      [7, 'uint32', elapsedMs], [8, 'uint32', elapsedMs], [25, 'uint16', 0], [26, 'uint16', 1],
     ],
   });
   messages.push({
     global: MSG.activity,
-    fields: [
-      [253, 'uint32', t1],
-      [0, 'uint32', elapsedMs],
-      [1, 'uint16', 1],
-      [2, 'enum', 0],
-      [3, 'enum', 26],
-      [4, 'enum', 1],
-    ],
+    fields: [[253, 'uint32', t1], [0, 'uint32', elapsedMs], [1, 'uint16', 1], [2, 'enum', 0], [3, 'enum', 26], [4, 'enum', 1]],
   });
 
   return encodeFit(messages);

@@ -147,7 +147,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (bridgeRes.status !== 404 && bridgeRes.status !== 405) {
       return NextResponse.json(
         { error: `Peer openCalory rejected bridge sync (HTTP ${bridgeRes.status}).` },
-        { status: bridgeRes.status === 401 ? 502 : 502, headers: NO_STORE_HEADERS },
+        { status: 502, headers: NO_STORE_HEADERS },
       );
     }
   } catch (err) {
@@ -169,27 +169,42 @@ export async function POST(request: Request): Promise<NextResponse> {
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
-      if (latestRes.ok) {
-        const latest = (await latestRes.json()) as {
-          id?: string | null;
-          date?: string | null;
-          weight_kg?: number | null;
-          recorded_at?: string | null;
+      if (!latestRes.ok) {
+        return NextResponse.json(
+          { error: `Peer openCalory rejected weight pull (HTTP ${latestRes.status}).` },
+          { status: 502, headers: NO_STORE_HEADERS },
+        );
+      }
+      const latest = (await latestRes.json()) as {
+        id?: string | null;
+        date?: string | null;
+        weight_kg?: number | null;
+        recorded_at?: string | null;
+      };
+      if (
+        latest.id &&
+        typeof latest.date === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(latest.date) &&
+        typeof latest.weight_kg === 'number' &&
+        Number.isFinite(latest.weight_kg) &&
+        latest.weight_kg >= 20 &&
+        latest.weight_kg <= 400
+      ) {
+        const ts = latest.recorded_at ? Date.parse(latest.recorded_at) || Date.now() : Date.now();
+        const candidate: WeightLogEntry = {
+          id: latest.id,
+          date: latest.date,
+          weightKg: latest.weight_kg,
+          source: 'manual',
+          recordedAt: latest.recorded_at ?? `${latest.date}T12:00:00.000Z`,
+          createdAt: ts,
+          updatedAt: ts,
         };
-        if (latest.id && latest.date && typeof latest.weight_kg === 'number') {
-          const ts = latest.recorded_at ? Date.parse(latest.recorded_at) || Date.now() : Date.now();
-          const entry: WeightLogEntry = {
-            id: latest.id,
-            date: latest.date,
-            weightKg: latest.weight_kg,
-            source: 'manual',
-            recordedAt: latest.recorded_at ?? `${latest.date}T12:00:00.000Z`,
-            createdAt: ts,
-            updatedAt: ts,
-          };
-          pulledWeights.push(entry);
+        const validated = WeightLogEntrySchema.safeParse(candidate);
+        if (validated.success) {
+          pulledWeights.push(validated.data);
           try {
-            await applyCentralMutation({ table: 'weightLogs', op: 'put', values: [entry] });
+            await applyCentralMutation({ table: 'weightLogs', op: 'put', values: [validated.data] });
           } catch {
             // Non-fatal in local/test DB modes
           }
@@ -210,7 +225,13 @@ export async function POST(request: Request): Promise<NextResponse> {
             ...(newestLocal.note ? { note: newestLocal.note } : {}),
           }),
         });
-        if (pushRes.ok) pushedWeights = 1;
+        if (!pushRes.ok) {
+          return NextResponse.json(
+            { error: `Peer openCalory rejected weight push (HTTP ${pushRes.status}).` },
+            { status: 502, headers: NO_STORE_HEADERS },
+          );
+        }
+        pushedWeights = 1;
       }
     } catch (err) {
       return NextResponse.json(

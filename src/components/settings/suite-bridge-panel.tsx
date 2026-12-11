@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Download, ExternalLink, Link2, Upload } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
+import { isLocalOnlyMode } from '@/lib/db/cloud-sync';
 import {
   buildWeightDeepLink,
   exportOpenCaloryWeightHandoff,
@@ -35,6 +36,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
   const [deepLinkOrigin, setDeepLinkOrigin] = useState('');
 
   useEffect(() => {
+    if (isLocalOnlyMode()) return;
     let active = true;
     (async () => {
       try {
@@ -52,14 +54,19 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
   }, []);
 
   async function updateBridgePref(patch: Partial<UserSettings['suiteBridge']>) {
+    const fresh = (await db.userSettings.get('active')) ?? settings;
     await db.userSettings.put({
-      ...settings,
-      suiteBridge: { ...settings.suiteBridge, ...patch },
+      ...fresh,
+      suiteBridge: { ...fresh.suiteBridge, ...patch },
       updatedAt: Date.now(),
     });
   }
 
   async function handleRestBridgeSync() {
+    if (isLocalOnlyMode()) {
+      setFeedback('Disabled in Local-Only Mode. Use JSON/CSV handoff below.');
+      return;
+    }
     setSyncing(true);
     setFeedback(null);
     try {
@@ -89,12 +96,23 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         setFeedback(data.error ?? `Bridge sync failed (HTTP ${res.status}).`);
         return;
       }
+
+      let mergedCount = 0;
       if (Array.isArray(data.pulledWeights) && data.pulledWeights.length > 0) {
-        await db.weightLogs.bulkPut(data.pulledWeights);
+        await db.transaction('rw', [db.weightLogs], async () => {
+          for (const entry of data.pulledWeights!) {
+            const existing = await db.weightLogs.get(entry.id);
+            if (!existing || entry.updatedAt > existing.updatedAt) {
+              await db.weightLogs.put(entry);
+              mergedCount += 1;
+            }
+          }
+        });
       }
+
       await updateBridgePref({ lastSyncedAt: data.syncedAt ?? Date.now() });
       setFeedback(
-        `Synced with openCalory: pulled ${data.pulledWeights?.length ?? 0} weigh-ins, pushed ${data.pushedWeights ?? 0} weigh-ins & ${data.pushedTrainingDays ?? 0} training days.`,
+        `Synced with openCalory: merged ${mergedCount} weigh-in(s), pushed ${data.pushedWeights ?? 0} weigh-in(s) & ${data.pushedTrainingDays ?? 0} training day(s).`,
       );
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'openSuite bridge sync failed.');
@@ -106,8 +124,9 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
   async function handleExportHandoff() {
     const weights = await db.weightLogs.toArray();
     const json = exportOpenCaloryWeightHandoff(weights, false);
+    const exportedCount = (JSON.parse(json) as { tables: { weightLogs: unknown[] } }).tables.weightLogs.length;
     triggerDownload(json, 'opensuite-weight-handoff.json');
-    setFeedback(`Exported ${weights.length} weigh-ins in openCalory v2 merge-safe JSON.`);
+    setFeedback(`Exported ${exportedCount} weigh-in(s) in openCalory v2 merge-safe JSON.`);
   }
 
   async function handleImportHandoff(e: React.ChangeEvent<HTMLInputElement>) {
@@ -137,20 +156,25 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         date: latest.date,
       });
       window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {
-      setFeedback('Enter a valid openCalory URL (e.g. https://calory.example.com).');
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : 'Enter a valid openCalory URL (e.g. https://calory.example.com).',
+      );
     }
   }
 
+  const effectiveMode = isLocalOnlyMode() ? 'file-only' : status.mode;
   const tierLabel =
-    status.mode === 'shared-db'
+    effectiveMode === 'shared-db'
       ? 'Tier 1 · Shared Turso DB'
-      : status.mode === 'rest-bridge'
+      : effectiveMode === 'rest-bridge'
         ? `Tier 2 · REST Bridge (${status.peerHost ?? 'configured'})`
         : 'Tier 3 · Local File Handoff';
 
   return (
-    <section className="surface-card rounded-2xl p-4 space-y-4">
+    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Link2 className="h-4 w-4 text-primary" />
@@ -166,11 +190,13 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         Nutrition stays in openCalory; server bridge secrets live strictly in server environment variables.
       </p>
 
-      {status.mode === 'rest-bridge' && (
+      {effectiveMode === 'rest-bridge' && (
         <div className="space-y-3 rounded-xl border border-border/50 p-3">
-          <div className="text-xs text-muted-foreground">
-            Connected peer: <span className="font-mono text-foreground">{status.peerHost}</span>
-          </div>
+          {status.peerHost && (
+            <div className="text-xs text-muted-foreground">
+              Connected peer: <span className="font-mono text-foreground">{status.peerHost}</span>
+            </div>
+          )}
           <div className="flex flex-wrap gap-4 text-xs">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -207,7 +233,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         </div>
       )}
 
-      {status.mode === 'shared-db' && (
+      {effectiveMode === 'shared-db' && (
         <div className="rounded-xl border border-border/50 p-3 text-xs text-muted-foreground">
           Detected shared <code className="font-mono">food_logs</code> and{' '}
           <code className="font-mono">weight_logs</code> tables in your Turso database. Bodyweight and

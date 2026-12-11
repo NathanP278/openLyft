@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Archive, Download, FileSpreadsheet, FileUp, Upload, Watch } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { exportBackupJson, importBackupJson } from '@/lib/db/backup';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { exportWeighInsCsv, exportWorkoutsCsv } from '@/lib/export/csv-export';
 import { encodeWorkoutFit } from '@/lib/export/fit-export';
 import type { WeightUnit } from '@/lib/units';
@@ -70,7 +71,9 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
       setStatus('Log a workout first to export a Garmin .FIT file.');
       return;
     }
-    const bytes = encodeWorkoutFit(latest, { unit: weightUnit });
+    const catalog = await loadExerciseCatalog().catch(() => []);
+    const catalogById = new Map(catalog.map((c) => [c.id, c]));
+    const bytes = encodeWorkoutFit(latest, { unit: weightUnit, catalogById });
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     downloadBlob(copy.buffer, `openlift-${latest.date}.fit`, 'application/octet-stream');
@@ -78,7 +81,7 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
   }
 
   return (
-    <section className="surface-card rounded-2xl p-4 space-y-4">
+    <section className="surface-glass-card rounded-2xl p-4 space-y-4">
       <div className="flex items-center gap-2">
         <Archive className="h-4 w-4 text-primary" />
         <h2 className="text-base font-semibold">Data Portability, Import &amp; Exports</h2>

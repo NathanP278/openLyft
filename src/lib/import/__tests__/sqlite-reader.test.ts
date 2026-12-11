@@ -29,6 +29,25 @@ describe('pure-TS SQLite3 B-tree reader', () => {
     corrupt[110] = 0x00;
     corrupt[111] = 0x01; // right-most child = page 1 (cycle)
     expect(readSqliteTables(corrupt)).toEqual({});
+
+    // Corrupt page 1 pageType (0xFF) must throw SqliteFormatError
+    const badRoot = new Uint8Array(4096);
+    badRoot.set(new TextEncoder().encode('SQLite format 3\0'), 0);
+    badRoot[16] = 0x10;
+    badRoot[100] = 0xff;
+    expect(() => readSqliteTables(badRoot)).toThrow(SqliteFormatError);
+
+    // Corrupt huge payloadSize varint on leaf page must not crash with RangeError / OOM
+    const hugePayload = new Uint8Array(4096);
+    hugePayload.set(new TextEncoder().encode('SQLite format 3\0'), 0);
+    hugePayload[16] = 0x10;
+    hugePayload[100] = 0x0d; // leaf table page
+    hugePayload[104] = 0x01; // 1 cell
+    hugePayload[108] = 0x01;
+    hugePayload[109] = 0x00; // cell pointer at offset 256
+    // 6-byte varint encoding huge payload (~100 GB)
+    hugePayload.set([0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x01], 256);
+    expect(() => readSqliteTables(hugePayload)).not.toThrow();
   });
 
   it('parses sqlite_master, INTEGER PRIMARY KEY rowids, floats, NULLs, interior B-tree splits, and overflow payloads', async () => {

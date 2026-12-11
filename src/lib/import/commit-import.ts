@@ -176,6 +176,7 @@ function existingSessionFingerprint(session: WorkoutSession): string {
 export async function commitImportPreview(
   preview: ImportPreview,
   userMappings: Record<string, string | 'custom'>,
+  catalog: CatalogExercise[] = [],
 ): Promise<{
   importedWorkouts: number;
   skippedDuplicates: number;
@@ -192,6 +193,7 @@ export async function commitImportPreview(
     db.weightLogs.toArray(),
   ]);
 
+  const catalogById = new Map(catalog.map((c) => [c.id, c]));
   const customByNormName = new Map<string, CustomExercise>();
   const customById = new Map<string, CustomExercise>();
   for (const c of existingCustom) {
@@ -207,10 +209,15 @@ export async function commitImportPreview(
   for (const match of preview.exerciseMatches) {
     const override = userMappings[match.sourceKey];
     if (override && override !== 'custom') {
+      const catEx = catalogById.get(override);
       const existingC = customById.get(override);
+      const fallbackName =
+        override === match.matchedExerciseId
+          ? (match.matchedExerciseName ?? match.sourceName)
+          : match.sourceName;
       resolvedMap.set(match.sourceKey, {
         exerciseId: override,
-        displayName: existingC?.name ?? match.matchedExerciseName ?? match.sourceName,
+        displayName: catEx?.name ?? existingC?.name ?? fallbackName,
       });
       continue;
     }
@@ -336,6 +343,7 @@ export async function commitImportPreview(
   );
   const weightsToInsert: WeightLogEntry[] = [];
   for (const w of preview.weights) {
+    if (!Number.isFinite(w.weightKg) || w.weightKg < 20 || w.weightKg > 400) continue;
     const key = `${w.date}|${Math.round(w.weightKg * 100)}`;
     if (existingWeightKeys.has(key)) continue;
     existingWeightKeys.add(key);

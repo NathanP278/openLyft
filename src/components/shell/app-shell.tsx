@@ -17,6 +17,7 @@ import {
   syncWithServer,
 } from '@/lib/db/cloud-sync';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
+import { maybeRunDailyWebdavBackup } from '@/lib/backup/webdav';
 import {
   SPRING_EXPRESSIVE,
   isTestEnvironment,
@@ -82,6 +83,9 @@ export function AppShell({ children }: AppShellProps) {
     };
     const triggerWarm = () => {
       void loadExerciseCatalog().catch(() => {});
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        void maybeRunDailyWebdavBackup().catch(() => {});
+      }
     };
     if (typeof win.requestIdleCallback === 'function') {
       const id = win.requestIdleCallback(triggerWarm, { timeout: 1500 });
