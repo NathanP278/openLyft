@@ -9,6 +9,11 @@
 
 # testing
 /coverage
+.vitest/
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
 
 # misc
 .DS_Store
