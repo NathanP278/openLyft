@@ -1,0 +1,135 @@
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
+import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
+import { db } from '@/lib/db/openlift-db';
+import { RoutineSchema } from '@/lib/db/backup';
+import type { CatalogExercise } from '@/types/exercise';
+import * as catalogClient from '@/lib/exercises/catalog-client';
+
+const SAMPLE_CATALOG: CatalogExercise[] = [
+  {
+    id: 'barbell-bench-press',
+    name: 'Barbell Bench Press',
+    aliases: ['bench'],
+    artSlug: 'barbell-bench-press',
+    instructions: ['Lower bar to chest', 'Press up'],
+    primaryMuscle: 'chest',
+    secondaryMuscles: ['triceps', 'front-delts'],
+    equipment: 'barbell',
+  },
+  {
+    id: 'pull-up',
+    name: 'Pull-up',
+    aliases: ['pullup'],
+    artSlug: 'pull-up',
+    instructions: ['Pull chin above bar'],
+    primaryMuscle: 'lats',
+    secondaryMuscles: ['biceps', 'upper-back'],
+    equipment: 'bodyweight',
+  },
+];
+
+describe('RoutineEditorSheet & ExercisePickerSheet', () => {
+  beforeEach(async () => {
+    await db.routines.clear();
+    await db.exerciseConfigs.clear();
+    await db.customExercises.clear();
+    await db.workouts.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(catalogClient, 'loadExerciseCatalog').mockResolvedValue(SAMPLE_CATALOG);
+    vi.spyOn(catalogClient, 'prefetchRoutineArt').mockResolvedValue({
+      cached: 1,
+      failed: 0,
+    });
+  });
+
+  it('updates live muscle heatmap counts immediately when adding an exercise and prefetches art on save', async () => {
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={null}
+        catalog={SAMPLE_CATALOG}
+        onClose={onClose}
+        onSaved={onSaved}
+      />,
+    );
+
+    // Name the routine
+    const nameInput = screen.getByLabelText(/routine name/i);
+    fireEvent.change(nameInput, { target: { value: 'Push A' } });
+
+    // Open exercise picker and add Barbell Bench Press
+    fireEvent.click(screen.getByRole('button', { name: /add exercise/i }));
+    const benchBtn = await screen.findByRole('button', {
+      name: /^barbell bench press/i,
+    });
+    fireEvent.click(benchBtn);
+
+    // Default 3 working sets should immediately show Chest 3 sets in live heatmap summary
+    const heatmap = await screen.findByTestId('routine-live-heatmap');
+    expect(heatmap.textContent).toMatch(/chest/i);
+    expect(heatmap.textContent).toContain('3');
+
+    // Increment working sets to 4 and verify live heatmap updates immediately
+    const incBtn = screen.getByRole('button', { name: /increase sets for barbell bench press/i });
+    fireEvent.click(incBtn);
+    expect(screen.getByTestId('routine-live-heatmap').textContent).toContain('4');
+
+    // Save routine -> persists Zod-valid Routine and triggers prefetchRoutineArt
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const stored = await db.routines.toArray();
+      expect(stored).toHaveLength(1);
+      expect(() => RoutineSchema.parse(stored[0])).not.toThrow();
+      expect(stored[0].name).toBe('Push A');
+      expect(stored[0].slots[0].sets).toBe(4);
+    });
+
+    expect(catalogClient.prefetchRoutineArt).toHaveBeenCalledWith(['barbell-bench-press']);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports 1-tap favourite star and custom exercise creation in ExercisePickerSheet', async () => {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <ExercisePickerSheet
+        open
+        catalog={SAMPLE_CATALOG}
+        onSelect={onSelect}
+        onClose={onClose}
+      />,
+    );
+
+    const starBtn = await screen.findByRole('button', {
+      name: /favourite barbell bench press/i,
+    });
+    fireEvent.click(starBtn);
+
+    await waitFor(async () => {
+      const cfg = await db.exerciseConfigs.get('barbell-bench-press');
+      expect(cfg?.favourite).toBe(true);
+    });
+
+    // Create custom exercise inline
+    fireEvent.click(screen.getByRole('button', { name: /new custom/i }));
+    fireEvent.change(screen.getByLabelText(/exercise name/i), {
+      target: { value: 'Single-Arm Cable Pullover' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /create & add/i }));
+
+    await waitFor(async () => {
+      const customs = await db.customExercises.toArray();
+      expect(customs).toHaveLength(1);
+      expect(customs[0].name).toBe('Single-Arm Cable Pullover');
+    });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});
