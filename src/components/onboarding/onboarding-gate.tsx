@@ -17,6 +17,7 @@ import {
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import type { GoalPresetId } from '@/types/settings';
 
 export interface OnboardingGateProps {
@@ -51,17 +52,12 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
     }
   }, [isSaving]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        void handleConfirm('general');
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, handleConfirm]);
+  const dialogRef = useDialogA11y(
+    isOpen,
+    useCallback(() => {
+      void handleConfirm('general');
+    }, [handleConfirm]),
+  );
 
   return (
     <AnimatePresence>
@@ -75,9 +71,11 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
           animate={{ opacity: 1 }}
           exit={isTestEnvironment() ? undefined : { opacity: 0 }}
           transition={{ duration: 0.24, ease: EASE_EXPRESSIVE }}
-          className="modal-viewport-overlay z-50 flex items-end sm:items-center justify-center p-3 sm:p-6 bg-black/72"
+          className="modal-viewport-overlay z-50 flex items-end sm:items-center justify-center p-3 sm:p-6 bg-[var(--surface-scrim)]"
         >
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             initial={isTestEnvironment() ? false : { opacity: 0, y: 36, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 24, scale: 0.96 }}
@@ -111,7 +109,7 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
               </button>
             </div>
 
-            <div className="space-y-2 overflow-y-auto pr-0.5 max-h-[55dvh]">
+            <div className="space-y-2.5 overflow-y-auto p-1 -m-1 max-h-[54dvh]">
               {GOAL_PRESET_ORDER.map((presetId) => {
                 const preset = GOAL_PRESETS[presetId];
                 const isSelected = selectedPreset === presetId;
@@ -125,7 +123,7 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
                       setSelectedPreset(presetId);
                     }}
                     aria-pressed={isSelected}
-                    className={`w-full text-left rounded-2xl p-3.5 transition-all surface-glass-card flex items-start justify-between gap-3 ${
+                    className={`w-full text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
                       isSelected
                         ? 'ring-2 ring-cobalt/80 border-border-focus'
                         : 'hover:border-border-focus/60'
@@ -136,7 +134,7 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
                         <span className="text-sm font-semibold text-foreground">
                           {preset.label}
                         </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full surface-glass-pill text-muted-foreground">
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-full surface-glass-pill text-muted-foreground">
                           {enabledCount} {enabledCount === 1 ? 'module' : 'modules'}
                         </span>
                       </div>
@@ -159,7 +157,7 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
               })}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
                 disabled={isSaving}
@@ -167,14 +165,6 @@ export function OnboardingGate({ forceOpen = false }: OnboardingGateProps) {
                 className="touch-target flex-1 py-2.5 px-5 rounded-full liquid-pill-primary text-sm font-semibold"
               >
                 {isSaving ? 'Saving…' : 'Start Lifting'}
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => void handleConfirm('general')}
-                className="touch-target py-2.5 px-4 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                Keep it simple
               </button>
             </div>
           </motion.div>

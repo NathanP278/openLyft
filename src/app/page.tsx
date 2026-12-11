@@ -31,6 +31,7 @@ import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { MuscleFocusDialog } from '@/components/workout/muscle-focus-dialog';
+import { useUiStore } from '@/stores/ui-store';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine } from '@/types/workout';
 
@@ -183,8 +184,12 @@ export default function HomePage() {
   };
 
   const handleRestToday = async () => {
+    const previous = effectiveSettings;
     const updated = rescheduleDay(effectiveSettings, todayIso, 'rest');
     await db.userSettings.put(updated);
+    useUiStore.getState().showUndoToast('Marked today as a rest day', async () => {
+      await db.userSettings.put({ ...previous, updatedAt: Date.now() });
+    });
   };
 
   const handleContinueWorkout = async (workoutId: string) => {
@@ -208,7 +213,7 @@ export default function HomePage() {
           {recoveryNudge ? (
             <Link
               href="/stats"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full surface-glass-pill text-xs font-medium text-amber-400 tabular-nums"
+              className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full surface-glass-pill text-xs font-medium text-amber tabular-nums"
             >
               <span>
                 {MUSCLE_METADATA[recoveryNudge.slug].label} {recoveryNudge.readinessPct}% ready
@@ -230,8 +235,8 @@ export default function HomePage() {
       {/* Next Up Hero Card */}
       <section className="surface-glass-card rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-3 max-w-xl flex-1">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full surface-glass-pill text-[11px] font-medium text-cobalt">
-            <Sparkles className="w-3 h-3" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full surface-glass-pill text-[11px] font-medium text-foreground">
+            <Sparkles className="w-3 h-3 text-cobalt" aria-hidden="true" />
             <span>{activeDraft ? 'Session In Progress' : 'Next Up'}</span>
           </span>
 
@@ -322,26 +327,43 @@ export default function HomePage() {
 
       {/* Quick Starts Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => void handleStartFreestyle()}
-          className="surface-glass-card rounded-2xl p-4 text-left flex items-center justify-between gap-3 hover:border-cobalt/40 transition-colors"
-        >
-          <div className="space-y-0.5">
-            <h2 className="text-sm font-semibold text-foreground">Freestyle Workout</h2>
-            <p className="text-xs text-muted-foreground">
-              Blank canvas — add exercises on the fly
-            </p>
-          </div>
-          <span className="w-10 h-10 rounded-full liquid-pill-glass flex items-center justify-center text-cobalt shrink-0">
-            <Plus className="w-5 h-5" aria-hidden="true" />
-          </span>
-        </button>
+        {!activeDraft && !nextRoutine ? (
+          <Link
+            href="/routines"
+            className="surface-glass-card rounded-2xl p-4 text-left flex items-center justify-between gap-3 hover:border-border-focus/80 transition-colors"
+          >
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold text-foreground">Starter Splits &amp; Routines</h2>
+              <p className="text-xs text-muted-foreground">
+                Install Full Body, Upper/Lower, or PPL in one tap
+              </p>
+            </div>
+            <span className="w-10 h-10 rounded-full liquid-pill-glass flex items-center justify-center text-cobalt shrink-0">
+              <Dumbbell className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void handleStartFreestyle()}
+            className="surface-glass-card rounded-2xl p-4 text-left flex items-center justify-between gap-3 hover:border-border-focus/80 transition-colors"
+          >
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold text-foreground">Freestyle Workout</h2>
+              <p className="text-xs text-muted-foreground">
+                Blank canvas — add exercises on the fly
+              </p>
+            </div>
+            <span className="w-10 h-10 rounded-full liquid-pill-glass flex items-center justify-center text-cobalt shrink-0">
+              <Plus className="w-5 h-5" aria-hidden="true" />
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
           onClick={() => setMusclePickerOpen(true)}
-          className="surface-glass-card rounded-2xl p-4 text-left flex items-center justify-between gap-3 hover:border-cobalt/40 transition-colors"
+          className="surface-glass-card rounded-2xl p-4 text-left flex items-center justify-between gap-3 hover:border-border-focus/80 transition-colors"
         >
           <div className="space-y-0.5">
             <h2 className="text-sm font-semibold text-foreground">Tap-a-Muscle Workout</h2>
