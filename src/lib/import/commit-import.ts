@@ -1,0 +1,370 @@
+import { db } from '@/lib/db/openlift-db';
+import { lbToKg } from '@/lib/units';
+import { materializeTrainingDay } from '@/lib/workout/training-days';
+import type { CatalogExercise, CustomExercise } from '@/types/exercise';
+import type { WorkoutExercise, WorkoutSession, WorkoutSet } from '@/types/workout';
+import type { WeightLogEntry } from '@/types/suite';
+import {
+  buildExerciseMatches,
+  buildSourceKey,
+  normalizeExerciseKey,
+  saveRememberedMappings,
+} from './exercise-matcher';
+import { isFitNotesCsv, parseFitNotesCsv, parseFitNotesSqlite } from './fitnotes';
+import { isGymManeJson, parseGymManeJson } from './gymmane';
+import { isHevyCsv, isHevyText, parseHevyCsv, parseHevyText } from './hevy';
+import { isOpenGymJson, parseOpenGymJson } from './opengym';
+import { looksLikeSqlite } from './sqlite-reader';
+import { isStrongCsv, parseStrongCsv } from './strong';
+import {
+  computeWorkoutFingerprint,
+  parseCsvNumber,
+  parseCsvRows,
+  parseFlexibleDate,
+  round2,
+  type ImportPreview,
+  type ImportedExercise,
+  type ImportedWorkout,
+  type RawImportParseResult,
+} from './types';
+
+function parseGenericCsv(text: string): RawImportParseResult {
+  const rows = parseCsvRows(text);
+  if (rows.length < 2) {
+    throw new Error('Could not detect a supported workout CSV format.');
+  }
+  const headers = rows[0].map((h) => h.trim().toLowerCase());
+  const dateCol = headers.findIndex((h) => h.includes('date') || h.includes('time'));
+  const exCol = headers.findIndex((h) => h.includes('exercise') || h.includes('movement'));
+  const weightCol = headers.findIndex((h) => h.includes('weight') || h.includes('load'));
+  const repsCol = headers.findIndex((h) => h.includes('rep'));
+  if (dateCol < 0 || exCol < 0 || (weightCol < 0 && repsCol < 0)) {
+    throw new Error('Unsupported CSV format: expected Date, Exercise, and Weight/Reps columns.');
+  }
+  const isLb = weightCol >= 0 && headers[weightCol].includes('lb');
+
+  const byDay = new Map<string, { workout: ImportedWorkout; exMap: Map<string, ImportedExercise> }>();
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const dateInfo = parseFlexibleDate(r[dateCol]);
+    const exName = (r[exCol] ?? '').trim();
+    if (!dateInfo || !exName) continue;
+
+    let bucket = byDay.get(dateInfo.date);
+    if (!bucket) {
+      bucket = {
+        workout: {
+          fingerprint: '',
+          date: dateInfo.date,
+          startedAt: dateInfo.ms,
+          finishedAt: dateInfo.ms,
+          durationSec: 0,
+          name: `Imported Workout (${dateInfo.date})`,
+          exercises: [],
+        },
+        exMap: new Map(),
+      };
+      byDay.set(dateInfo.date, bucket);
+    }
+
+    let ex = bucket.exMap.get(exName);
+    if (!ex) {
+      ex = { sourceName: exName, sets: [] };
+      bucket.exMap.set(exName, ex);
+      bucket.workout.exercises.push(ex);
+    }
+
+    const rawW = weightCol >= 0 ? parseCsvNumber(r[weightCol]) : null;
+    const rawR = repsCol >= 0 ? parseCsvNumber(r[repsCol]) : null;
+    ex.sets.push({
+      phase: 'work',
+      type: 'normal',
+      weightKg: rawW != null ? round2(isLb ? lbToKg(rawW) : rawW) : null,
+      reps: rawR != null ? Math.round(rawR) : null,
+    });
+  }
+
+  const workouts = Array.from(byDay.values()).map((b) => {
+    b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
+    return b.workout;
+  });
+  return { format: 'generic-csv', workouts, weights: [] };
+}
+
+export function detectAndParseImport(
+  input: { fileName: string; text?: string; bytes?: Uint8Array },
+  catalog: CatalogExercise[],
+  existingCustom: CustomExercise[] = [],
+): ImportPreview {
+  let rawResult: RawImportParseResult;
+
+  if (input.bytes && looksLikeSqlite(input.bytes)) {
+    rawResult = parseFitNotesSqlite(input.bytes);
+  } else {
+    const text =
+      input.text ??
+      (input.bytes ? new TextDecoder('utf-8').decode(input.bytes) : '');
+    const trimmed = text.trim();
+    if (!trimmed) {
+      throw new Error('Import input is empty.');
+    }
+
+    if (trimmed.startsWith('{')) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        throw new Error('Invalid JSON file.');
+      }
+      if (isOpenGymJson(parsed)) {
+        rawResult = parseOpenGymJson(parsed);
+      } else if (isGymManeJson(parsed)) {
+        rawResult = parseGymManeJson(parsed);
+      } else {
+        throw new Error('Unrecognized JSON backup format. For openLift JSON backups, use Restore Backup.');
+      }
+    } else if (isHevyText(trimmed)) {
+      rawResult = parseHevyText(trimmed);
+    } else {
+      const rows = parseCsvRows(trimmed);
+      const headers = rows[0] ?? [];
+      if (isHevyCsv(headers)) rawResult = parseHevyCsv(trimmed);
+      else if (isStrongCsv(headers)) rawResult = parseStrongCsv(trimmed, input.fileName);
+      else if (isFitNotesCsv(headers)) rawResult = parseFitNotesCsv(trimmed);
+      else rawResult = parseGenericCsv(trimmed);
+    }
+  }
+
+  const exerciseMatches = buildExerciseMatches(rawResult.workouts, catalog, existingCustom);
+  const matchedCount = exerciseMatches.filter((m) => m.matchedExerciseId !== null).length;
+  const unmatchedCount = exerciseMatches.length - matchedCount;
+
+  return {
+    format: rawResult.format,
+    workouts: rawResult.workouts,
+    weights: rawResult.weights,
+    exerciseMatches,
+    matchedCount,
+    unmatchedCount,
+    warnings: rawResult.warnings ?? [],
+  };
+}
+
+function makeSlug(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48);
+  return base || 'custom-exercise';
+}
+
+function existingSessionFingerprint(session: WorkoutSession): string {
+  return computeWorkoutFingerprint(
+    session.date,
+    session.exercises.map((ex) => ({
+      sourceName: ex.nameSnapshot,
+      sets: ex.sets.map((s) => ({
+        weightKg: s.weightKg,
+        reps: s.reps,
+        durationSec: s.durationSec,
+      })),
+    })),
+  );
+}
+
+export async function commitImportPreview(
+  preview: ImportPreview,
+  userMappings: Record<string, string | 'custom'>,
+): Promise<{
+  importedWorkouts: number;
+  skippedDuplicates: number;
+  createdCustomExercises: number;
+  importedWeights: number;
+}> {
+  if (Object.keys(userMappings).length > 0) {
+    saveRememberedMappings(userMappings);
+  }
+
+  const [existingWorkouts, existingCustom, existingWeights] = await Promise.all([
+    db.workouts.toArray(),
+    db.customExercises.toArray(),
+    db.weightLogs.toArray(),
+  ]);
+
+  const customByNormName = new Map<string, CustomExercise>();
+  const customById = new Map<string, CustomExercise>();
+  for (const c of existingCustom) {
+    customById.set(c.id, c);
+    customByNormName.set(normalizeExerciseKey(c.name), c);
+  }
+
+  const matchBySourceKey = new Map(preview.exerciseMatches.map((m) => [m.sourceKey, m]));
+  const resolvedMap = new Map<string, { exerciseId: string; displayName: string }>();
+  const newCustoms: CustomExercise[] = [];
+  const now = Date.now();
+
+  for (const match of preview.exerciseMatches) {
+    const override = userMappings[match.sourceKey];
+    if (override && override !== 'custom') {
+      const existingC = customById.get(override);
+      resolvedMap.set(match.sourceKey, {
+        exerciseId: override,
+        displayName: existingC?.name ?? match.matchedExerciseName ?? match.sourceName,
+      });
+      continue;
+    }
+
+    if (override !== 'custom' && match.matchedExerciseId) {
+      resolvedMap.set(match.sourceKey, {
+        exerciseId: match.matchedExerciseId,
+        displayName: match.matchedExerciseName ?? match.sourceName,
+      });
+      continue;
+    }
+
+    // Create or reuse a CustomExercise
+    const norm = normalizeExerciseKey(match.sourceName);
+    const existing = customByNormName.get(norm);
+    if (existing) {
+      resolvedMap.set(match.sourceKey, { exerciseId: existing.id, displayName: existing.name });
+      continue;
+    }
+
+    const slugId = `custom-${makeSlug(match.sourceName)}-${Math.random().toString(36).slice(2, 6)}`;
+    const created: CustomExercise = {
+      id: slugId,
+      name: match.sourceName,
+      aliases: [],
+      instructions: [],
+      primaryMuscle: match.primaryMuscleHint ?? 'chest',
+      secondaryMuscles: [],
+      equipment: 'other',
+      isCustom: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    customByNormName.set(norm, created);
+    customById.set(created.id, created);
+    newCustoms.push(created);
+    resolvedMap.set(match.sourceKey, { exerciseId: created.id, displayName: created.name });
+  }
+
+  const existingByDate = new Map<string, WorkoutSession[]>();
+  const existingFingerprints = new Set<string>();
+  for (const w of existingWorkouts) {
+    const list = existingByDate.get(w.date) ?? [];
+    list.push(w);
+    existingByDate.set(w.date, list);
+    existingFingerprints.add(existingSessionFingerprint(w));
+    if (w.id.startsWith('imp_')) {
+      existingFingerprints.add(w.id.slice(4));
+    }
+  }
+
+  const sessionsToInsert: WorkoutSession[] = [];
+  const affectedDates = new Set<string>();
+  let skippedDuplicates = 0;
+
+  for (const iw of preview.workouts) {
+    const sameDay = existingByDate.get(iw.date) ?? [];
+    const isDupByFingerprint = existingFingerprints.has(iw.fingerprint);
+    const isDupByTimestamp =
+      iw.startedAt > 0 &&
+      iw.durationSec > 0 &&
+      sameDay.some(
+        (ex) =>
+          Math.abs(ex.startedAt - iw.startedAt) <= 60_000 &&
+          ex.exercises.length === iw.exercises.length,
+      );
+
+    if (isDupByFingerprint || isDupByTimestamp) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    const workoutExercises: WorkoutExercise[] = iw.exercises.map((ie, exIdx) => {
+      const sourceKey = buildSourceKey(ie.sourceName, ie.sourceId);
+      const resolved = resolvedMap.get(sourceKey) ?? {
+        exerciseId: matchBySourceKey.get(sourceKey)?.matchedExerciseId ?? `custom-${makeSlug(ie.sourceName)}`,
+        displayName: ie.sourceName,
+      };
+      const sets: WorkoutSet[] = ie.sets.map((s, sIdx) => ({
+        id: `impset_${iw.fingerprint}_${exIdx}_${sIdx}`,
+        phase: s.phase,
+        type: s.type,
+        weightKg: s.weightKg ?? null,
+        reps: s.reps ?? null,
+        durationSec: s.durationSec ?? null,
+        distanceM: s.distanceM ?? null,
+        done: true,
+        completedAt: iw.finishedAt || iw.startedAt,
+        rir: s.rir ?? null,
+        note: s.note ?? null,
+      }));
+      return {
+        id: `impex_${iw.fingerprint}_${exIdx}`,
+        exerciseId: resolved.exerciseId,
+        nameSnapshot: resolved.displayName,
+        supersetGroupId: ie.supersetGroupId ?? null,
+        supersetMode: ie.supersetGroupId ? 'superset' : null,
+        note: ie.note ?? null,
+        sets,
+      };
+    });
+
+    const session: WorkoutSession = {
+      id: `imp_${iw.fingerprint}`,
+      date: iw.date,
+      startedAt: iw.startedAt,
+      finishedAt: iw.finishedAt,
+      durationSec: iw.durationSec,
+      pausedSec: 0,
+      name: iw.name,
+      note: iw.note ?? null,
+      exercises: workoutExercises,
+      createdAt: now,
+      updatedAt: now,
+    };
+    sessionsToInsert.push(session);
+    existingFingerprints.add(iw.fingerprint);
+    affectedDates.add(iw.date);
+  }
+
+  const existingWeightKeys = new Set(
+    existingWeights.map((w) => `${w.date}|${Math.round(w.weightKg * 100)}`),
+  );
+  const weightsToInsert: WeightLogEntry[] = [];
+  for (const w of preview.weights) {
+    const key = `${w.date}|${Math.round(w.weightKg * 100)}`;
+    if (existingWeightKeys.has(key)) continue;
+    existingWeightKeys.add(key);
+    weightsToInsert.push({
+      id: `w_imp_${w.date}_${Math.round(w.weightKg * 100)}`,
+      date: w.date,
+      weightKg: round2(w.weightKg),
+      note: w.note,
+      source: 'openlift',
+      recordedAt: w.recordedAt ?? `${w.date}T12:00:00.000Z`,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  await db.transaction('rw', [db.customExercises, db.workouts, db.weightLogs], async () => {
+    if (newCustoms.length > 0) await db.customExercises.bulkPut(newCustoms);
+    if (sessionsToInsert.length > 0) await db.workouts.bulkPut(sessionsToInsert);
+    if (weightsToInsert.length > 0) await db.weightLogs.bulkPut(weightsToInsert);
+  });
+
+  for (const date of affectedDates) {
+    await materializeTrainingDay(date);
+  }
+
+  return {
+    importedWorkouts: sessionsToInsert.length,
+    skippedDuplicates,
+    createdCustomExercises: newCustoms.length,
+    importedWeights: weightsToInsert.length,
+  };
+}
