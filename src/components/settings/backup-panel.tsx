@@ -1,0 +1,164 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Archive, Download, FileSpreadsheet, FileUp, Upload, Watch } from 'lucide-react';
+import { db } from '@/lib/db/openlift-db';
+import { exportBackupJson, importBackupJson } from '@/lib/db/backup';
+import { exportWeighInsCsv, exportWorkoutsCsv } from '@/lib/export/csv-export';
+import { encodeWorkoutFit } from '@/lib/export/fit-export';
+import type { WeightUnit } from '@/lib/units';
+
+function downloadBlob(data: BlobPart, filename: string, mime: string) {
+  const blob = new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export interface BackupPanelProps {
+  weightUnit: WeightUnit;
+  onOpenImportWizard: () => void;
+}
+
+export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps) {
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
+  const [status, setStatus] = useState<string | null>(null);
+
+  async function handleExportJson() {
+    const json = await exportBackupJson();
+    const today = new Date().toISOString().slice(0, 10);
+    downloadBlob(json, `openlift-backup-${today}.json`, 'application/json');
+    setStatus('Exported full openLift JSON backup.');
+  }
+
+  async function handleRestoreJson(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await importBackupJson(text, restoreMode);
+      setStatus(
+        `Restored backup (${restoreMode}): ${res.counts.workouts ?? 0} workouts, ${res.counts.routines ?? 0} routines.`,
+      );
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Failed to restore openLift backup.');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function handleExportWorkoutsCsv() {
+    const sessions = await db.workouts.toArray();
+    const csv = exportWorkoutsCsv(sessions, weightUnit);
+    downloadBlob(csv, `openlift-workouts-${weightUnit}.csv`, 'text/csv;charset=utf-8');
+    setStatus(`Exported ${sessions.length} workouts as formula-safe RFC-4180 CSV.`);
+  }
+
+  async function handleExportWeighInsCsv() {
+    const weights = await db.weightLogs.toArray();
+    const csv = exportWeighInsCsv(weights);
+    downloadBlob(csv, 'openlift-weigh-ins.csv', 'text/csv;charset=utf-8');
+    setStatus(`Exported ${weights.length} weigh-ins in openCalory CSV format.`);
+  }
+
+  async function handleExportLatestFit() {
+    const latest = await db.workouts.orderBy('startedAt').reverse().first();
+    if (!latest) {
+      setStatus('Log a workout first to export a Garmin .FIT file.');
+      return;
+    }
+    const bytes = encodeWorkoutFit(latest, { unit: weightUnit });
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    downloadBlob(copy.buffer, `openlift-${latest.date}.fit`, 'application/octet-stream');
+    setStatus(`Exported "${latest.name}" (${latest.date}) as Garmin .FIT.`);
+  }
+
+  return (
+    <section className="surface-card rounded-2xl p-4 space-y-4">
+      <div className="flex items-center gap-2">
+        <Archive className="h-4 w-4 text-primary" />
+        <h2 className="text-base font-semibold">Data Portability, Import &amp; Exports</h2>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onOpenImportWizard}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground"
+        >
+          <FileUp className="h-3.5 w-3.5" />
+          Import (Hevy / Strong / FitNotes / openGym / GymMane)
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-t border-border/50 pt-3">
+        <button
+          type="button"
+          onClick={handleExportJson}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export JSON Backup
+        </button>
+        <button
+          type="button"
+          onClick={handleExportWorkoutsCsv}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          Workouts CSV
+        </button>
+        <button
+          type="button"
+          onClick={handleExportWeighInsCsv}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          Weigh-Ins CSV
+        </button>
+        <button
+          type="button"
+          onClick={handleExportLatestFit}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted"
+        >
+          <Watch className="h-3.5 w-3.5" />
+          Latest Garmin .FIT
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-border/50 pt-3">
+        <div className="flex items-center gap-1.5 text-xs">
+          <span className="text-muted-foreground">Restore mode:</span>
+          {(['merge', 'replace'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setRestoreMode(m)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize ${
+                restoreMode === m ? 'bg-primary text-primary-foreground' : 'bg-muted/60'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <label className="inline-flex items-center gap-1.5 rounded-xl bg-muted/70 px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer">
+          <Upload className="h-3.5 w-3.5" />
+          Restore openLift JSON
+          <input
+            type="file"
+            accept=".json"
+            onChange={handleRestoreJson}
+            className="hidden"
+          />
+        </label>
+      </div>
+
+      {status && <p className="text-xs text-muted-foreground">{status}</p>}
+    </section>
+  );
+}

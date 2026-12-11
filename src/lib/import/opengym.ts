@@ -49,7 +49,7 @@ export function parseOpenGymJson(backup: Record<string, unknown>): RawImportPars
     const parsedDay = typeof rawW.d === 'string' ? parseFlexibleDate(rawW.d) : null;
 
     let date: string | null = parsedDay?.date ?? null;
-    let startedAt = startNum ?? parsedDay?.ms ?? null;
+    const startedAt = startNum ?? parsedDay?.ms ?? null;
     if (!date && startedAt != null) {
       date = formatIsoDateLocal(new Date(startedAt));
     }

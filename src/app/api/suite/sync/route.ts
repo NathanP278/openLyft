@@ -3,7 +3,7 @@ import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { isServerLocalOnlyEnv } from '@/lib/db/cloud-sync';
 import { TrainingDaySchema, WeightLogEntrySchema } from '@/lib/db/backup';
-import { applyTableMutation, readAllCentralTables } from '@/lib/db/server-db';
+import { applyCentralMutation, readAllCentralTables } from '@/lib/db/server-db';
 import { isAllowPrivatePeerEnv, validatePeerUrl } from '@/lib/suite/url-guard';
 import type { WeightLogEntry } from '@/types/suite';
 import type { TrainingDaySummary } from '@/types/workout';
@@ -125,7 +125,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
       if (pulledWeights.length > 0) {
         try {
-          await applyTableMutation({ table: 'weightLogs', op: 'put', values: pulledWeights });
+          await applyCentralMutation({ table: 'weightLogs', op: 'put', values: pulledWeights });
         } catch {
           // Client also merges returned pulledWeights into Dexie
         }
@@ -189,7 +189,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           };
           pulledWeights.push(entry);
           try {
-            await applyTableMutation({ table: 'weightLogs', op: 'put', values: [entry] });
+            await applyCentralMutation({ table: 'weightLogs', op: 'put', values: [entry] });
           } catch {
             // Non-fatal in local/test DB modes
           }

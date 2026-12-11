@@ -49,17 +49,19 @@ function be32(b: Uint8Array, at: number): number {
 
 function readVarint(b: Uint8Array, at: number): { value: number; length: number } | null {
   if (at < 0 || at >= b.length) return null;
-  let value = 0n;
+  let value = BigInt(0);
+  const shift7 = BigInt(7);
+  const shift8 = BigInt(8);
   for (let i = 0; i < 8; i++) {
     if (at + i >= b.length) return null;
     const byte = b[at + i];
-    value = (value << 7n) | BigInt(byte & 0x7f);
+    value = (value << shift7) | BigInt(byte & 0x7f);
     if ((byte & 0x80) === 0) {
       return { value: Number(value), length: i + 1 };
     }
   }
   if (at + 8 >= b.length) return null;
-  value = (value << 8n) | BigInt(b[at + 8]);
+  value = (value << shift8) | BigInt(b[at + 8]);
   // Signed 64-bit wrap for SQLite 9-byte varints
   const signed = BigInt.asIntN(64, value);
   return { value: Number(signed), length: 9 };
@@ -78,9 +80,10 @@ function serialTypeSize(serialType: number): number {
 }
 
 function decodeSignedInt(b: Uint8Array, at: number, size: number): number {
-  let acc = 0n;
+  let acc = BigInt(0);
+  const shift8 = BigInt(8);
   for (let i = 0; i < size; i++) {
-    acc = (acc << 8n) | BigInt(b[at + i]);
+    acc = (acc << shift8) | BigInt(b[at + i]);
   }
   return Number(BigInt.asIntN(size * 8, acc));
 }
