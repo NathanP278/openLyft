@@ -141,7 +141,7 @@ export function ExerciseContextStrip({
       {prescription ? (
         <div className="flex items-center gap-1.5 min-w-0">
           <TrendingUp
-            className={`w-3.5 h-3.5 shrink-0 ${prescription.isDeload ? 'text-amber-400' : 'text-cobalt'}`}
+            className={`w-3.5 h-3.5 shrink-0 ${prescription.isDeload ? 'text-amber' : 'text-cobalt'}`}
             aria-hidden="true"
           />
           <span className="font-semibold text-foreground tabular-nums truncate">
@@ -154,7 +154,7 @@ export function ExerciseContextStrip({
             <button
               type="button"
               onClick={() => onApplyTargetWeight(prescription.weightKg!)}
-              className="ml-1 px-2 py-0.5 rounded-full liquid-pill-primary text-[10px] font-semibold shrink-0"
+              className="touch-target ml-1 px-2.5 py-1 rounded-full liquid-pill-primary text-[11px] font-semibold shrink-0"
             >
               Apply
             </button>

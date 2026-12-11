@@ -162,10 +162,10 @@ export function ExerciseCard({
 
       {/* Column Headers */}
       <div
-        className={`grid gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground ${
+        className={`grid gap-1 sm:gap-1.5 px-1.5 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
           showEffort
-            ? 'grid-cols-[40px_1fr_72px_58px_46px_44px]'
-            : 'grid-cols-[40px_1fr_76px_64px_44px]'
+            ? 'grid-cols-[38px_minmax(48px,1fr)_64px_52px_42px_40px] sm:grid-cols-[40px_1fr_72px_58px_46px_44px]'
+            : 'grid-cols-[38px_minmax(64px,1fr)_72px_60px_42px] sm:grid-cols-[40px_1fr_76px_64px_44px]'
         }`}
       >
         <span className="text-center">SET</span>

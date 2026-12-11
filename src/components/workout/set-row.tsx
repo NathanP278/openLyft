@@ -67,7 +67,7 @@ export function SetRow({
   const badge = getSetBadgeLabel(set, workingIndex);
   const badgeTone =
     set.phase === 'warmup'
-      ? 'text-amber-400'
+      ? 'text-amber'
       : set.type === 'drop' || set.type === 'restPause' || set.type === 'cluster'
         ? 'text-violet'
         : set.type === 'failure'
@@ -89,11 +89,11 @@ export function SetRow({
   return (
     <div className="space-y-1.5">
       <div
-        className={`grid items-center gap-1.5 rounded-2xl px-2 py-1.5 transition-colors ${
+        className={`grid items-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-1.5 transition-colors ${
           showEffort
-            ? 'grid-cols-[40px_1fr_72px_58px_46px_44px]'
-            : 'grid-cols-[40px_1fr_76px_64px_44px]'
-        } ${set.done ? 'bg-emerald/10' : 'bg-surface-sub/40'}`}
+            ? 'grid-cols-[38px_minmax(48px,1fr)_64px_52px_42px_40px] sm:grid-cols-[40px_1fr_72px_58px_46px_44px]'
+            : 'grid-cols-[38px_minmax(64px,1fr)_72px_60px_42px] sm:grid-cols-[40px_1fr_76px_64px_44px]'
+        } ${set.done ? 'bg-emerald/12' : 'bg-surface-sub/40'}`}
       >
         {/* SET Badge */}
         <button
@@ -130,7 +130,7 @@ export function SetRow({
                 type="button"
                 onClick={() => onEditField('weightKg', side)}
                 aria-label={`Set ${index + 1} ${side} weight`}
-                className="liquid-input-well h-7 rounded-lg text-xs font-semibold tabular-nums text-foreground"
+                className="touch-target liquid-input-well h-8 rounded-lg text-xs font-semibold tabular-nums text-foreground"
               >
                 {side}:{formatWeightNumber(set.sides?.[side].weightKg, unit)}
               </button>
@@ -156,7 +156,7 @@ export function SetRow({
                 type="button"
                 onClick={() => onEditField('reps', side)}
                 aria-label={`Set ${index + 1} ${side} reps`}
-                className="liquid-input-well h-7 rounded-lg text-xs font-semibold tabular-nums text-foreground"
+                className="touch-target liquid-input-well h-8 rounded-lg text-xs font-semibold tabular-nums text-foreground"
               >
                 {set.sides?.[side].reps ?? '—'}
               </button>
@@ -197,9 +197,9 @@ export function SetRow({
                   onClick={() => onToggleDone(side)}
                   aria-label={`Complete set ${index + 1} side ${side}`}
                   aria-pressed={sideDone}
-                  className={`h-7 w-10 rounded-lg text-[11px] font-bold transition-colors ${
+                  className={`touch-target h-8 w-10 rounded-lg text-[11px] font-bold transition-colors ${
                     sideDone
-                      ? 'bg-emerald text-white'
+                      ? 'bg-emerald text-[#0b130f]'
                       : set.halfDone
                         ? 'liquid-pill-primary'
                         : 'liquid-pill-glass text-muted-foreground'
@@ -218,7 +218,7 @@ export function SetRow({
             aria-pressed={set.done}
             className={`touch-target h-9 w-10 rounded-xl inline-flex items-center justify-center transition-colors ${
               set.done
-                ? 'bg-emerald text-white'
+                ? 'bg-emerald text-[#0b130f]'
                 : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -233,14 +233,14 @@ export function SetRow({
           <button
             type="button"
             onClick={() => { onChangeKind('work', 'normal'); setMenuOpen(false); }}
-            className="px-2.5 py-1 rounded-full liquid-pill-glass"
+            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass"
           >
             Normal
           </button>
           <button
             type="button"
             onClick={() => { onChangeKind('warmup', 'normal'); setMenuOpen(false); }}
-            className="px-2.5 py-1 rounded-full liquid-pill-glass text-amber-400"
+            className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-amber"
           >
             Warmup (W)
           </button>
@@ -249,28 +249,28 @@ export function SetRow({
               <button
                 type="button"
                 onClick={() => { onChangeKind('work', 'drop'); setMenuOpen(false); }}
-                className="px-2.5 py-1 rounded-full liquid-pill-glass text-violet"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-violet"
               >
                 Drop (D)
               </button>
               <button
                 type="button"
                 onClick={() => { onChangeKind('work', 'failure'); setMenuOpen(false); }}
-                className="px-2.5 py-1 rounded-full liquid-pill-glass text-coral"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-coral"
               >
                 Failure (F)
               </button>
               <button
                 type="button"
                 onClick={() => { onChangeKind('work', 'restPause'); setMenuOpen(false); }}
-                className="px-2.5 py-1 rounded-full liquid-pill-glass text-violet"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-violet"
               >
                 Rest-Pause (RP)
               </button>
               <button
                 type="button"
                 onClick={() => { onChangeKind('work', 'cluster'); setMenuOpen(false); }}
-                className="px-2.5 py-1 rounded-full liquid-pill-glass text-violet"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-violet"
               >
                 Cluster (C)
               </button>
@@ -281,7 +281,7 @@ export function SetRow({
             type="button"
             aria-label="Duplicate set"
             onClick={() => { onDuplicate(); setMenuOpen(false); }}
-            className="p-1.5 rounded-full liquid-pill-glass"
+            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
           >
             <Copy className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -290,7 +290,7 @@ export function SetRow({
             disabled={index === 0}
             aria-label="Move set up"
             onClick={() => { onMove(-1); setMenuOpen(false); }}
-            className="p-1.5 rounded-full liquid-pill-glass disabled:opacity-40"
+            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center disabled:opacity-40"
           >
             <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -299,7 +299,7 @@ export function SetRow({
             disabled={index === totalSets - 1}
             aria-label="Move set down"
             onClick={() => { onMove(1); setMenuOpen(false); }}
-            className="p-1.5 rounded-full liquid-pill-glass disabled:opacity-40"
+            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center disabled:opacity-40"
           >
             <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -307,7 +307,7 @@ export function SetRow({
             type="button"
             aria-label="Delete set"
             onClick={() => { onDelete(); setMenuOpen(false); }}
-            className="p-1.5 rounded-full liquid-pill-glass text-coral"
+            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-coral"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

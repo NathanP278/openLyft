@@ -19,6 +19,7 @@ import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import type { WeightUnit } from '@/lib/units';
+import { useUiStore } from '@/stores/ui-store';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
 import {
@@ -67,7 +68,13 @@ export function WorkoutStage() {
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
 
-  const draft = useLiveQuery(() => db.activeWorkout.get('current'), []);
+  const draftQuery = useLiveQuery(
+    () => db.activeWorkout.get('current').then((d) => d ?? null),
+    [],
+    'loading' as const,
+  );
+  const draft = draftQuery === 'loading' ? undefined : draftQuery;
+  const isDraftLoading = draftQuery === 'loading';
   const latestDraftRef = useRef<ActiveWorkoutDraft | null>(null);
   useEffect(() => {
     if (!draft) {
@@ -225,16 +232,32 @@ export function WorkoutStage() {
   };
 
   const handleDiscard = async () => {
+    const snapshot = latestDraftRef.current ?? draft ?? null;
     skipTimer();
     latestDraftRef.current = null;
     await db.activeWorkout.delete('current');
+    if (snapshot) {
+      useUiStore.getState().showUndoToast(`Discarded "${snapshot.name}"`, async () => {
+        await db.activeWorkout.put({ ...snapshot, updatedAt: Date.now() });
+        router.push('/workout');
+      });
+    }
     router.push('/');
   };
 
   const nextSetSummary = useMemo(
-    () => formatNextSetSummary(draft, unit),
+    () => formatNextSetSummary(draft ?? undefined, unit),
     [draft, unit],
   );
+
+  if (isDraftLoading) {
+    return (
+      <div className="px-3 sm:px-6 py-6 max-w-2xl mx-auto w-full space-y-4" aria-busy="true">
+        <div className="h-10 w-48 rounded-2xl bg-surface-sub/60 animate-pulse" />
+        <div className="surface-glass-card rounded-3xl p-5 h-56 animate-pulse" />
+      </div>
+    );
+  }
 
   if (!draft) {
     return (
@@ -269,6 +292,7 @@ export function WorkoutStage() {
         workingSets={liveWorkingSets}
         volumeKg={liveVolumeKg}
         unit={unit}
+        onMinimize={() => router.push('/')}
         onTogglePause={() => void mutateDraft((cur) => togglePauseDraft(cur))}
         onOpenPocketLock={() => setPocketLockOpen(true)}
         onFinish={() => setFinishOpenedAt(getNowMs())}
@@ -338,10 +362,32 @@ export function WorkoutStage() {
             onMoveSet={(setIdx, delta) => {
               void mutateDraft((cur) => reorderSets(cur, exIdx, setIdx, setIdx + delta));
             }}
-            onDeleteSet={(setIdx) => void mutateDraft((cur) => removeSetFromExercise(cur, exIdx, setIdx))}
+            onDeleteSet={(setIdx) => {
+              const snapshot = latestDraftRef.current ?? draft;
+              void mutateDraft((cur) => removeSetFromExercise(cur, exIdx, setIdx));
+              if (snapshot) {
+                useUiStore.getState().showUndoToast(
+                  `Removed set ${setIdx + 1} from ${ex.nameSnapshot}`,
+                  async () => {
+                    await persistDraft({ ...snapshot, updatedAt: Date.now() });
+                  },
+                );
+              }
+            }}
             onAddSet={() => void mutateDraft((cur) => appendSetToExercise(cur, exIdx))}
             onSwapExercise={() => setPickerMode(exIdx)}
-            onRemoveExercise={() => void mutateDraft((cur) => removeExerciseFromDraft(cur, exIdx))}
+            onRemoveExercise={() => {
+              const snapshot = latestDraftRef.current ?? draft;
+              void mutateDraft((cur) => removeExerciseFromDraft(cur, exIdx));
+              if (snapshot) {
+                useUiStore.getState().showUndoToast(
+                  `Removed ${ex.nameSnapshot}`,
+                  async () => {
+                    await persistDraft({ ...snapshot, updatedAt: Date.now() });
+                  },
+                );
+              }
+            }}
           />
           );
         })}

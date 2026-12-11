@@ -2,12 +2,21 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 
 export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle: () => void }) {
   return (
-    <div className="px-4 sm:px-6 py-12 max-w-lg mx-auto text-center">
+    <div className="px-4 sm:px-6 py-10 max-w-lg mx-auto text-center space-y-4">
+      <div className="flex justify-start lg:hidden">
+        <Link
+          href="/"
+          className="touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium text-foreground"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Back to Home</span>
+        </Link>
+      </div>
       <div className="surface-glass-card rounded-3xl p-6 space-y-4">
         <h1 className="text-xl font-bold text-foreground">No active workout</h1>
         <p className="text-sm text-muted-foreground">
@@ -40,6 +49,7 @@ export function WorkoutStageHeader({
   workingSets,
   volumeKg,
   unit,
+  onMinimize,
   onTogglePause,
   onOpenPocketLock,
   onFinish,
@@ -50,18 +60,31 @@ export function WorkoutStageHeader({
   workingSets: number;
   volumeKg: number;
   unit: WeightUnit;
+  onMinimize?: () => void;
   onTogglePause: () => void;
   onOpenPocketLock: () => void;
   onFinish: () => void;
 }) {
   return (
     <header className="flex items-center justify-between gap-2">
-      <div className="min-w-0">
-        <h1 className="text-lg font-bold text-foreground truncate">{name}</h1>
-        <p className="text-xs font-medium text-muted-foreground tabular-nums">
-          {paused ? `Paused · ${elapsedLabel}` : elapsedLabel} · {workingSets} sets ·{' '}
-          {formatWeight(volumeKg, unit)}
-        </p>
+      <div className="flex items-center gap-2.5 min-w-0">
+        {onMinimize ? (
+          <button
+            type="button"
+            onClick={onMinimize}
+            aria-label="Minimize workout to Home"
+            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+          >
+            <ChevronDown className="w-4 h-4" aria-hidden="true" />
+          </button>
+        ) : null}
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-foreground truncate">{name}</h1>
+          <p className="text-xs font-medium text-muted-foreground tabular-nums">
+            {paused ? `Paused · ${elapsedLabel}` : elapsedLabel} · {workingSets} sets ·{' '}
+            {formatWeight(volumeKg, unit)}
+          </p>
+        </div>
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
@@ -126,7 +149,7 @@ export function WorkoutStageActions({
           <button
             type="button"
             onClick={onConfirmDiscard}
-            className="touch-target px-3.5 py-3 rounded-2xl bg-coral text-white text-xs font-semibold"
+            className="touch-target px-3.5 py-3 rounded-2xl bg-coral text-[#14171d] text-xs font-semibold"
           >
             Confirm Discard
           </button>
