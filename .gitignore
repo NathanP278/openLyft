@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+
+# testing
+/coverage
+
+# misc
+.DS_Store
+*.pem
+.env*
+!.env.example
+
+# local sqlite
+*.db
+*.db-shm
+*.db-wal
+/data/*.db
+
+# superpowers / worktrees
+/.worktrees/
+/worktrees/
+/.superpowers/
