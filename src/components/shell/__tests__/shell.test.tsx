@@ -1,0 +1,100 @@
+import React from 'react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { db } from '@/lib/db/openlift-db';
+import { useUiStore } from '@/stores/ui-store';
+import { BottomNav } from '@/components/shell/bottom-nav';
+import { PwaRegister } from '@/components/shell/pwa-register';
+import { UndoToast } from '@/components/shell/undo-toast';
+import { OnboardingGate } from '@/components/onboarding/onboarding-gate';
+
+let mockPathname = '/';
+const mockPush = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockPathname,
+  useRouter: () => ({ push: mockPush }),
+}));
+
+describe('Liquid Glass shell ergonomics & onboarding', () => {
+  beforeEach(async () => {
+    mockPathname = '/';
+    mockPush.mockReset();
+    useUiStore.setState({
+      activeSheet: null,
+      undoToast: null,
+      isCommandPaletteOpen: false,
+    });
+    await db.userSettings.clear();
+  });
+
+  it('renders 4 mobile BottomNav tabs + quick start FAB and hides cleanly on /workout', () => {
+    const { rerender } = render(<BottomNav />);
+    expect(screen.getByTestId('bottom-nav')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Routines' })).toHaveAttribute('href', '/routines');
+    expect(screen.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/stats');
+    expect(screen.getByRole('link', { name: 'Exercises' })).toHaveAttribute('href', '/exercises');
+    expect(screen.getByRole('button', { name: 'Quick start workout' })).toBeInTheDocument();
+
+    mockPathname = '/workout';
+    rerender(<BottomNav />);
+    expect(screen.queryByTestId('bottom-nav')).not.toBeInTheDocument();
+  });
+
+  it('triggers UndoToast callback via Cmd/Ctrl+Z and dismisses cleanly', async () => {
+    const onUndo = vi.fn();
+    useUiStore.getState().showUndoToast('Deleted set', onUndo);
+
+    render(<UndoToast />);
+    expect(screen.getByTestId('undo-toast')).toHaveTextContent('Deleted set');
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(onUndo).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(useUiStore.getState().undoToast).toBeNull());
+  });
+
+  it('allows 1-tap skip on OnboardingGate and persists General Fitness preset', async () => {
+    render(<OnboardingGate forceOpen />);
+
+    const dialog = await screen.findByTestId('onboarding-gate');
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Skip onboarding and use General Fitness' })
+    );
+
+    await waitFor(async () => {
+      const saved = await db.userSettings.get('active');
+      expect(saved?.onboardingCompleted).toBe(true);
+      expect(saved?.goalPreset).toBe('general');
+      expect(saved?.modules.calisthenics).toBe(true);
+      expect(saved?.modules.progression).toBe(false);
+    });
+  });
+
+  it('shows dismissible iOS Safari Add to Home Screen storage-protection nudge', () => {
+    const origUa = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+    try {
+      render(<PwaRegister />);
+      const banner = screen.getByTestId('ios-a2hs-nudge');
+      expect(banner).toHaveTextContent(/7-day offline storage protection/i);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Dismiss Add to Home Screen notice' })
+      );
+      expect(screen.queryByTestId('ios-a2hs-nudge')).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('openlift_ios_a2hs_dismissed_v1')).toBe('1');
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: origUa,
+        configurable: true,
+      });
+    }
+  });
+});

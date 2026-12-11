@@ -1,0 +1,23 @@
+services:
+  openlift:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: openlift
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Persists the local SQLite database inside the mounted ./data volume.
+      # Override with a Turso libsql:// URL in .env to sync via Turso Cloud instead.
+      TURSO_DATABASE_URL: ${TURSO_DATABASE_URL:-file:/app/data/openlift.db}
+      # Optional rotating metadata-only server diagnostics log (disabled when empty/unset).
+      # Set in .env, e.g. OPENLIFT_LOG_FILE=/app/data/diagnostics.jsonl
+      OPENLIFT_LOG_FILE: ${OPENLIFT_LOG_FILE:-}
+    volumes:
+      - ./data:/app/data
+      # Optional dedicated log mount if storing OPENLIFT_LOG_FILE outside /app/data:
+      # - ./logs:/app/logs
