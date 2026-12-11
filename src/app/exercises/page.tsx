@@ -41,7 +41,7 @@ const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
 };
 
 function formatEquipment(eq: EquipmentKind): string {
-  return EQUIPMENT_LABELS[eq] ?? eq;
+  return EQUIPMENT_LABELS[eq] ?? eq.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 const EQUIPMENT_LIST: readonly EquipmentKind[] = [

@@ -167,14 +167,14 @@ export function MonthlyReportView({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border/40 rounded-2xl bg-surface-sub/45 tabular-nums">
           {[
             { label: 'Workouts', value: String(report.workoutCount), delta: report.workoutsDeltaPct },
             { label: 'Duration', value: formatHours(report.totalDurationSec), delta: report.durationDeltaPct },
             { label: 'Volume', value: formatWeight(report.totalVolumeKg, unit), delta: report.volumeDeltaPct },
             { label: 'Working Sets', value: String(report.totalWorkingSets), delta: report.setsDeltaPct },
           ].map((stat) => (
-            <div key={stat.label} className="rounded-2xl bg-surface-sub/65 border border-border/60 p-3.5 space-y-1">
+            <div key={stat.label} className="px-4 py-3 space-y-0.5">
               <p className="text-[11px] text-muted-foreground">{stat.label}</p>
               <p className="text-lg font-bold text-foreground">{stat.value}</p>
               <p
