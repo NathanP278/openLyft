@@ -111,5 +111,14 @@ describe('Hevy-grade Monthly Reports & Rep-Max ladders', () => {
     expect(summary.heaviestWeightKg).toBe(85);
     expect(summary.sessionCount).toBe(2);
     expect(summary.bestE1rmKg).toBeGreaterThan(95);
+
+    // Emits rep-max PRs and formats in lb cleanly when unit === 'lb'
+    const repMaxSessions: WorkoutSession[] = [
+      makeWorkout('rm1', '2026-10-05', 2400, [{ weightKg: 100, reps: 1 }]),
+      makeWorkout('rm2', '2026-12-03', 2400, [{ weightKg: 70, reps: 10 }]), // e1RM ~93.3 < 100, but new 10RM!
+    ];
+    const decLb = buildMonthlyReport('2026-12', repMaxSessions, catalog, 'lb');
+    expect(decLb.prs.some((p) => p.kind === 'rep-max')).toBe(true);
+    expect(decLb.prs.every((p) => !p.detail.includes(' kg'))).toBe(true);
   });
 });

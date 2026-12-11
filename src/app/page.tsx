@@ -118,11 +118,12 @@ export default function HomePage() {
 
   const recoveryNudge = useMemo(() => {
     if (!effectiveSettings.modules.recovery || !workouts?.length) return null;
+    const latestFinishedAt = workouts.reduce((m, w) => Math.max(m, w.finishedAt), 0);
     const rec = computeMuscleRecovery(
       workouts,
       catalogById,
       effectiveSettings.muscleWeeklyGoals,
-      recoveryNowMs,
+      Math.max(recoveryNowMs, latestFinishedAt),
     );
     const fatigued = Object.values(rec)
       .filter((m) => m.status === 'fatigued')

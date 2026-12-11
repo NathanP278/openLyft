@@ -148,4 +148,55 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     // 87.5 kg on 20 kg bar = 33.75/side -> 25 + 5 + 2.5 + 1.25 (4 plates, heaviest tie-break)
     expect(strip.textContent).toMatch(/25 \+ 5 \+ 2\.5 \+ 1\.25/);
   });
+
+  it('converts weights to lb for lb GymProfile plate solving and shows plateDelta / Pin # / catalog assisted direction', () => {
+    const lbGym: GymProfile = {
+      id: 'gym_lb',
+      name: 'US Gym',
+      plateUnit: 'lb',
+      platePairs: { '45': 4, '35': 2, '25': 2, '10': 4, '5': 2, '2.5': 2 },
+      barDefaultsKg: { barbell: 20.4117, ezBar: 11.34, trapBar: 20.4117, smith: 15 },
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const { rerender } = render(
+      <ExerciseContextStrip
+        exerciseId="barbell-bench-press"
+        exerciseName="Barbell Bench Press"
+        equipment="barbell"
+        setCount={2}
+        currentWeightKg={102.06} // 225 lb -> 2×45 lb per side on 45 lb bar
+        prevWeightKg={61.24} // 135 lb -> 1×45 lb per side
+        unit="lb"
+        history={SESSIONS}
+        config={{ id: 'barbell-bench-press', updatedAt: 1 }}
+        gym={lbGym}
+        showProgression={false}
+        showEquipmentMath
+      />,
+    );
+
+    const lbStrip = screen.getByTestId('exercise-context-strip');
+    expect(lbStrip.textContent).toContain('2×45');
+    expect(lbStrip.textContent).toContain('Add 45');
+
+    // Pin # readout on machine pin stack
+    rerender(
+      <ExerciseContextStrip
+        exerciseId="cable-row"
+        exerciseName="Cable Row"
+        equipment="cable"
+        setCount={3}
+        currentWeightKg={54}
+        unit="kg"
+        history={[]}
+        config={{ id: 'cable-row', stackWeightsKg: [40, 47, 54, 61], updatedAt: 1 }}
+        gym={null}
+        showProgression={false}
+        showEquipmentMath
+      />,
+    );
+    expect(screen.getByTestId('exercise-context-strip').textContent).toContain('Pin #3');
+  });
 });

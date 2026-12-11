@@ -83,4 +83,12 @@ describe('DP plate solver, equipment snapping & warmup ramp', () => {
     const stackRamp = generateWarmupRamp(70, 0, { stackWeights: [20, 30, 40, 50, 60, 70] });
     expect(stackRamp.every((r) => [20, 30, 40, 50, 60].includes(r.weightKg))).toBe(true);
   });
+
+  it('bounds DP allocation by max owned plate inventory on huge typo weights', () => {
+    const t0 = performance.now();
+    const res = solvePlates(999_999, 20, { 20: 2, 10: 1 }, 'pairs');
+    expect(res.achievedKg).toBe(120); // 20 + 2 * (40 + 10)
+    expect(res.perSide).toEqual([20, 20, 10]);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
 });

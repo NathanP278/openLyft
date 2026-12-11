@@ -111,43 +111,55 @@ export async function renderShareCardPng(
     ctx.fillText('TOP MUSCLE GROUPS (WORKING SETS)', 80, 280);
 
     const top = report.topMuscles.slice(0, 8);
-    const maxSets = Math.max(1, top[0]?.sets ?? 1);
-    top.forEach((item, idx) => {
-      const y = 350 + idx * 100;
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '600 30px system-ui, sans-serif';
-      ctx.fillText(MUSCLE_METADATA[item.slug].label, 80, y);
+    if (top.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 32px system-ui, sans-serif';
+      ctx.fillText('No working sets logged in this period yet.', 80, 380);
+    } else {
+      const maxSets = Math.max(1, top[0]?.sets ?? 1);
+      top.forEach((item, idx) => {
+        const y = 350 + idx * 100;
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '600 30px system-ui, sans-serif';
+        ctx.fillText(MUSCLE_METADATA[item.slug].label, 80, y, 720);
 
-      ctx.fillStyle = '#6c8eff';
-      ctx.fillText(`${item.sets} sets`, 840, y);
+        ctx.fillStyle = '#6c8eff';
+        ctx.fillText(`${item.sets} sets`, 840, y, 180);
 
-      drawRoundedRect(ctx, 80, y + 20, 920, 22, 11);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.fill();
+        drawRoundedRect(ctx, 80, y + 20, 920, 22, 11);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fill();
 
-      drawRoundedRect(ctx, 80, y + 20, Math.max(24, (item.sets / maxSets) * 920), 22, 11);
-      ctx.fillStyle = '#6c8eff';
-      ctx.fill();
-    });
+        drawRoundedRect(ctx, 80, y + 20, Math.max(24, (item.sets / maxSets) * 920), 22, 11);
+        ctx.fillStyle = '#6c8eff';
+        ctx.fill();
+      });
+    }
   } else if (slide === 'prs') {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 30px system-ui, sans-serif';
     ctx.fillText(`PERSONAL RECORDS HIT (${report.prs.length})`, 80, 280);
 
-    report.prs.slice(0, 7).forEach((pr, idx) => {
-      const y = 340 + idx * 115;
-      drawRoundedRect(ctx, 80, y, 920, 96, 24);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.fill();
+    if (report.prs.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 32px system-ui, sans-serif';
+      ctx.fillText('Keep showing up — new PRs will appear here.', 80, 380);
+    } else {
+      report.prs.slice(0, 7).forEach((pr, idx) => {
+        const y = 340 + idx * 115;
+        drawRoundedRect(ctx, 80, y, 920, 96, 24);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.fill();
 
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '700 30px system-ui, sans-serif';
-      ctx.fillText(pr.exerciseName, 110, y + 42);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 30px system-ui, sans-serif';
+        ctx.fillText(pr.exerciseName, 110, y + 42, 860);
 
-      ctx.fillStyle = '#4caf79';
-      ctx.font = '600 24px system-ui, sans-serif';
-      ctx.fillText(pr.detail, 110, y + 78);
-    });
+        ctx.fillStyle = '#4caf79';
+        ctx.font = '600 24px system-ui, sans-serif';
+        ctx.fillText(pr.detail, 110, y + 78, 860);
+      });
+    }
   } else {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 30px system-ui, sans-serif';

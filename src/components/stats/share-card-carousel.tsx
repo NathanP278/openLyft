@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
 import {
   renderShareCardPng,
@@ -33,6 +33,15 @@ export function ShareCardCarousel({
   const [activeSlide, setActiveSlide] = useState<ShareSlideKind>('overview');
   const [exporting, setExporting] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleExport = async (useNativeShare: boolean) => {
@@ -59,7 +68,7 @@ export function ShareCardCarousel({
       a.href = url;
       a.download = filename;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       // Ignore user-cancelled share sheet
     } finally {

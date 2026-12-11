@@ -1,6 +1,8 @@
 import { effectiveSetWeightAndReps, rirToRpe } from '@/lib/training/effort';
 import { snapToEquipment } from '@/lib/training/plates';
+import { formatWeight, type WeightUnit } from '@/lib/units';
 import type {
+  EquipmentKind,
   ExerciseConfig,
   GymProfile,
   WaveBlockConfig,
@@ -24,23 +26,31 @@ export interface PrescriptionResult {
   waveSets?: WaveSetPrescription[];
 }
 
+export interface ProgressionOptions {
+  equipment?: EquipmentKind;
+  unit?: WeightUnit;
+}
+
 interface SessionWorkingSnapshot {
   finishedAt: number;
   sets: Array<{ weightKg: number; reps: number; rir: number | null }>;
   failedZeroRepCount: number;
+  maxAttemptedWeightKg: number;
 }
 
 function resolveEquipmentSnapOpts(
   config: ExerciseConfig,
   gym?: GymProfile | null,
   stepKg = 2.5,
+  equipment?: EquipmentKind,
 ) {
   const stackWeights =
     config.stackWeightsKg ??
     gym?.machineStacksKg?.[config.id] ??
     null;
+  const isDumbbell = equipment === 'dumbbell' || config.dbLoad != null;
   const dumbbellRack =
-    gym?.dumbbellRackKg && gym.dumbbellRackKg.length > 0
+    isDumbbell && gym?.dumbbellRackKg && gym.dumbbellRackKg.length > 0
       ? gym.dumbbellRackKg
       : null;
   return { stackWeights, dumbbellRack, stepKg };
@@ -60,14 +70,23 @@ function extractExerciseHistory(
 
     const validSets: Array<{ weightKg: number; reps: number; rir: number | null }> = [];
     let failedZeroRepCount = 0;
+    let maxAttemptedWeightKg = 0;
 
     for (const s of match.sets as WorkoutSet[]) {
       if (!s.done || s.phase === 'warmup') continue;
       const eff = effectiveSetWeightAndReps(s);
       if (eff) {
         validSets.push(eff);
-      } else if ((s.reps === 0 || (s.sides && Math.min(s.sides.L.reps ?? 0, s.sides.R.reps ?? 0) === 0))) {
+        if (eff.weightKg > maxAttemptedWeightKg) maxAttemptedWeightKg = eff.weightKg;
+      } else if (
+        s.reps === 0 ||
+        (s.sides && Math.min(s.sides.L.reps ?? 0, s.sides.R.reps ?? 0) === 0)
+      ) {
         failedZeroRepCount += 1;
+        const attemptedW = s.sides
+          ? Math.max(s.sides.L.weightKg ?? 0, s.sides.R.weightKg ?? 0)
+          : (s.weightKg ?? 0);
+        if (attemptedW > maxAttemptedWeightKg) maxAttemptedWeightKg = attemptedW;
       }
     }
 
@@ -76,6 +95,7 @@ function extractExerciseHistory(
         finishedAt: session.finishedAt,
         sets: validSets,
         failedZeroRepCount,
+        maxAttemptedWeightKg,
       });
     }
   }
@@ -155,8 +175,14 @@ export function evaluateWaveBlock(
   wave: WaveBlockConfig,
   completedSessionsCount: number,
   gym?: GymProfile | null,
-  opts?: { stackWeights?: number[] | null; stepKg?: number },
+  opts?: {
+    stackWeights?: number[] | null;
+    stepKg?: number;
+    equipment?: EquipmentKind;
+    unit?: WeightUnit;
+  },
 ): PrescriptionResult {
+  const unit: WeightUnit = opts?.unit ?? 'kg';
   const weeks = wave.weeks;
   if (!weeks || weeks.length === 0) {
     return {
@@ -175,9 +201,10 @@ export function evaluateWaveBlock(
   const tmBump = wave.tmBumpKg ?? 2.5;
   const effectiveTm = Math.max(0, wave.trainingMaxKg + cycleIndex * tmBump);
 
+  const isDumbbell = opts?.equipment === 'dumbbell';
   const snapOpts = {
     stackWeights: opts?.stackWeights ?? null,
-    dumbbellRack: gym?.dumbbellRackKg ?? null,
+    dumbbellRack: isDumbbell ? (gym?.dumbbellRackKg ?? null) : null,
     stepKg: opts?.stepKg ?? 2.5,
   };
 
@@ -200,7 +227,7 @@ export function evaluateWaveBlock(
     waveSets,
     why: activeWeek.isDeload
       ? `Wave Deload W${weekIndex + 1}${label} · ${topPct}% TM`
-      : `Wave W${weekIndex + 1}${label} · ${topPct}% of ${effectiveTm} kg TM`,
+      : `Wave W${weekIndex + 1}${label} · ${topPct}% of ${formatWeight(effectiveTm, unit)} TM`,
   };
 }
 
@@ -213,7 +240,9 @@ export function nextPrescription(
   config: ExerciseConfig,
   slot: RoutineSlot,
   gym?: GymProfile | null,
+  opts?: ProgressionOptions,
 ): PrescriptionResult {
+  const unit: WeightUnit = opts?.unit ?? 'kg';
   const rule = config.progression ?? { policy: 'off' as const };
   const targetSets = Math.max(1, slot.sets);
   const repsMin = Math.max(1, rule.repsMin ?? slot.repsMin ?? 8);
@@ -221,7 +250,7 @@ export function nextPrescription(
   const stepKg = rule.stepKg ?? 2.5;
   const deloadPct = rule.deloadPct ?? 0.1;
   const assisted = Boolean(config.assisted);
-  const snapOpts = resolveEquipmentSnapOpts(config, gym, stepKg);
+  const snapOpts = resolveEquipmentSnapOpts(config, gym, stepKg, opts?.equipment);
 
   const snapshots = extractExerciseHistory(history, slot.exerciseId);
 
@@ -229,24 +258,32 @@ export function nextPrescription(
     return evaluateWaveBlock(rule.wave, snapshots.length, gym, {
       stackWeights: snapOpts.stackWeights,
       stepKg,
+      equipment: opts?.equipment,
+      unit,
     });
   }
 
   const latest = snapshots[0];
   const fallbackWeight = slot.targetWeightKg ?? null;
 
-  if (!latest || latest.sets.length === 0) {
+  if (!latest || (latest.sets.length === 0 && latest.failedZeroRepCount === 0)) {
     return {
       weightKg: fallbackWeight,
       reps: repsMin,
       sets: targetSets,
       isDeload: false,
-      why: fallbackWeight != null ? `Planned target · ${fallbackWeight} kg` : 'Establish baseline',
+      why:
+        fallbackWeight != null
+          ? `Planned target · ${formatWeight(fallbackWeight, unit)}`
+          : 'Establish baseline',
     };
   }
 
-  const lastWeight = latest.sets.reduce((m, s) => Math.max(m, s.weightKg), 0);
-  const minRepsHit = latest.sets.reduce((m, s) => Math.min(m, s.reps), Infinity);
+  const lastWeight = latest.maxAttemptedWeightKg;
+  const minRepsHit =
+    latest.sets.length > 0
+      ? latest.sets.reduce((m, s) => Math.min(m, s.reps), Infinity)
+      : 0;
 
   if (rule.policy === 'off') {
     return {
@@ -254,12 +291,15 @@ export function nextPrescription(
       reps: repsMin,
       sets: targetSets,
       isDeload: false,
-      why: `Repeat last · ${lastWeight} kg`,
+      why: `Repeat last · ${formatWeight(lastWeight, unit)}`,
     };
   }
 
   const capReason = hasEffortCapViolation(latest.sets, rule.maxRpe, rule.minRir);
-  const allSetsDone = latest.failedZeroRepCount === 0 && latest.sets.length >= targetSets;
+  const setsMin = Math.max(1, rule.setsMin ?? targetSets);
+  const setsMax = Math.max(setsMin, rule.setsMax ?? targetSets);
+  const requiredSets = rule.policy === 'volume' ? setsMin : targetSets;
+  const allSetsDone = latest.failedZeroRepCount === 0 && latest.sets.length >= requiredSets;
 
   if (rule.policy === 'greyskull') {
     const passed = allSetsDone && minRepsHit >= repsMin;
@@ -271,14 +311,15 @@ export function nextPrescription(
       const doubleJump = amrapReps >= repsMin * 2;
       const jump = doubleJump ? stepKg * 2 : stepKg;
       const nextWeight = applyLoadBump(lastWeight, jump, assisted, snapOpts);
+      const jumpFmt = formatWeight(jump, unit);
       return {
         weightKg: nextWeight,
         reps: repsMin,
         sets: targetSets,
         isDeload: false,
         why: doubleJump
-          ? `AMRAP ${amrapReps} reps (≥2× target) · ${assisted ? '-' : '+'}${jump} kg`
-          : `Hit all ${targetSets}×${repsMin} · ${assisted ? '-' : '+'}${jump} kg`,
+          ? `AMRAP ${amrapReps} reps (≥2× target) · ${assisted ? '-' : '+'}${jumpFmt}`
+          : `Hit all ${targetSets}×${repsMin} · ${assisted ? '-' : '+'}${jumpFmt}`,
       };
     }
 
@@ -308,7 +349,7 @@ export function nextPrescription(
         reps: repsMax,
         sets: targetSets,
         isDeload: false,
-        why: `Hit ${targetSets}×${repsMax} · ${assisted ? '-' : '+'}${stepKg} kg`,
+        why: `Hit ${targetSets}×${repsMax} · ${assisted ? '-' : '+'}${formatWeight(stepKg, unit)}`,
       };
     }
 
@@ -323,25 +364,19 @@ export function nextPrescription(
         why: `Stalled ${fails}× · ${Math.round(deloadPct * 100)}% deload`,
       };
     }
-    return { weightKg: lastWeight, reps: repsMax, sets: targetSets, isDeload: false, why: `Repeat ${lastWeight} kg` };
+    return {
+      weightKg: lastWeight,
+      reps: repsMax,
+      sets: targetSets,
+      isDeload: false,
+      why: `Repeat ${formatWeight(lastWeight, unit)}`,
+    };
   }
 
   // Double & Volume policies
-  const setsMin = Math.max(1, rule.setsMin ?? targetSets);
-  const setsMax = Math.max(setsMin, rule.setsMax ?? targetSets);
   const currentSetCount = Math.max(setsMin, Math.min(setsMax, latest.sets.length));
 
   if (allSetsDone && minRepsHit >= repsMax) {
-    if (rule.policy === 'volume' && currentSetCount < setsMax) {
-      return {
-        weightKg: lastWeight,
-        reps: repsMin,
-        sets: currentSetCount + 1,
-        isDeload: false,
-        why: `Hit ${currentSetCount}×${repsMax} · +1 set (${currentSetCount + 1}×${repsMin})`,
-      };
-    }
-
     if (capReason) {
       return {
         weightKg: lastWeight,
@@ -352,23 +387,33 @@ export function nextPrescription(
       };
     }
 
+    if (rule.policy === 'volume' && currentSetCount < setsMax) {
+      return {
+        weightKg: lastWeight,
+        reps: repsMin,
+        sets: currentSetCount + 1,
+        isDeload: false,
+        why: `Hit ${currentSetCount}×${repsMax} · +1 set (${currentSetCount + 1}×${repsMin})`,
+      };
+    }
+
     const nextWeight = applyLoadBump(lastWeight, stepKg, assisted, snapOpts);
     return {
       weightKg: nextWeight,
       reps: repsMin,
       sets: rule.policy === 'volume' ? setsMin : targetSets,
       isDeload: false,
-      why: `Topped ${repsMax} reps · ${assisted ? '-' : '+'}${stepKg} kg → ${repsMin} reps`,
+      why: `Topped ${repsMax} reps · ${assisted ? '-' : '+'}${formatWeight(stepKg, unit)} → ${repsMin} reps`,
     };
   }
 
-  const fails = countConsecutiveFailures(snapshots, targetSets, repsMin);
+  const fails = countConsecutiveFailures(snapshots, requiredSets, repsMin);
   if (fails >= (rule.stallThreshold ?? 3)) {
     const deloadWeight = applyDeload(lastWeight, deloadPct, assisted, snapOpts);
     return {
       weightKg: deloadWeight,
       reps: repsMin,
-      sets: targetSets,
+      sets: requiredSets,
       isDeload: true,
       why: `Stalled ${fails}× · ${Math.round(deloadPct * 100)}% deload`,
     };
@@ -380,6 +425,6 @@ export function nextPrescription(
     reps: nextReps,
     sets: rule.policy === 'volume' ? currentSetCount : targetSets,
     isDeload: false,
-    why: `Climb reps → ${nextReps} @ ${lastWeight} kg`,
+    why: `Climb reps → ${nextReps} @ ${formatWeight(lastWeight, unit)}`,
   };
 }

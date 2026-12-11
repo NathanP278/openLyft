@@ -23,6 +23,7 @@ export function MuscleRecoveryPanel({
   referenceNowMs,
 }: MuscleRecoveryPanelProps) {
   const [mode, setMode] = useState<BodyMapMode>('recovery');
+  const [showAll, setShowAll] = useState(false);
 
   const recoveryMap = useMemo(
     () => computeMuscleRecovery(sessions, catalogById, weeklyGoals, referenceNowMs),
@@ -49,7 +50,7 @@ export function MuscleRecoveryPanel({
 
   const ranked = useMemo(() => {
     return MUSCLES_21.map((slug) => recoveryMap[slug])
-      .filter((m) => !MUSCLE_METADATA[m.slug].isMinor || m.weeklyHardSets > 0)
+      .filter((m) => showAll || !MUSCLE_METADATA[m.slug].isMinor || m.weeklyHardSets > 0)
       .sort((a, b) =>
         mode === 'recovery'
           ? b.fatigue - a.fatigue
@@ -57,7 +58,7 @@ export function MuscleRecoveryPanel({
             ? b.weeklyHardSets - a.weeklyHardSets
             : (b.daysSinceTrained ?? 99) - (a.daysSinceTrained ?? 99),
       );
-  }, [recoveryMap, mode]);
+  }, [recoveryMap, mode, showAll]);
 
   return (
     <div className="space-y-5">
@@ -96,8 +97,9 @@ export function MuscleRecoveryPanel({
           <BodyMap mode={mode} sex={bodyMapSex} values={bodyValues} />
         </div>
 
-        <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {ranked.slice(0, 12).map((item) => {
+        <div className="flex-1 w-full space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
             const pct = Math.min(100, Math.round((item.weeklyHardSets / Math.max(1, item.weeklyTarget)) * 100));
             const statusColor =
               item.status === 'ready'
@@ -128,6 +130,14 @@ export function MuscleRecoveryPanel({
               </div>
             );
           })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            {showAll ? 'Show top muscles' : `Show all 21 muscles`}
+          </button>
         </div>
       </section>
     </div>

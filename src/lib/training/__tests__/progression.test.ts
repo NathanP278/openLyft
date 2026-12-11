@@ -216,4 +216,99 @@ describe('stateless progression & %TM wave engine', () => {
     expect(cycle2Wk1.waveWeek).toBe(1);
     expect(cycle2Wk1.weightKg).toBe(90);
   });
+
+  it('does not clamp barbell lifts or waves to gym.dumbbellRackKg, respects volume setsMin/RPE cap, and counts 0-rep fail sessions toward stalls', () => {
+    const gymWithDbs = {
+      id: 'gym_1',
+      name: 'Commercial',
+      plateUnit: 'kg' as const,
+      platePairs: { '20': 4, '10': 2, '5': 2, '2.5': 2 },
+      barDefaultsKg: { barbell: 20, ezBar: 10, trapBar: 25, smith: 15 },
+      dumbbellRackKg: [5, 10, 15, 20, 25, 30, 35, 40],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const squatSlot: RoutineSlot = {
+      id: 's_sq',
+      exerciseId: 'barbell-high-bar-squat',
+      nameSnapshot: 'Squat',
+      sets: 3,
+      repsMin: 5,
+      repsMax: 5,
+    };
+    const squatCfg: ExerciseConfig = {
+      id: 'barbell-high-bar-squat',
+      progression: { policy: 'linear', stepKg: 2.5 },
+      updatedAt: 1,
+    };
+    const squatHist = [
+      makeSession('w_sq', 1000, 'barbell-high-bar-squat', [
+        { weightKg: 120, reps: 5 },
+        { weightKg: 120, reps: 5 },
+        { weightKg: 120, reps: 5 },
+      ]),
+    ];
+
+    const barbellNext = nextPrescription(squatHist, squatCfg, squatSlot, gymWithDbs, {
+      equipment: 'barbell',
+    });
+    expect(barbellNext.weightKg).toBe(122.5);
+
+    const wave: WaveBlockConfig = {
+      trainingMaxKg: 140,
+      tmBumpKg: 2.5,
+      weeks: [{ sets: [{ pctTm: 0.85, reps: 5 }] }],
+    };
+    const waveNext = evaluateWaveBlock(wave, 0, gymWithDbs, { equipment: 'barbell' });
+    expect(waveNext.weightKg).toBe(120);
+
+    // Volume policy: setsMin=3 on slot.sets=4 must NOT trigger false deload, and RPE cap must hold back +1 set
+    const volSlot: RoutineSlot = { id: 'sv', exerciseId: 'curl', nameSnapshot: 'Curl', sets: 4, repsMin: 10, repsMax: 12 };
+    const volCfg: ExerciseConfig = {
+      id: 'curl',
+      progression: { policy: 'volume', stepKg: 2.5, repsMin: 10, repsMax: 12, setsMin: 3, setsMax: 5, maxRpe: 9, stallThreshold: 1 },
+      updatedAt: 1,
+    };
+    const volCompliantAtMin = [
+      makeSession('v1', 1000, 'curl', [
+        { weightKg: 15, reps: 10, rir: 2 },
+        { weightKg: 15, reps: 10, rir: 2 },
+        { weightKg: 15, reps: 10, rir: 2 },
+      ]),
+    ];
+    const volAfterMin = nextPrescription(volCompliantAtMin, volCfg, volSlot);
+    expect(volAfterMin.isDeload).toBe(false);
+    expect(volAfterMin.weightKg).toBe(15);
+
+    const volRpeCapped = [
+      makeSession('v2', 2000, 'curl', [
+        { weightKg: 15, reps: 12, rir: 0.5 }, // RPE 9.5 > 9
+        { weightKg: 15, reps: 12, rir: 0.5 },
+        { weightKg: 15, reps: 12, rir: 0.5 },
+      ]),
+    ];
+    const volHeld = nextPrescription(volRpeCapped, volCfg, volSlot);
+    expect(volHeld.sets).toBe(3);
+    expect(volHeld.why.toLowerCase()).toContain('rpe');
+
+    // All-0-rep failed session triggers Greyskull deload instead of "Establish baseline"
+    const zeroFail = [
+      makeSession('zf1', 1000, 'barbell-high-bar-squat', [
+        { weightKg: 120, reps: 5 },
+        { weightKg: 120, reps: 5 },
+        { weightKg: 120, reps: 5 },
+      ]),
+      makeSession('zf2', 2000, 'barbell-high-bar-squat', [
+        { weightKg: 122.5, reps: 0 },
+      ]),
+    ];
+    const gsDeload = nextPrescription(
+      zeroFail,
+      { id: 'barbell-high-bar-squat', progression: { policy: 'greyskull', stepKg: 2.5, deloadPct: 0.1 }, updatedAt: 1 },
+      squatSlot,
+    );
+    expect(gsDeload.isDeload).toBe(true);
+    expect(gsDeload.weightKg).toBeLessThan(122.5);
+  });
 });
