@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Copy, Edit3, Play, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Copy, Edit3, Play, Sparkles, Trash2 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { STARTER_PROGRAMS, installStarterProgram } from '@/lib/routines/starters';
+import { useUiStore } from '@/stores/ui-store';
 import type { Routine, RoutineFolder } from '@/types/workout';
 
 export interface RoutineListProps {
@@ -34,16 +35,17 @@ export function RoutineList({
     });
   };
 
-  const handleDelete = async (routineId: string) => {
+  const handleDelete = async (routine: Routine) => {
+    const prevSettings = await db.userSettings.get('active');
     await db.transaction('rw', [db.routines, db.userSettings], async () => {
-      await db.routines.delete(routineId);
+      await db.routines.delete(routine.id);
       const settings = await db.userSettings.get('active');
       if (!settings) return;
-      const nextRotation = settings.rotationIds.filter((id) => id !== routineId);
+      const nextRotation = settings.rotationIds.filter((id) => id !== routine.id);
       const nextWeekly = { ...settings.weeklyPlan };
       let weeklyChanged = false;
       for (const [day, val] of Object.entries(nextWeekly)) {
-        if (val === routineId) {
+        if (val === routine.id) {
           delete nextWeekly[day as keyof typeof nextWeekly];
           weeklyChanged = true;
         }
@@ -61,6 +63,14 @@ export function RoutineList({
         });
       }
     });
+    useUiStore.getState().showUndoToast(`Deleted "${routine.name}"`, async () => {
+      await db.transaction('rw', [db.routines, db.userSettings], async () => {
+        await db.routines.put({ ...routine, updatedAt: Date.now() });
+        if (prevSettings) {
+          await db.userSettings.put({ ...prevSettings, updatedAt: Date.now() });
+        }
+      });
+    });
   };
 
   const handleInstallProgram = async (programId: string) => {
@@ -73,6 +83,7 @@ export function RoutineList({
   };
 
   const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
+  const installedFolderNames = new Set(folders.map((f) => f.name));
 
   return (
     <div className="space-y-6">
@@ -102,7 +113,7 @@ export function RoutineList({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         {folderLabel ? (
-                          <span className="text-[11px] font-medium text-cobalt">
+                          <span className="text-xs font-medium text-muted-foreground">
                             {folderLabel}
                           </span>
                         ) : null}
@@ -148,9 +159,9 @@ export function RoutineList({
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(routine.id)}
+                        onClick={() => void handleDelete(routine)}
                         aria-label={`Delete ${routine.name}`}
-                        className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
+                        className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-coral/85 hover:text-coral"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -170,30 +181,45 @@ export function RoutineList({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {STARTER_PROGRAMS.map((program) => (
-            <article
-              key={program.id}
-              className="surface-glass-card rounded-2xl p-4 flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-1">
-                <span className="text-[11px] font-medium text-cobalt">{program.tagline}</span>
-                <h3 className="text-sm font-semibold text-foreground">{program.name}</h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {program.description}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={installingId === program.id}
-                onClick={() => void handleInstallProgram(program.id)}
-                className="touch-target w-full py-2 rounded-full liquid-pill-glass text-xs font-semibold text-foreground hover:text-cobalt disabled:opacity-50"
+          {STARTER_PROGRAMS.map((program) => {
+            const isInstalled = installedFolderNames.has(program.name);
+            return (
+              <article
+                key={program.id}
+                className="surface-glass-card rounded-2xl p-4 flex flex-col justify-between gap-3"
               >
-                {installingId === program.id
-                  ? 'Installing...'
-                  : `Install (${program.routines.length} routines)`}
-              </button>
-            </article>
-          ))}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {program.tagline}
+                    </span>
+                    {isInstalled ? (
+                      <span className="inline-flex items-center gap-1 rounded-full surface-glass-pill px-2 py-0.5 text-[11px] font-semibold text-emerald shrink-0">
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                        <span>Installed</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground">{program.name}</h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {program.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={installingId === program.id}
+                  onClick={() => void handleInstallProgram(program.id)}
+                  className="touch-target w-full py-2 rounded-full liquid-pill-glass text-xs font-semibold text-foreground disabled:opacity-50"
+                >
+                  {installingId === program.id
+                    ? 'Installing...'
+                    : isInstalled
+                      ? `Install Again (${program.routines.length} routines)`
+                      : `Install (${program.routines.length} routines)`}
+                </button>
+              </article>
+            );
+          })}
         </div>
       </section>
     </div>

@@ -124,73 +124,86 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
 
       {settings.scheduleMode === 'rotation' ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {settings.rotationIds.length === 0 ? (
-              <span className="text-xs text-muted-foreground">
-                Select routines below to build your rotation queue.
-              </span>
-            ) : (
-              settings.rotationIds.map((slotId, idx) => {
-                const isActive = idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
-                const label =
-                  slotId === REST_SLOT_ID
-                    ? 'Rest Day'
-                    : (routineById.get(slotId)?.name ?? 'Routine');
-                return (
-                  <span
-                    key={`${slotId}-${idx}`}
-                    className={`inline-flex items-center rounded-full text-xs font-medium tabular-nums ${
-                      isActive ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => updateSettings({ rotationIndex: idx })}
-                      className="pl-3 pr-1.5 py-1"
+          <div className="space-y-1.5">
+            {settings.rotationIds.length > 0 ? (
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Queue order — highlighted slot is Next Up (tap a slot to make it next)
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {settings.rotationIds.length === 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  Select routines below to build your rotation queue.
+                </span>
+              ) : (
+                settings.rotationIds.map((slotId, idx) => {
+                  const isActive = idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
+                  const label =
+                    slotId === REST_SLOT_ID
+                      ? 'Rest Day'
+                      : (routineById.get(slotId)?.name ?? 'Routine');
+                  return (
+                    <span
+                      key={`${slotId}-${idx}`}
+                      className={`inline-flex items-center rounded-full text-xs font-medium tabular-nums ${
+                        isActive ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
+                      }`}
                     >
-                      {idx + 1}. {label}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${label} from rotation`}
-                      onClick={() => removeRotationSlot(idx)}
-                      className="pr-2 py-1 opacity-75 hover:opacity-100"
-                    >
-                      <X className="w-3 h-3" aria-hidden="true" />
-                    </button>
-                  </span>
-                );
-              })
-            )}
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ rotationIndex: idx })}
+                        className="touch-target pl-3.5 pr-1.5 py-1.5"
+                      >
+                        {idx + 1}. {label}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${label} from rotation`}
+                        onClick={() => removeRotationSlot(idx)}
+                        className="touch-target w-7 h-7 mr-0.5 rounded-full inline-flex items-center justify-center opacity-75 hover:opacity-100"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </span>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           {routines.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/40">
-              {routines.map((r) => {
-                const included = settings.rotationIds.includes(r.id);
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => toggleInRotation(r.id)}
-                    className={`px-2.5 py-1 rounded-full text-xs ${
-                      included
-                        ? 'surface-glass-pill text-cobalt font-medium'
-                        : 'liquid-pill-glass text-muted-foreground'
-                    }`}
-                  >
-                    {included ? '✓ ' : '+ '}
-                    {r.name}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={appendRestSlot}
-                className="px-2.5 py-1 rounded-full liquid-pill-glass text-xs text-muted-foreground"
-              >
-                + Rest Slot
-              </button>
+            <div className="space-y-1.5 pt-2 border-t border-border/40">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Toggle routines in queue
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {routines.map((r) => {
+                  const included = settings.rotationIds.includes(r.id);
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      aria-pressed={included}
+                      onClick={() => toggleInRotation(r.id)}
+                      className={`touch-target px-3 py-1.5 rounded-full text-xs ${
+                        included
+                          ? 'surface-glass-pill text-foreground font-medium border-cobalt/60'
+                          : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {included ? '✓ ' : '+ '}
+                      {r.name}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={appendRestSlot}
+                  className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs text-muted-foreground hover:text-foreground"
+                >
+                  + Rest Slot
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
