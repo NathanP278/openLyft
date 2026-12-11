@@ -39,8 +39,16 @@ export interface ExerciseCardProps {
 function buildCollapsedSummary(exercise: WorkoutExercise, unit: WeightUnit): string {
   const workSets = exercise.sets.filter((s) => s.phase !== 'warmup' && s.done);
   if (workSets.length === 0) return `${exercise.sets.length} sets ✓`;
-  const topWeight = workSets.reduce((m, s) => Math.max(m, s.weightKg ?? 0), 0);
-  const sampleReps = workSets[0].reps;
+  const topWeight = workSets.reduce((m, s) => {
+    const w = s.sides
+      ? Math.max(s.sides.L.weightKg ?? 0, s.sides.R.weightKg ?? 0)
+      : (s.weightKg ?? 0);
+    return Math.max(m, w);
+  }, 0);
+  const first = workSets[0];
+  const sampleReps = first.sides
+    ? (first.sides.L.reps ?? first.sides.R.reps)
+    : first.reps;
   const repsPart = sampleReps != null ? `×${sampleReps}` : '';
   const weightPart = topWeight > 0 ? ` @ ${formatWeight(topWeight, unit)}` : '';
   return `${workSets.length}${repsPart}${weightPart} ✓`;

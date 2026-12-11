@@ -29,6 +29,7 @@ import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { formatWeight, getTodayIsoDate } from '@/lib/units';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
+import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine } from '@/types/workout';
 
@@ -44,14 +45,16 @@ export default function HomePage() {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [musclePickerOpen, setMusclePickerOpen] = useState(false);
   const [selectedMuscles, setSelectedMuscles] = useState<MuscleSlug[]>([]);
+  const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(10).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
     [],
     [],
   );
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const trainingDays = useLiveQuery(() => db.trainingDays.toArray(), [], []);
   const latestWeight = useLiveQuery(
     () => db.weightLogs.orderBy('date').reverse().first(),
@@ -82,14 +85,17 @@ export default function HomePage() {
     [effectiveSettings, routines, todayIso],
   );
 
-  const catalogById = useMemo(
-    () => new Map(catalog.map((c) => [c.id, c])),
-    [catalog],
-  );
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const c of catalog) map.set(c.id, c);
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [catalog, customExercises]);
 
-  const nextRoutineMapValues = useMemo(() => {
-    if (!nextRoutine) return {};
-    const load = computeRoutineMuscleLoad(nextRoutine, catalogById);
+  const heroMapValues = useMemo(() => {
+    const source = activeDraft ?? nextRoutine;
+    if (!source) return {};
+    const load = computeRoutineMuscleLoad(source, catalogById);
     const entries = Object.entries(load) as Array<[MuscleSlug, number]>;
     const maxVal = entries.reduce((m, [, v]) => Math.max(m, v), 0);
     if (maxVal <= 0) return {};
@@ -98,7 +104,7 @@ export default function HomePage() {
       out[slug] = Math.min(1, val / Math.max(6, maxVal));
     }
     return out;
-  }, [nextRoutine, catalogById]);
+  }, [activeDraft, nextRoutine, catalogById]);
 
   const trainedThisWeek = useMemo(() => {
     return (trainingDays ?? []).filter(
@@ -108,21 +114,34 @@ export default function HomePage() {
 
   const weeklyGoal = effectiveSettings.weeklyWorkoutGoal ?? 4;
 
+  const startWithGuard = async (label: string, run: () => Promise<void>) => {
+    const existing = await db.activeWorkout.get('current');
+    if (existing) {
+      setPendingStart({ label, run });
+      return;
+    }
+    await run();
+  };
+
   const handleStartRoutine = async (routine: Routine) => {
-    const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
-    const draft = startWorkoutFromRoutine(routine, {
-      gymId: effectiveSettings.activeGymId,
-      prevHistory: workouts ?? [],
-      exerciseConfigs: cfgMap,
+    await startWithGuard(routine.name, async () => {
+      const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
+      const draft = startWorkoutFromRoutine(routine, {
+        gymId: effectiveSettings.activeGymId,
+        prevHistory: workouts ?? [],
+        exerciseConfigs: cfgMap,
+      });
+      await db.activeWorkout.put(draft);
+      router.push('/workout');
     });
-    await db.activeWorkout.put(draft);
-    router.push('/workout');
   };
 
   const handleStartFreestyle = async () => {
-    const draft = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
-    await db.activeWorkout.put(draft);
-    router.push('/workout');
+    await startWithGuard('Freestyle Workout', async () => {
+      const draft = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
+      await db.activeWorkout.put(draft);
+      router.push('/workout');
+    });
   };
 
   const handleToggleMuscle = (slug: MuscleSlug) => {
@@ -133,13 +152,17 @@ export default function HomePage() {
 
   const handleStartMuscleFocus = async () => {
     if (selectedMuscles.length === 0) return;
-    const draft = startMuscleWorkout(selectedMuscles, catalog, workouts ?? [], {
-      gymId: effectiveSettings.activeGymId,
-    });
-    await db.activeWorkout.put(draft);
+    const musclesSnapshot = [...selectedMuscles];
     setMusclePickerOpen(false);
     setSelectedMuscles([]);
-    router.push('/workout');
+    await startWithGuard('Targeted Workout', async () => {
+      const allExercises = Array.from(catalogById.values());
+      const draft = startMuscleWorkout(musclesSnapshot, allExercises, workouts ?? [], {
+        gymId: effectiveSettings.activeGymId,
+      });
+      await db.activeWorkout.put(draft);
+      router.push('/workout');
+    });
   };
 
   const handleRestToday = async () => {
@@ -148,8 +171,10 @@ export default function HomePage() {
   };
 
   const handleContinueWorkout = async (workoutId: string) => {
-    await reopenFinishedWorkout(workoutId);
-    router.push('/workout');
+    await startWithGuard('Reopen Workout', async () => {
+      await reopenFinishedWorkout(workoutId);
+      router.push('/workout');
+    });
   };
 
   return (
@@ -260,7 +285,7 @@ export default function HomePage() {
           <BodyMap
             mode="volume"
             sex={effectiveSettings.bodyMapSex}
-            values={nextRoutineMapValues}
+            values={heroMapValues}
             className="w-full max-w-[180px]"
           />
         </div>
@@ -394,6 +419,22 @@ export default function HomePage() {
           </div>
         </div>
       ) : null}
+
+      <ActiveSessionConflictDialog
+        open={Boolean(pendingStart)}
+        targetLabel={pendingStart?.label ?? ''}
+        onResume={() => {
+          setPendingStart(null);
+          router.push('/workout');
+        }}
+        onReplace={async () => {
+          if (!pendingStart) return;
+          const action = pendingStart;
+          setPendingStart(null);
+          await action.run();
+        }}
+        onClose={() => setPendingStart(null)}
+      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Calendar, Repeat } from 'lucide-react';
+import { Calendar, Repeat, X } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { REST_SLOT_ID } from '@/lib/routines/schedule';
 import type { Routine } from '@/types/workout';
@@ -60,6 +60,15 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
 
   const appendRestSlot = () => {
     void updateSettings({ rotationIds: [...settings.rotationIds, REST_SLOT_ID] });
+  };
+
+  const removeRotationSlot = (slotIndex: number) => {
+    const next = settings.rotationIds.filter((_, idx) => idx !== slotIndex);
+    const nextIndex =
+      next.length === 0
+        ? 0
+        : Math.min(settings.rotationIndex, next.length - 1);
+    void updateSettings({ rotationIds: next, rotationIndex: nextIndex });
   };
 
   const setWeekdayRoutine = (day: WeekdayKey, value: string) => {
@@ -128,16 +137,28 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
                     ? 'Rest Day'
                     : (routineById.get(slotId)?.name ?? 'Routine');
                 return (
-                  <button
+                  <span
                     key={`${slotId}-${idx}`}
-                    type="button"
-                    onClick={() => void updateSettings({ rotationIndex: idx })}
-                    className={`px-3 py-1 rounded-full text-xs font-medium tabular-nums ${
+                    className={`inline-flex items-center rounded-full text-xs font-medium tabular-nums ${
                       isActive ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
                     }`}
                   >
-                    {idx + 1}. {label}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => updateSettings({ rotationIndex: idx })}
+                      className="pl-3 pr-1.5 py-1"
+                    >
+                      {idx + 1}. {label}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${label} from rotation`}
+                      onClick={() => removeRotationSlot(idx)}
+                      className="pr-2 py-1 opacity-75 hover:opacity-100"
+                    >
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </span>
                 );
               })
             )}

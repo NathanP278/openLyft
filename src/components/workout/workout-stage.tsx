@@ -8,17 +8,19 @@ import { Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import {
+  computeActiveDurationSec,
   reorderSets,
   startFreestyleWorkout,
   swapActiveExercise,
   toggleSetDone,
   updateSetValue,
 } from '@/lib/workout/session-engine';
+import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import type { WeightUnit } from '@/lib/units';
+import { formatWeight, type WeightUnit } from '@/lib/units';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { KeypadSheet } from '@/components/workout/keypad-sheet';
 import { RestBar } from '@/components/workout/rest-bar';
@@ -28,11 +30,17 @@ import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-shee
 import {
   appendExerciseToDraft,
   appendSetToExercise,
+  applyKeypadValueToSet,
+  applyPrevHintToSet,
   buildPrevHintsMap,
   duplicateSetInExercise,
   formatNextSetSummary,
   getNowMs,
+  removeExerciseFromDraft,
+  removeSetFromExercise,
+  resolveKeypadDisplayValue,
   togglePauseDraft,
+  updateExerciseUnitSnapshot,
 } from '@/components/workout/workout-stage-helpers';
 import type { CatalogExercise } from '@/types/exercise';
 import type { ActiveWorkoutDraft, SetPhase, SetType } from '@/types/workout';
@@ -50,6 +58,7 @@ export function WorkoutStage() {
   const [pickerMode, setPickerMode] = useState<'add' | number | null>(null);
   const [keypadTarget, setKeypadTarget] = useState<KeypadTarget | null>(null);
   const [pocketLockOpen, setPocketLockOpen] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
 
@@ -64,9 +73,10 @@ export function WorkoutStage() {
       latestDraftRef.current = draft;
     }
   }, [draft]);
+
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(40).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
     [],
     [],
   );
@@ -77,6 +87,7 @@ export function WorkoutStage() {
 
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
   const unit: WeightUnit = effectiveSettings.weightUnit;
+  const effortScale = effectiveSettings.effortScale ?? 'rir';
   const startRest = useTimerStore((s) => s.startRest);
   const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
   const skipTimer = useTimerStore((s) => s.skipTimer);
@@ -109,10 +120,9 @@ export function WorkoutStage() {
   useEffect(() => {
     if (!draft) return;
     const updateElapsed = () => {
-      const refNow = draft.pausedAt ?? Date.now();
-      const sec = Math.max(0, Math.round((refNow - draft.startedAt) / 1000) - draft.pausedSec);
-      const m = Math.floor(sec / 60);
-      const s = sec % 60;
+      const { durationSec } = computeActiveDurationSec(draft, Date.now());
+      const m = Math.floor(durationSec / 60);
+      const s = durationSec % 60;
       setElapsedLabel(`${m}:${String(s).padStart(2, '0')}`);
     };
     updateElapsed();
@@ -139,10 +149,10 @@ export function WorkoutStage() {
     await db.activeWorkout.put(stamped);
   };
 
-  const handlePauseToggle = async () => {
+  const mutateDraft = async (updater: (cur: ActiveWorkoutDraft) => ActiveWorkoutDraft) => {
     const cur = latestDraftRef.current ?? draft;
     if (!cur) return;
-    await persistDraft(togglePauseDraft(cur));
+    await persistDraft(updater(cur));
   };
 
   const handleToggleDone = async (exIdx: number, setIdx: number, side?: 'L' | 'R') => {
@@ -158,7 +168,7 @@ export function WorkoutStage() {
     });
 
     let nextDraft = result.draft;
-    if (result.triggerRestSec !== null) {
+    if (result.triggerRestSec !== null && result.triggerRestSec > 0) {
       const label = result.isSwitchSides ? 'Switch Sides' : 'Rest';
       startRest(result.triggerRestSec, label, now, result.isSwitchSides);
       nextDraft = {
@@ -172,54 +182,30 @@ export function WorkoutStage() {
   };
 
   const handleCopyPrev = async (exIdx: number, setIdx: number) => {
-    const cur = latestDraftRef.current ?? draft;
-    if (!cur) return;
-    const hint = prevHintsByExerciseId.get(cur.exercises[exIdx].exerciseId)?.[setIdx];
-    if (!hint) return;
-    await persistDraft(
-      updateSetValue(
-        cur,
-        exIdx,
-        setIdx,
-        { weightKg: hint.weightKg ?? null, reps: hint.reps ?? null },
-        { cascade: true },
-      ),
-    );
+    await mutateDraft((cur) => {
+      const ex = cur.exercises[exIdx];
+      const hint = ex ? prevHintsByExerciseId.get(ex.exerciseId)?.[setIdx] : undefined;
+      return applyPrevHintToSet(cur, exIdx, setIdx, hint);
+    });
   };
 
   const handleKeypadConfirm = async (value: number | null) => {
-    const cur = latestDraftRef.current ?? draft;
-    if (!cur || !keypadTarget) return;
-    const { exIdx, setIdx, field, side } = keypadTarget;
-    let canonical = value;
-    if (field === 'rir' && value !== null && effectiveSettings.effortScale === 'rpe') {
-      canonical = Math.max(0, Math.min(5, 10 - value));
-    }
-    await persistDraft(
-      updateSetValue(
-        cur,
-        exIdx,
-        setIdx,
-        { [field]: canonical },
-        { cascade: field === 'weightKg' || field === 'reps', side },
-      ),
-    );
+    if (!keypadTarget) return;
+    await mutateDraft((cur) => applyKeypadValueToSet(cur, keypadTarget, value, effortScale));
   };
 
   const handlePickExercise = async (exercise: CatalogExercise) => {
-    const cur = latestDraftRef.current ?? draft;
-    if (!cur) return;
-    if (pickerMode === 'add') {
-      await persistDraft(appendExerciseToDraft(cur, exercise));
-    } else if (typeof pickerMode === 'number') {
-      await persistDraft(
-        swapActiveExercise(cur, pickerMode, {
+    await mutateDraft((cur) => {
+      if (pickerMode === 'add') return appendExerciseToDraft(cur, exercise);
+      if (typeof pickerMode === 'number') {
+        return swapActiveExercise(cur, pickerMode, {
           exerciseId: exercise.id,
           name: exercise.name,
           dbLoadSnapshot: exercise.dbLoadDefault,
-        }),
-      );
-    }
+        });
+      }
+      return cur;
+    });
     setPickerMode(null);
   };
 
@@ -267,15 +253,10 @@ export function WorkoutStage() {
     );
   }
 
-  const activeKeypadSet = keypadTarget
-    ? draft.exercises[keypadTarget.exIdx]?.sets[keypadTarget.setIdx]
-    : null;
-  const activeKeypadValue =
-    keypadTarget && activeKeypadSet
-      ? keypadTarget.side && activeKeypadSet.sides
-        ? (activeKeypadSet.sides[keypadTarget.side][keypadTarget.field] ?? null)
-        : (activeKeypadSet[keypadTarget.field] ?? null)
-      : null;
+  const activeKeypadExercise = keypadTarget ? draft.exercises[keypadTarget.exIdx] : null;
+  const displayKeypadValue = resolveKeypadDisplayValue(draft, keypadTarget, effortScale);
+  const liveWorkingSets = countWorkingSets(draft);
+  const liveVolumeKg = computeWorkingVolumeKg(draft);
 
   return (
     <div className="px-3 sm:px-6 py-4 pb-32 max-w-2xl mx-auto w-full space-y-4">
@@ -283,14 +264,15 @@ export function WorkoutStage() {
         <div className="min-w-0">
           <h1 className="text-lg font-bold text-foreground truncate">{draft.name}</h1>
           <p className="text-xs font-medium text-muted-foreground tabular-nums">
-            {draft.pausedAt ? `Paused · ${elapsedLabel}` : elapsedLabel}
+            {draft.pausedAt ? `Paused · ${elapsedLabel}` : elapsedLabel} · {liveWorkingSets} sets ·{' '}
+            {formatWeight(liveVolumeKg, unit)}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => void handlePauseToggle()}
+            onClick={() => void mutateDraft((cur) => togglePauseDraft(cur))}
             aria-label={draft.pausedAt ? 'Resume timer' : 'Pause timer'}
             className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
           >
@@ -310,7 +292,7 @@ export function WorkoutStage() {
           </button>
           <button
             type="button"
-            onClick={() => setFinishOpenedAt(Date.now())}
+            onClick={() => setFinishOpenedAt(getNowMs())}
             className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold"
           >
             Finish
@@ -327,7 +309,7 @@ export function WorkoutStage() {
             unit={ex.unitSnapshot ?? unit}
             prevHints={prevHintsByExerciseId.get(ex.exerciseId) ?? []}
             showEffort={effectiveSettings.modules.effort}
-            effortScale={effectiveSettings.effortScale ?? 'rir'}
+            effortScale={effortScale}
             showIntensifiers={effectiveSettings.modules.intensifiers}
             onCopyPrev={(setIdx) => void handleCopyPrev(exIdx, setIdx)}
             onEditField={(setIdx, field, side) => {
@@ -336,32 +318,18 @@ export function WorkoutStage() {
             }}
             onToggleDone={(setIdx, side) => void handleToggleDone(exIdx, setIdx, side)}
             onChangeSetKind={(setIdx, phase: SetPhase, type: SetType) => {
-              void persistDraft(updateSetValue(draft, exIdx, setIdx, { phase, type }));
+              void mutateDraft((cur) => updateSetValue(cur, exIdx, setIdx, { phase, type }));
             }}
             onDuplicateSet={(setIdx) => {
-              void persistDraft(duplicateSetInExercise(draft, exIdx, setIdx));
+              void mutateDraft((cur) => duplicateSetInExercise(cur, exIdx, setIdx));
             }}
             onMoveSet={(setIdx, delta) => {
-              void persistDraft(reorderSets(draft, exIdx, setIdx, setIdx + delta));
+              void mutateDraft((cur) => reorderSets(cur, exIdx, setIdx, setIdx + delta));
             }}
-            onDeleteSet={(setIdx) => {
-              void persistDraft({
-                ...draft,
-                exercises: draft.exercises.map((e, i) =>
-                  i === exIdx ? { ...e, sets: e.sets.filter((_, j) => j !== setIdx) } : e,
-                ),
-                updatedAt: Date.now(),
-              });
-            }}
-            onAddSet={() => void persistDraft(appendSetToExercise(draft, exIdx))}
+            onDeleteSet={(setIdx) => void mutateDraft((cur) => removeSetFromExercise(cur, exIdx, setIdx))}
+            onAddSet={() => void mutateDraft((cur) => appendSetToExercise(cur, exIdx))}
             onSwapExercise={() => setPickerMode(exIdx)}
-            onRemoveExercise={() => {
-              void persistDraft({
-                ...draft,
-                exercises: draft.exercises.filter((_, i) => i !== exIdx),
-                updatedAt: Date.now(),
-              });
-            }}
+            onRemoveExercise={() => void mutateDraft((cur) => removeExerciseFromDraft(cur, exIdx))}
           />
         ))}
       </div>
@@ -375,21 +343,54 @@ export function WorkoutStage() {
           <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
           <span>Add Exercise</span>
         </button>
-        <button
-          type="button"
-          onClick={() => void handleDiscard()}
-          aria-label="Discard workout"
-          className="touch-target px-4 py-3 rounded-2xl liquid-pill-glass text-xs font-medium text-coral inline-flex items-center gap-1.5"
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-          <span>Discard</span>
-        </button>
+
+        {confirmDiscard ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleDiscard()}
+              className="touch-target px-3.5 py-3 rounded-2xl bg-coral text-white text-xs font-semibold"
+            >
+              Confirm Discard
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDiscard(false)}
+              className="touch-target px-3 py-3 rounded-2xl liquid-pill-glass text-xs font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmDiscard(true)}
+            aria-label="Discard workout"
+            className="touch-target px-4 py-3 rounded-2xl liquid-pill-glass text-xs font-medium text-coral inline-flex items-center gap-1.5"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            <span>Discard</span>
+          </button>
+        )}
       </div>
 
       <RestBar
         respectSilentSwitch={effectiveSettings.audioRespectSilentSwitch}
+        onAdjustTimer={(endsAt, durationSec) => {
+          void mutateDraft((cur) => ({
+            ...cur,
+            restEndsAt: endsAt,
+            restTotalSec: durationSec,
+            updatedAt: getNowMs(),
+          }));
+        }}
         onClearTimer={() => {
-          void persistDraft({ ...draft, restEndsAt: null, holdEndsAt: null, updatedAt: Date.now() });
+          void mutateDraft((cur) => ({
+            ...cur,
+            restEndsAt: null,
+            holdEndsAt: null,
+            updatedAt: getNowMs(),
+          }));
         }}
       />
 
@@ -401,22 +402,14 @@ export function WorkoutStage() {
 
       <KeypadSheet
         open={Boolean(keypadTarget)}
-        label={
-          keypadTarget?.field === 'weightKg'
-            ? 'Weight'
-            : keypadTarget?.field === 'reps'
-              ? 'Reps'
-              : (effectiveSettings.effortScale ?? 'rir').toUpperCase()
-        }
-        mode={
-          keypadTarget?.field === 'weightKg'
-            ? 'weight'
-            : keypadTarget?.field === 'reps'
-              ? 'reps'
-              : 'rir'
-        }
-        initialValue={activeKeypadValue}
-        unit={unit}
+        label={keypadTarget?.field === 'weightKg' ? 'Weight' : keypadTarget?.field === 'reps' ? 'Reps' : effortScale.toUpperCase()}
+        mode={keypadTarget?.field === 'weightKg' ? 'weight' : keypadTarget?.field === 'reps' ? 'reps' : 'rir'}
+        initialValue={displayKeypadValue}
+        unit={activeKeypadExercise?.unitSnapshot ?? unit}
+        onChangeUnit={(nextUnit) => {
+          if (!keypadTarget) return;
+          void mutateDraft((cur) => updateExerciseUnitSnapshot(cur, keypadTarget.exIdx, nextUnit));
+        }}
         onConfirm={(val) => void handleKeypadConfirm(val)}
         onClose={() => setKeypadTarget(null)}
       />
@@ -430,6 +423,7 @@ export function WorkoutStage() {
         onClose={() => setFinishOpenedAt(null)}
         onFinished={() => {
           skipTimer();
+          latestDraftRef.current = null;
           setFinishOpenedAt(null);
           router.push('/');
         }}

@@ -137,3 +137,47 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(responsePromise);
   event.waitUntil(responsePromise.then(() => bgWork, () => undefined));
 });
+
+// Self-hosted Web Push rest timer notification (supports empty wake-up & JSON payloads)
+self.addEventListener('push', (event) => {
+  let title = 'Rest Complete';
+  let body = 'Time for your next set.';
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed.title === 'string') title = parsed.title;
+      if (parsed && typeof parsed.body === 'string') body = parsed.body;
+    } catch {
+      const text = event.data.text && event.data.text();
+      if (text) body = text;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'openlift-rest-timer',
+      renotify: true,
+      data: { url: '/workout' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/workout';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});

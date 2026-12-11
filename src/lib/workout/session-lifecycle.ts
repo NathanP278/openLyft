@@ -6,11 +6,66 @@ import type {
   Routine,
   RoutineSlot,
   SideSetData,
+  WorkoutExercise,
   WorkoutSession,
   WorkoutSet,
 } from '@/types/workout';
 
 const FORGOTTEN_IDLE_THRESHOLD_MS = 30 * 60_000;
+
+export function computeActiveDurationSec(
+  draft: Pick<ActiveWorkoutDraft, 'startedAt' | 'pausedAt' | 'pausedSec'>,
+  refNow: number = Date.now(),
+): { durationSec: number; totalPausedSec: number } {
+  const activePauseSec = draft.pausedAt
+    ? Math.max(0, Math.round((refNow - draft.pausedAt) / 1000))
+    : 0;
+  const totalPausedSec = Math.max(0, draft.pausedSec + activePauseSec);
+  const rawElapsedSec = Math.max(0, Math.round((refNow - draft.startedAt) / 1000));
+  return {
+    durationSec: Math.max(0, rawElapsedSec - totalPausedSec),
+    totalPausedSec,
+  };
+}
+
+/**
+ * Coalesces mid-exercise swap pairs (`original` followed immediately by `substitute`
+ * with `swappedFrom === original.exerciseId`) so updating a routine template preserves
+ * the combined working set count instead of fragmenting into two half-length slots.
+ */
+function coalesceSwappedExercises(
+  exercises: WorkoutExercise[],
+): Array<{ exercise: WorkoutExercise; combinedWorkSets: number; combinedWarmupSets: number }> {
+  const result: Array<{
+    exercise: WorkoutExercise;
+    combinedWorkSets: number;
+    combinedWarmupSets: number;
+  }> = [];
+
+  for (let i = 0; i < exercises.length; i++) {
+    const cur = exercises[i];
+    const next = exercises[i + 1];
+    if (next && next.swappedFrom === cur.exerciseId) {
+      const curWork = cur.sets.filter((s) => s.phase !== 'warmup').length;
+      const nextWork = next.sets.filter((s) => s.phase !== 'warmup').length;
+      const curWarm = cur.sets.filter((s) => s.phase === 'warmup').length;
+      const nextWarm = next.sets.filter((s) => s.phase === 'warmup').length;
+      result.push({
+        exercise: next,
+        combinedWorkSets: Math.max(1, curWork + nextWork),
+        combinedWarmupSets: curWarm + nextWarm,
+      });
+      i += 1; // Skip the substitute already merged with its split predecessor
+    } else {
+      result.push({
+        exercise: cur,
+        combinedWorkSets: Math.max(1, cur.sets.filter((s) => s.phase !== 'warmup').length),
+        combinedWarmupSets: cur.sets.filter((s) => s.phase === 'warmup').length,
+      });
+    }
+  }
+  return result;
+}
 
 export function computeRoutineDiff(
   draft: ActiveWorkoutDraft,
@@ -18,35 +73,41 @@ export function computeRoutineDiff(
   now: number = Date.now(),
 ): { hasChanges: boolean; summary: string[]; updatedRoutine: Routine } {
   const summary: string[] = [];
-  const updatedSlots: RoutineSlot[] = draft.exercises.map((ex, idx) => {
-    const existing =
-      routine.slots.find((s) => s.exerciseId === ex.exerciseId) ??
-      routine.slots[idx];
-    const workSets = ex.sets.filter((s) => s.phase !== 'warmup');
-    const warmupSets = ex.sets.filter((s) => s.phase === 'warmup').length;
-    const latestWeight =
-      workSets.find((s) => s.done && s.weightKg != null)?.weightKg ??
-      workSets.find((s) => s.weightKg != null)?.weightKg ??
-      existing?.targetWeightKg ??
-      null;
+  const coalesced = coalesceSwappedExercises(draft.exercises);
 
-    return {
-      id: existing?.id ?? generateId('slot'),
-      exerciseId: ex.exerciseId,
-      nameSnapshot: ex.nameSnapshot,
-      sets: Math.max(1, workSets.length),
-      warmupSets: warmupSets > 0 ? warmupSets : undefined,
-      repsMin: existing?.repsMin ?? null,
-      repsMax: existing?.repsMax ?? null,
-      targetWeightKg: latestWeight,
-      targetDurationSec: existing?.targetDurationSec ?? null,
-      targetRir: existing?.targetRir ?? null,
-      restSec: workSets[0]?.restSecOverride ?? existing?.restSec ?? null,
-      supersetGroupId: ex.supersetGroupId ?? null,
-      supersetMode: ex.supersetMode ?? null,
-      note: ex.note ?? existing?.note ?? null,
-    };
-  });
+  const updatedSlots: RoutineSlot[] = coalesced.map(
+    ({ exercise: ex, combinedWorkSets, combinedWarmupSets }, idx) => {
+      const existing =
+        routine.slots.find((s) => s.exerciseId === ex.exerciseId) ??
+        (ex.swappedFrom
+          ? routine.slots.find((s) => s.exerciseId === ex.swappedFrom)
+          : undefined) ??
+        routine.slots[idx];
+      const workSets = ex.sets.filter((s) => s.phase !== 'warmup');
+      const latestWeight =
+        workSets.find((s) => s.done && s.weightKg != null)?.weightKg ??
+        workSets.find((s) => s.weightKg != null)?.weightKg ??
+        existing?.targetWeightKg ??
+        null;
+
+      return {
+        id: existing?.id ?? generateId('slot'),
+        exerciseId: ex.exerciseId,
+        nameSnapshot: ex.nameSnapshot,
+        sets: combinedWorkSets,
+        warmupSets: combinedWarmupSets > 0 ? combinedWarmupSets : undefined,
+        repsMin: existing?.repsMin ?? null,
+        repsMax: existing?.repsMax ?? null,
+        targetWeightKg: existing?.targetWeightKg != null ? latestWeight : null,
+        targetDurationSec: existing?.targetDurationSec ?? null,
+        targetRir: existing?.targetRir ?? null,
+        restSec: workSets[0]?.restSecOverride ?? existing?.restSec ?? null,
+        supersetGroupId: ex.supersetGroupId ?? null,
+        supersetMode: ex.supersetMode ?? null,
+        note: ex.note ?? existing?.note ?? null,
+      };
+    },
+  );
 
   if (updatedSlots.length !== routine.slots.length) {
     summary.push(`Exercises changed (${routine.slots.length} → ${updatedSlots.length})`);
@@ -67,9 +128,13 @@ export function computeRoutineDiff(
         if (prev.sets !== next.sets) {
           summary.push(`${next.nameSnapshot}: ${prev.sets} → ${next.sets} sets`);
         }
-        if ((prev.targetWeightKg ?? null) !== (next.targetWeightKg ?? null)) {
+        if (
+          prev.targetWeightKg != null &&
+          next.targetWeightKg != null &&
+          prev.targetWeightKg !== next.targetWeightKg
+        ) {
           summary.push(
-            `${next.nameSnapshot}: target weight updated to ${next.targetWeightKg ?? 0} kg`,
+            `${next.nameSnapshot}: target weight updated to ${next.targetWeightKg} kg`,
           );
         }
       }
@@ -122,16 +187,11 @@ function stripTransientSetFields(set: WorkoutSet): WorkoutSet {
 
 export async function finishActiveWorkout(
   draft: ActiveWorkoutDraft,
-  opts?: { finishedAt?: number; note?: string; name?: string; rating?: number },
+  opts?: { finishedAt?: number; note?: string | null; name?: string; rating?: number },
 ): Promise<WorkoutSession> {
   const now = Date.now();
   const finishedAt = opts?.finishedAt ?? now;
-  const activePauseSec = draft.pausedAt
-    ? Math.max(0, Math.round((finishedAt - draft.pausedAt) / 1000))
-    : 0;
-  const totalPausedSec = Math.max(0, draft.pausedSec + activePauseSec);
-  const rawElapsedSec = Math.max(0, Math.round((finishedAt - draft.startedAt) / 1000));
-  const durationSec = Math.max(0, rawElapsedSec - totalPausedSec);
+  const { durationSec, totalPausedSec } = computeActiveDurationSec(draft, finishedAt);
 
   const existingSession = draft.reopenedFromWorkoutId
     ? await db.workouts.get(draft.reopenedFromWorkoutId)

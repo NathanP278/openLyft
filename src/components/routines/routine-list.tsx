@@ -35,7 +35,32 @@ export function RoutineList({
   };
 
   const handleDelete = async (routineId: string) => {
-    await db.routines.delete(routineId);
+    await db.transaction('rw', [db.routines, db.userSettings], async () => {
+      await db.routines.delete(routineId);
+      const settings = await db.userSettings.get('active');
+      if (!settings) return;
+      const nextRotation = settings.rotationIds.filter((id) => id !== routineId);
+      const nextWeekly = { ...settings.weeklyPlan };
+      let weeklyChanged = false;
+      for (const [day, val] of Object.entries(nextWeekly)) {
+        if (val === routineId) {
+          delete nextWeekly[day as keyof typeof nextWeekly];
+          weeklyChanged = true;
+        }
+      }
+      if (nextRotation.length !== settings.rotationIds.length || weeklyChanged) {
+        await db.userSettings.put({
+          ...settings,
+          rotationIds: nextRotation,
+          rotationIndex:
+            nextRotation.length === 0
+              ? 0
+              : Math.min(settings.rotationIndex, nextRotation.length - 1),
+          weeklyPlan: nextWeekly,
+          updatedAt: Date.now(),
+        });
+      }
+    });
   };
 
   const handleInstallProgram = async (programId: string) => {

@@ -1,10 +1,74 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { z } from 'zod';
 import { ensureServerSchema, getLibsqlClient } from '@/lib/db/server-db';
 import { isServerLocalOnlyEnv } from '@/lib/db/cloud-sync';
 
+const DEFAULT_PUSH_HOST_SUFFIXES = [
+  'fcm.googleapis.com',
+  'push.services.mozilla.com',
+  'notify.windows.com',
+  'push.apple.com',
+] as const;
+
+const MAX_DELAY_MS = 60 * 60_000;
+const MAX_SCHEDULED_TIMERS = 500;
+
+interface ScheduledEntry {
+  timer: ReturnType<typeof setTimeout>;
+  fireAtMs: number;
+}
+
+const scheduledTimers = new Map<string, ScheduledEntry>();
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    lower === 'localhost' ||
+    lower.endsWith('.localhost') ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal')
+  ) {
+    return true;
+  }
+  if (net.isIP(lower) !== 0) {
+    return true; // Reject all raw IP literals (v4 & v6, including 127.x, 10.x, 169.254.x, ::1)
+  }
+  return false;
+}
+
+function getExtraAllowedPushHosts(): string[] {
+  const raw = process.env.PUSH_ALLOWED_HOSTS?.trim();
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0 && !isPrivateOrLoopbackHost(h));
+}
+
+export function isAllowedPushEndpoint(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  if (parsed.username || parsed.password) return false;
+  const host = parsed.hostname.toLowerCase();
+  if (!host || isPrivateOrLoopbackHost(host)) return false;
+
+  const allowedSuffixes = [...DEFAULT_PUSH_HOST_SUFFIXES, ...getExtraAllowedPushHosts()];
+  return allowedSuffixes.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  );
+}
+
 export const PushSubscriptionSchema = z.object({
-  endpoint: z.string().url().refine((u) => u.startsWith('https://'), 'Push endpoint must use HTTPS'),
+  endpoint: z
+    .string()
+    .url()
+    .refine((u) => isAllowedPushEndpoint(u), 'Push endpoint must be an allowed HTTPS Web Push host'),
   expirationTime: z.number().nullable().optional(),
   keys: z.object({
     p256dh: z.string().min(1),
@@ -14,15 +78,26 @@ export const PushSubscriptionSchema = z.object({
 
 export type PushSubscriptionPayload = z.infer<typeof PushSubscriptionSchema>;
 
-interface ScheduledEntry {
-  timer: ReturnType<typeof setTimeout>;
-  fireAtMs: number;
-  title: string;
-  body: string;
+function parseVapidPrivateKey(privRaw: string, pubRaw: string): crypto.KeyObject | null {
+  try {
+    if (privRaw.includes('BEGIN')) {
+      return crypto.createPrivateKey(privRaw);
+    }
+    const dBuf = Buffer.from(privRaw, 'base64url');
+    const pubBuf = Buffer.from(pubRaw, 'base64url');
+    if (dBuf.length !== 32 || pubBuf.length !== 65 || pubBuf[0] !== 0x04) {
+      return null;
+    }
+    const x = pubBuf.subarray(1, 33).toString('base64url');
+    const y = pubBuf.subarray(33, 65).toString('base64url');
+    return crypto.createPrivateKey({
+      key: { kty: 'EC', crv: 'P-256', x, y, d: privRaw },
+      format: 'jwk',
+    });
+  } catch {
+    return null;
+  }
 }
-
-const MAX_DELAY_MS = 60 * 60_000;
-const scheduledTimers = new Map<string, ScheduledEntry>();
 
 export function isWebPushSupported(): boolean {
   if (process.env.VERCEL === '1') return false;
@@ -30,7 +105,8 @@ export function isWebPushSupported(): boolean {
   const pub = process.env.VAPID_PUBLIC_KEY?.trim();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
   const sub = process.env.VAPID_SUBJECT?.trim();
-  return Boolean(pub && priv && sub);
+  if (!pub || !priv || !sub) return false;
+  return parseVapidPrivateKey(priv, pub) !== null;
 }
 
 export function getVapidPublicKey(): string | null {
@@ -57,6 +133,16 @@ export async function savePushSubscription(
   return subscription;
 }
 
+export async function hasPushSubscription(deviceId: string): Promise<boolean> {
+  await ensureServerSchema();
+  const client = getLibsqlClient();
+  const res = await client.execute({
+    sql: 'SELECT 1 FROM ol_push_subscriptions WHERE device_id = ? LIMIT 1',
+    args: [deviceId],
+  });
+  return res.rows.length > 0;
+}
+
 export async function deletePushSubscription(deviceId: string): Promise<void> {
   cancelRestPush(deviceId);
   await ensureServerSchema();
@@ -72,11 +158,15 @@ function base64UrlEncode(input: Buffer | string): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-function buildVapidAuthHeader(endpoint: string): string | null {
+export function buildVapidAuthHeader(endpoint: string): string | null {
+  if (!isAllowedPushEndpoint(endpoint)) return null;
   const pub = process.env.VAPID_PUBLIC_KEY?.trim();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
   const sub = process.env.VAPID_SUBJECT?.trim();
   if (!pub || !priv || !sub) return null;
+
+  const keyObj = parseVapidPrivateKey(priv, pub);
+  if (!keyObj) return null;
 
   try {
     const origin = new URL(endpoint).origin;
@@ -89,12 +179,8 @@ function buildVapidAuthHeader(endpoint: string): string | null {
       }),
     );
     const signingInput = `${header}.${payload}`;
-    const privPem = priv.includes('BEGIN')
-      ? priv
-      : undefined;
-    if (!privPem) return null;
     const sig = crypto.sign('sha256', Buffer.from(signingInput), {
-      key: privPem,
+      key: keyObj,
       dsaEncoding: 'ieee-p1363',
     });
     const jwt = `${signingInput}.${base64UrlEncode(sig)}`;
@@ -112,11 +198,13 @@ async function deliverRestPush(deviceId: string): Promise<void> {
     await ensureServerSchema();
     const client = getLibsqlClient();
     const res = await client.execute({
-      sql: 'SELECT endpoint, data FROM ol_push_subscriptions WHERE device_id = ? LIMIT 1',
+      sql: 'SELECT endpoint FROM ol_push_subscriptions WHERE device_id = ? LIMIT 1',
       args: [deviceId],
     });
     const row = res.rows[0] as Record<string, unknown> | undefined;
-    if (!row || typeof row.endpoint !== 'string') return;
+    if (!row || typeof row.endpoint !== 'string' || !isAllowedPushEndpoint(row.endpoint)) {
+      return;
+    }
 
     const authHeader = buildVapidAuthHeader(row.endpoint);
     if (!authHeader) return;
@@ -142,11 +230,18 @@ async function deliverRestPush(deviceId: string): Promise<void> {
 export function scheduleRestPush(
   deviceId: string,
   fireAtMs: number,
-  title: string,
-  body: string,
+  _title = 'Rest Complete',
+  _body = 'Time for your next set.',
 ): { scheduled: boolean; delayMs?: number } {
+  void _title;
+  void _body;
   if (!isWebPushSupported()) return { scheduled: false };
   cancelRestPush(deviceId);
+
+  if (scheduledTimers.size >= MAX_SCHEDULED_TIMERS) {
+    const oldestKey = scheduledTimers.keys().next().value;
+    if (oldestKey) cancelRestPush(oldestKey);
+  }
 
   const delayMs = Math.min(MAX_DELAY_MS, Math.max(0, Math.round(fireAtMs - Date.now())));
   const timer = setTimeout(() => {
@@ -154,7 +249,7 @@ export function scheduleRestPush(
   }, delayMs);
   if (typeof timer.unref === 'function') timer.unref();
 
-  scheduledTimers.set(deviceId, { timer, fireAtMs, title, body });
+  scheduledTimers.set(deviceId, { timer, fireAtMs });
   return { scheduled: true, delayMs };
 }
 

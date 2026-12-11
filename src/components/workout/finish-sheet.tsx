@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, RefreshCw, X } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
 import {
   checkForgottenEndTime,
+  computeActiveDurationSec,
   computeRoutineDiff,
   finishActiveWorkout,
 } from '@/lib/workout/session-engine';
@@ -61,10 +62,7 @@ function FinishSheetInner({
   const effectiveFinishedAt = trimToLastSet
     ? forgotten.suggestedFinishedAt
     : openedAt;
-  const elapsedSec = Math.max(
-    0,
-    Math.round((effectiveFinishedAt - draft.startedAt) / 1000) - draft.pausedSec,
-  );
+  const { durationSec: elapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt);
   const workingSets = countWorkingSets(draft);
   const volumeKg = computeWorkingVolumeKg(draft);
 
@@ -74,7 +72,7 @@ function FinishSheetInner({
       const session = await finishActiveWorkout(draft, {
         finishedAt: effectiveFinishedAt,
         name: name.trim() || draft.name,
-        note: note.trim() || undefined,
+        note: note.trim() || null,
       });
 
       if (applyRoutineUpdate && routineDiff?.hasChanges) {
