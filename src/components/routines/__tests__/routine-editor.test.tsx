@@ -115,7 +115,7 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     );
 
     const starBtn = await screen.findByRole('button', {
-      name: /favourite barbell bench press/i,
+      name: /favou?rite barbell bench press/i,
     });
     fireEvent.click(starBtn);
 

@@ -37,6 +37,8 @@ const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
   'ez-bar': 'EZ Bar',
   'trap-bar': 'Trap Bar',
   band: 'Resistance Band',
+  sled: 'Sled',
+  cardio: 'Cardio',
   other: 'Other',
 };
 
