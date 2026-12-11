@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ChevronDown,
   ChevronUp,
@@ -52,6 +53,7 @@ function RoutineEditorSheetInner({
   const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
 
   useEffect(() => {
     if (providedCatalog || !open) return;
@@ -66,10 +68,12 @@ function RoutineEditorSheetInner({
 
   const effectiveCatalog = providedCatalog ?? loadedCatalog;
 
-  const catalogById = useMemo(
-    () => new Map(effectiveCatalog.map((ex) => [ex.id, ex])),
-    [effectiveCatalog],
-  );
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const ex of effectiveCatalog) map.set(ex.id, ex);
+    for (const ex of customExercises ?? []) map.set(ex.id, ex);
+    return map;
+  }, [effectiveCatalog, customExercises]);
 
   const muscleLoad = useMemo(
     () => computeRoutineMuscleLoad({ slots }, catalogById),
@@ -152,8 +156,8 @@ function RoutineEditorSheetInner({
     await db.routines.put(routine);
 
     const artSlugs = slots
-      .map((slot) => catalogById.get(slot.exerciseId)?.artSlug ?? slot.exerciseId)
-      .filter(Boolean);
+      .map((slot) => catalogById.get(slot.exerciseId)?.artSlug)
+      .filter((slug): slug is string => Boolean(slug));
     if (artSlugs.length > 0) {
       void prefetchRoutineArt(artSlugs).catch(() => {});
     }

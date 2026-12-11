@@ -4,6 +4,7 @@ import { hasValidRequestOrigin } from '@/lib/auth/request-origin';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import {
   cancelRestPush,
+  hasPushSubscription,
   isWebPushSupported,
   scheduleRestPush,
 } from '@/lib/pwa/push-server';
@@ -36,6 +37,12 @@ export async function POST(request: Request) {
 
   try {
     const body = ScheduleBodySchema.parse(await request.json());
+    if (!(await hasPushSubscription(body.deviceId))) {
+      return NextResponse.json(
+        { ok: false, scheduled: false, error: 'Device is not subscribed to Web Push.' },
+        { status: 404, headers: NO_STORE_HEADERS },
+      );
+    }
     const result = scheduleRestPush(body.deviceId, body.fireAtMs, body.title, body.body);
     return NextResponse.json({ ok: true, ...result }, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err) {

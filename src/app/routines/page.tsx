@@ -10,18 +10,20 @@ import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
 import { RoutineList } from '@/components/routines/routine-list';
 import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ScheduleSwitcher } from '@/components/routines/schedule-switcher';
+import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import type { Routine } from '@/types/workout';
 
 export default function RoutinesPage() {
   const router = useRouter();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
+  const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
   const folders = useLiveQuery(() => db.routineFolders.orderBy('order').toArray(), [], []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(25).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
     [],
     [],
   );
@@ -39,7 +41,7 @@ export default function RoutinesPage() {
     setEditorOpen(true);
   };
 
-  const handleStartRoutine = async (routine: Routine) => {
+  const launchRoutine = async (routine: Routine) => {
     const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
     const draft = startWorkoutFromRoutine(routine, {
       gymId: effectiveSettings.activeGymId,
@@ -48,6 +50,15 @@ export default function RoutinesPage() {
     });
     await db.activeWorkout.put(draft);
     router.push('/workout');
+  };
+
+  const handleStartRoutine = async (routine: Routine) => {
+    const existing = await db.activeWorkout.get('current');
+    if (existing) {
+      setPendingRoutine(routine);
+      return;
+    }
+    await launchRoutine(routine);
   };
 
   return (
@@ -83,6 +94,22 @@ export default function RoutinesPage() {
         initialRoutine={editingRoutine}
         bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setEditorOpen(false)}
+      />
+
+      <ActiveSessionConflictDialog
+        open={Boolean(pendingRoutine)}
+        targetLabel={pendingRoutine?.name ?? ''}
+        onResume={() => {
+          setPendingRoutine(null);
+          router.push('/workout');
+        }}
+        onReplace={async () => {
+          if (!pendingRoutine) return;
+          const target = pendingRoutine;
+          setPendingRoutine(null);
+          await launchRoutine(target);
+        }}
+        onClose={() => setPendingRoutine(null)}
       />
     </div>
   );

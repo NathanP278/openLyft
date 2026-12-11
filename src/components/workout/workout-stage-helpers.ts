@@ -1,7 +1,9 @@
 import { generateId } from '@/lib/db/openlift-db';
-import { formatWeight, type WeightUnit } from '@/lib/units';
+import { formatWeight, round2, type WeightUnit } from '@/lib/units';
+import { updateSetValue } from '@/lib/workout/session-engine';
 import type { PreviousSetHint } from '@/components/workout/set-row';
 import type { CatalogExercise } from '@/types/exercise';
+import type { EffortScale } from '@/types/settings';
 import type { ActiveWorkoutDraft, WorkoutSession } from '@/types/workout';
 
 export function buildPrevHintsMap(
@@ -16,7 +18,13 @@ export function buildPrevHintsMap(
       if (doneSets.length > 0) {
         map.set(
           ex.exerciseId,
-          doneSets.map((s) => ({ weightKg: s.weightKg, reps: s.reps })),
+          doneSets.map((s) => {
+            if (s.sides) {
+              const base = s.sides.L.weightKg != null ? s.sides.L : s.sides.R;
+              return { weightKg: base.weightKg ?? null, reps: base.reps ?? null };
+            }
+            return { weightKg: s.weightKg, reps: s.reps };
+          }),
         );
       }
     }
@@ -33,8 +41,14 @@ export function formatNextSetSummary(
     const idx = ex.sets.findIndex((s) => !s.done);
     if (idx !== -1) {
       const s = ex.sets[idx];
-      const w = s.weightKg != null ? ` · ${formatWeight(s.weightKg, unit)}` : '';
-      const r = s.reps != null ? ` × ${s.reps}` : '';
+      const weightKg = s.sides
+        ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null)
+        : (s.weightKg ?? null);
+      const reps = s.sides
+        ? (s.sides.L.reps ?? s.sides.R.reps ?? null)
+        : (s.reps ?? null);
+      const w = weightKg != null ? ` · ${formatWeight(weightKg, unit)}` : '';
+      const r = reps != null ? ` × ${reps}` : '';
       return `${ex.nameSnapshot} · Set ${idx + 1}${w}${r}`;
     }
   }
@@ -84,9 +98,16 @@ export function appendSetToExercise(
     id: generateId('set'),
     phase: 'work' as const,
     type: 'normal' as const,
-    weightKg: last?.weightKg ?? null,
-    reps: last?.reps ?? 10,
+    weightKg: last?.sides ? null : (last?.weightKg ?? null),
+    reps: last?.sides ? null : (last?.reps ?? 10),
     done: false,
+    halfDone: false,
+    sides: last?.sides
+      ? {
+          L: { ...last.sides.L, done: false, weightOrigin: 'plan' as const },
+          R: { ...last.sides.R, done: false, weightOrigin: 'plan' as const },
+        }
+      : null,
     restSecOverride: last?.restSecOverride ?? null,
     weightOrigin: 'plan' as const,
   };
@@ -128,7 +149,19 @@ export function duplicateSetInExercise(
   const ex = draft.exercises[exIdx];
   const src = ex?.sets[setIdx];
   if (!ex || !src) return draft;
-  const copy = { ...src, id: generateId('set'), done: false, completedAt: null };
+  const copy = {
+    ...src,
+    id: generateId('set'),
+    done: false,
+    halfDone: false,
+    completedAt: null,
+    sides: src.sides
+      ? {
+          L: { ...src.sides.L, done: false },
+          R: { ...src.sides.R, done: false },
+        }
+      : null,
+  };
   const nextSets = [...ex.sets];
   nextSets.splice(setIdx + 1, 0, copy);
   return {
@@ -138,4 +171,95 @@ export function duplicateSetInExercise(
     ),
     updatedAt: now,
   };
+}
+
+export function applyPrevHintToSet(
+  draft: ActiveWorkoutDraft,
+  exIdx: number,
+  setIdx: number,
+  hint: PreviousSetHint | undefined,
+): ActiveWorkoutDraft {
+  const set = draft.exercises[exIdx]?.sets[setIdx];
+  if (!hint || !set) return draft;
+  const patch = { weightKg: hint.weightKg ?? null, reps: hint.reps ?? null };
+  if (set.sides) {
+    const afterL = updateSetValue(draft, exIdx, setIdx, patch, { cascade: true, side: 'L' });
+    return updateSetValue(afterL, exIdx, setIdx, patch, { cascade: true, side: 'R' });
+  }
+  return updateSetValue(draft, exIdx, setIdx, patch, { cascade: true });
+}
+
+export function applyKeypadValueToSet(
+  draft: ActiveWorkoutDraft,
+  target: { exIdx: number; setIdx: number; field: 'weightKg' | 'reps' | 'rir'; side?: 'L' | 'R' },
+  value: number | null,
+  effortScale: EffortScale,
+): ActiveWorkoutDraft {
+  let canonical = value;
+  if (target.field === 'rir' && value !== null) {
+    const rawRir = effortScale === 'rpe' ? 10 - value : value;
+    canonical = round2(Math.max(0, Math.min(5, rawRir)));
+  }
+  return updateSetValue(
+    draft,
+    target.exIdx,
+    target.setIdx,
+    { [target.field]: canonical },
+    { cascade: target.field === 'weightKg' || target.field === 'reps', side: target.side },
+  );
+}
+
+export function removeSetFromExercise(
+  draft: ActiveWorkoutDraft,
+  exIdx: number,
+  setIdx: number,
+): ActiveWorkoutDraft {
+  return {
+    ...draft,
+    exercises: draft.exercises.map((e, i) =>
+      i === exIdx ? { ...e, sets: e.sets.filter((_, j) => j !== setIdx) } : e,
+    ),
+    updatedAt: Date.now(),
+  };
+}
+
+export function removeExerciseFromDraft(
+  draft: ActiveWorkoutDraft,
+  exIdx: number,
+): ActiveWorkoutDraft {
+  return {
+    ...draft,
+    exercises: draft.exercises.filter((_, i) => i !== exIdx),
+    updatedAt: Date.now(),
+  };
+}
+
+export function updateExerciseUnitSnapshot(
+  draft: ActiveWorkoutDraft,
+  exIdx: number,
+  unit: WeightUnit,
+): ActiveWorkoutDraft {
+  return {
+    ...draft,
+    exercises: draft.exercises.map((e, i) => (i === exIdx ? { ...e, unitSnapshot: unit } : e)),
+    updatedAt: Date.now(),
+  };
+}
+
+export function resolveKeypadDisplayValue(
+  draft: ActiveWorkoutDraft,
+  target: { exIdx: number; setIdx: number; field: 'weightKg' | 'reps' | 'rir'; side?: 'L' | 'R' } | null,
+  effortScale: EffortScale,
+): number | null {
+  if (!target) return null;
+  const set = draft.exercises[target.exIdx]?.sets[target.setIdx];
+  if (!set) return null;
+  const raw =
+    target.side && set.sides
+      ? (set.sides[target.side][target.field] ?? null)
+      : (set[target.field] ?? null);
+  if (target.field === 'rir' && effortScale === 'rpe' && raw !== null) {
+    return round2(10 - raw);
+  }
+  return raw;
 }

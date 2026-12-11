@@ -350,4 +350,90 @@ describe('active workout session engine & training-day materializer', () => {
     expect(muscleDraft.exercises[0].exerciseId).toBe('barbell-bench-press');
     expect(muscleDraft.exercises[0].sets).toHaveLength(3);
   });
+
+  it('cascades unilateral sides edits skipping manual sides, suppresses timer when sideRestSec=0, and coalesces mid-swap routine diff', () => {
+    const uniDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 0,
+      pausedSec: 0,
+      name: 'Legs',
+      updatedAt: 0,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'bulgarian-split-squat',
+          nameSnapshot: 'BSS',
+          sets: [
+            {
+              id: 's1', phase: 'work', type: 'normal', done: false,
+              sides: {
+                L: { weightKg: 20, reps: 10, done: false, weightOrigin: 'plan' },
+                R: { weightKg: 20, reps: 10, done: false, weightOrigin: 'plan' },
+              },
+            },
+            {
+              id: 's2', phase: 'work', type: 'normal', done: false,
+              sides: {
+                L: { weightKg: 20, reps: 10, done: false, weightOrigin: 'plan' },
+                R: { weightKg: 20, reps: 10, done: false, weightOrigin: 'manual' },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const cascaded = updateSetValue(uniDraft, 0, 0, { weightKg: 24 }, { cascade: true, side: 'L' });
+    expect(cascaded.exercises[0].sets[1].sides?.L.weightKg).toBe(24);
+    expect(cascaded.exercises[0].sets[1].sides?.R.weightKg).toBe(20);
+
+    // sideRestSec === 0 must not trigger a rest timer
+    const zeroRest = toggleSetDone(cascaded, 0, 0, { side: 'L', sideRestSec: 0, now: 500 });
+    expect(zeroRest.isSwitchSides).toBe(true);
+    expect(zeroRest.triggerRestSec).toBeNull();
+
+    // Coalescing mid-exercise swap in computeRoutineDiff preserves 4-set slot count
+    const baseRoutine: Routine = {
+      id: 'r1',
+      name: 'Chest',
+      order: 0,
+      slots: [
+        { id: 'slot1', exerciseId: 'flat-bench-cable-fly', nameSnapshot: 'Cable Fly', sets: 4, targetWeightKg: null },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const swappedDraft = swapActiveExercise(
+      {
+        id: 'current',
+        date: '2026-12-11',
+        startedAt: 0,
+        pausedSec: 0,
+        name: 'Chest',
+        routineId: 'r1',
+        updatedAt: 0,
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'flat-bench-cable-fly',
+            nameSnapshot: 'Cable Fly',
+            sets: [
+              { id: 's1', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: true },
+              { id: 's2', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: true },
+              { id: 's3', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: false },
+              { id: 's4', phase: 'work', type: 'normal', weightKg: 15, reps: 12, done: false },
+            ],
+          },
+        ],
+      },
+      0,
+      { exerciseId: 'dumbbell-fly', name: 'Dumbbell Fly' },
+    );
+
+    const diff = computeRoutineDiff(swappedDraft, baseRoutine);
+    expect(diff.updatedRoutine.slots).toHaveLength(1);
+    expect(diff.updatedRoutine.slots[0].exerciseId).toBe('dumbbell-fly');
+    expect(diff.updatedRoutine.slots[0].sets).toBe(4);
+  });
 });

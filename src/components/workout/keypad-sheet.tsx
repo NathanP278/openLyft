@@ -79,13 +79,15 @@ function KeypadSheetInner({
     }
 
     const step =
-      mode === 'weight' ? (activeUnit === 'lb' ? 5 : 2.5) : 1;
+      mode === 'weight' ? (activeUnit === 'lb' ? 5 : 2.5) : mode === 'rir' ? 0.5 : 1;
     const next = Math.max(0, round2(numericValue + direction * step));
     setRaw(String(next));
   };
 
+  const allowDecimal = mode === 'weight' || mode === 'rir';
+
   const appendKey = (key: string) => {
-    if (key === '.' && (mode !== 'weight' || raw.includes('.'))) return;
+    if (key === '.' && (!allowDecimal || raw.includes('.'))) return;
     if (raw.length >= 6) return;
     setRaw((prev) => (prev === '0' && key !== '.' ? key : `${prev}${key}`));
   };
@@ -192,7 +194,7 @@ function KeypadSheetInner({
           ))}
           <button
             type="button"
-            disabled={mode !== 'weight'}
+            disabled={!allowDecimal}
             onClick={() => appendKey('.')}
             className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold disabled:opacity-30"
           >

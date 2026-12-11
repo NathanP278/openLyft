@@ -2,9 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { useTimerStore } from '@/lib/pwa/timer-store';
+import { getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
-import { formatClockMs } from '@/components/workout/rest-bar';
+import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
 
 const HOLD_UNLOCK_MS = 800;
 
@@ -18,7 +18,6 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
   const mode = useTimerStore((s) => s.mode);
   const endsAt = useTimerStore((s) => s.endsAt);
   const label = useTimerStore((s) => s.label);
-  const evaluateTick = useTimerStore((s) => s.evaluateTick);
 
   const [display, setDisplay] = useState('Ready');
   const [holdPct, setHoldPct] = useState(0);
@@ -49,15 +48,15 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
         setDisplay('Ready');
         return;
       }
-      const tick = evaluateTick(Date.now());
+      const snap = getTimerSnapshot({ mode, endsAt }, Date.now());
       setDisplay(
-        tick.expired ? `+${formatClockMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs),
+        snap.expired ? `+${formatOvertimeMs(snap.overtimeMs)}` : formatClockMs(snap.remainingMs),
       );
     };
     update();
     const id = window.setInterval(update, 250);
     return () => window.clearInterval(id);
-  }, [open, mode, endsAt, evaluateTick]);
+  }, [open, mode, endsAt]);
 
   const stopHold = () => {
     if (holdTimerRef.current !== null) {

@@ -12,6 +12,30 @@ export interface TimerTickResult {
   expired: boolean;
 }
 
+export interface TimerSnapshot {
+  remainingMs: number;
+  overtimeMs: number;
+  expired: boolean;
+}
+
+/**
+ * Pure read-only snapshot for display consumers (e.g. PocketLock) that must NOT
+ * consume the one-shot chime handled by RestBar's `evaluateTick`.
+ */
+export function getTimerSnapshot(
+  state: Pick<TimerState, 'mode' | 'endsAt'>,
+  now: number = Date.now(),
+): TimerSnapshot {
+  if (state.mode === 'idle' || state.endsAt === null) {
+    return { remainingMs: 0, overtimeMs: 0, expired: false };
+  }
+  const diff = state.endsAt - now;
+  if (diff > 0) {
+    return { remainingMs: diff, overtimeMs: 0, expired: false };
+  }
+  return { remainingMs: 0, overtimeMs: -diff, expired: true };
+}
+
 interface TimerState {
   mode: TimerMode;
   endsAt: number | null;

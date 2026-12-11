@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WorkoutStage } from '@/components/workout/workout-stage';
 import { PocketLock } from '@/components/workout/pocket-lock';
+import { RestBar } from '@/components/workout/rest-bar';
 import { useTimerStore } from '@/lib/pwa/timer-store';
+import * as soundLib from '@/lib/pwa/sound';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { cacheDb, db } from '@/lib/db/openlift-db';
 import { TrainingDaySchema, WorkoutSessionSchema } from '@/lib/db/backup';
 import type { ActiveWorkoutDraft, WorkoutSession } from '@/types/workout';
@@ -142,5 +145,48 @@ describe('WorkoutStage & PocketLock integration', () => {
     const overlay = screen.getByTestId('oled-pocket-lock');
     expect(overlay.textContent).toContain('Bench Press · Set 3 · 80 kg × 8');
     expect(screen.getByRole('button', { name: /hold to unlock/i })).toBeTruthy();
+  });
+
+  it('does not let PocketLock steal the one-shot rest chime from RestBar', () => {
+    const chimeSpy = vi.spyOn(soundLib, 'playRestChime').mockImplementation(() => {});
+    const now = Date.now();
+    // Already 200ms past expiry (within LATE_END_MS = 2500)
+    useTimerStore.getState().startRest(1, 'Rest', now - 1200);
+
+    // Mount PocketLock FIRST so its effect runs before RestBar
+    render(
+      <>
+        <PocketLock open nextSetSummary="Next set" onUnlock={() => {}} />
+        <RestBar />
+      </>,
+    );
+
+    expect(chimeSpy).toHaveBeenCalledTimes(1);
+    chimeSpy.mockRestore();
+  });
+
+  it('round-trips RPE 8 (rir=2) through KeypadSheet without corrupting stored effort', async () => {
+    await db.userSettings.put({
+      ...createDefaultUserSettings(100),
+      effortScale: 'rpe',
+      modules: { ...createDefaultUserSettings(100).modules, effort: true },
+    });
+    const cur = (await db.activeWorkout.get('current'))!;
+    cur.exercises[0].sets[0].rir = 2; // RPE 8
+    await db.activeWorkout.put(cur);
+
+    render(<WorkoutStage />);
+
+    const rpeBtn = await screen.findByRole('button', { name: /set 1 rpe/i });
+    expect(rpeBtn.textContent).toBe('8');
+    fireEvent.click(rpeBtn);
+
+    const doneBtn = await screen.findByRole('button', { name: /^done$/i });
+    fireEvent.click(doneBtn);
+
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets[0].rir).toBe(2);
+    });
   });
 });

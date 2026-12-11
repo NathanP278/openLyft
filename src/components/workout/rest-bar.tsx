@@ -12,13 +12,22 @@ export function formatClockMs(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+export function formatOvertimeMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export interface RestBarProps {
   respectSilentSwitch?: boolean;
+  onAdjustTimer?: (endsAt: number, durationSec: number) => void;
   onClearTimer?: () => void;
 }
 
 export function RestBar({
   respectSilentSwitch = true,
+  onAdjustTimer,
   onClearTimer,
 }: RestBarProps) {
   const mode = useTimerStore((s) => s.mode);
@@ -66,6 +75,14 @@ export function RestBar({
         Math.max(0, ((durationSec * 1000 - tick.remainingMs) / Math.max(1, durationSec * 1000)) * 100),
       );
 
+  const handleAdjust = (deltaSec: number) => {
+    adjustTimer(deltaSec);
+    const next = useTimerStore.getState();
+    if (next.endsAt !== null) {
+      onAdjustTimer?.(next.endsAt, next.durationSec);
+    }
+  };
+
   const handleSkip = () => {
     skipTimer();
     onClearTimer?.();
@@ -88,21 +105,21 @@ export function RestBar({
               tick.expired ? 'text-amber-400' : 'text-foreground'
             }`}
           >
-            {tick.expired ? `+${formatClockMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs)}
+            {tick.expired ? `+${formatOvertimeMs(tick.overtimeMs)}` : formatClockMs(tick.remainingMs)}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => adjustTimer(-15)}
+            onClick={() => handleAdjust(-15)}
             className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
           >
             -15s
           </button>
           <button
             type="button"
-            onClick={() => adjustTimer(15)}
+            onClick={() => handleAdjust(15)}
             className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
           >
             +15s

@@ -6,20 +6,29 @@ import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Activity, ChevronRight } from 'lucide-react';
 import { db } from '@/lib/db/openlift-db';
+import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { useTimerStore } from '@/lib/pwa/timer-store';
-import { formatClockMs } from '@/components/workout/rest-bar';
+import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
 
 export function LiveSessionPill() {
   const pathname = usePathname() ?? '/';
   const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
   const timerMode = useTimerStore((s) => s.mode);
   const timerEndsAt = useTimerStore((s) => s.endsAt);
+  const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
 
   const [nowMs, setNowMs] = useState(0);
 
   const isWorkoutRoute =
     pathname === '/workout' || pathname.startsWith('/workout/');
   const visible = Boolean(activeDraft) && !isWorkoutRoute;
+
+  useEffect(() => {
+    if (!activeDraft) return;
+    if (useTimerStore.getState().mode === 'idle' && (activeDraft.restEndsAt || activeDraft.holdEndsAt)) {
+      hydrateFromDraft(activeDraft);
+    }
+  }, [activeDraft, hydrateFromDraft]);
 
   useEffect(() => {
     if (!visible) return;
@@ -31,13 +40,8 @@ export function LiveSessionPill() {
 
   if (!visible || !activeDraft) return null;
 
-  const elapsedSec =
-    nowMs > 0
-      ? Math.max(
-          0,
-          Math.round((nowMs - activeDraft.startedAt) / 1000) - activeDraft.pausedSec,
-        )
-      : 0;
+  const { durationSec: elapsedSec } =
+    nowMs > 0 ? computeActiveDurationSec(activeDraft, nowMs) : { durationSec: 0 };
   const elapsedMin = Math.floor(elapsedSec / 60);
   const elapsedRem = elapsedSec % 60;
 
@@ -45,8 +49,8 @@ export function LiveSessionPill() {
     timerMode !== 'idle' && timerEndsAt && nowMs > 0
       ? timerEndsAt > nowMs
         ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
-        : `Rest +${formatClockMs(nowMs - timerEndsAt)}`
-      : `${elapsedMin}:${String(elapsedRem).padStart(2, '0')}`;
+        : `Rest +${formatOvertimeMs(nowMs - timerEndsAt)}`
+      : `${activeDraft.pausedAt ? 'Paused ' : ''}${elapsedMin}:${String(elapsedRem).padStart(2, '0')}`;
 
   return (
     <div

@@ -112,8 +112,11 @@ export default function ExercisesPage() {
     const trimmed = customName.trim();
     if (!trimmed) return;
     const now = Date.now();
+    const baseSlug = `custom-${trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || generateId('ex')}`;
+    const existing = await db.customExercises.get(baseSlug);
+    const slug = existing ? `${baseSlug}-${generateId().slice(0, 6)}` : baseSlug;
     const record: CustomExercise = {
-      id: `custom-${trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || generateId('ex')}`,
+      id: slug,
       name: trimmed,
       aliases: [],
       instructions: [],

@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LATE_END_MS, useTimerStore } from '@/lib/pwa/timer-store';
+import { LATE_END_MS, getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
 import { playRestChime, resetAudioForTests } from '@/lib/pwa/sound';
 import {
   acquireWakeLock,
@@ -8,12 +9,26 @@ import {
   resetWakeLockForTests,
 } from '@/lib/pwa/wakelock';
 import {
+  buildVapidAuthHeader,
   cancelRestPush,
   getScheduledPushCount,
+  isAllowedPushEndpoint,
   isWebPushSupported,
   scheduleRestPush,
 } from '@/lib/pwa/push-server';
 import { GET as getPushStatus } from '@/app/api/push/status/route';
+
+function generateBase64UrlVapidKeys(): { publicKey: string; privateKey: string } {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+  });
+  const pubJwk = publicKey.export({ format: 'jwk' });
+  const privJwk = privateKey.export({ format: 'jwk' });
+  const x = Buffer.from(pubJwk.x!, 'base64url');
+  const y = Buffer.from(pubJwk.y!, 'base64url');
+  const uncompressedPub = Buffer.concat([Buffer.from([0x04]), x, y]).toString('base64url');
+  return { publicKey: uncompressedPub, privateKey: privJwk.d! };
+}
 
 describe('PWA gym-floor gauntlet', () => {
   beforeEach(async () => {
@@ -31,30 +46,33 @@ describe('PWA gym-floor gauntlet', () => {
     delete process.env.VAPID_PRIVATE_KEY;
     delete process.env.VAPID_SUBJECT;
     delete process.env.OPENLIFT_LOCAL_ONLY;
+    delete process.env.PUSH_ALLOWED_HOSTS;
   });
 
-  it('suppresses late chime when waking >2.5s after restEndsAt and reports clean overtime (Review Focus #1)', () => {
+  it('suppresses late chime when waking >2.5s after restEndsAt and keeps getTimerSnapshot read-only (Review Focus #1)', () => {
     useTimerStore.getState().startRest(60, 'Rest', 10_000);
     const before = useTimerStore.getState().evaluateTick(40_000);
     expect(before.remainingMs).toBe(30_000);
     expect(before.overtimeMs).toBe(0);
     expect(before.shouldChime).toBe(false);
 
+    // Display-only snapshot at expiry must NOT steal the one-shot chime
+    const snap = getTimerSnapshot(useTimerStore.getState(), 70_200);
+    expect(snap.expired).toBe(true);
+    expect(snap.overtimeMs).toBe(200);
+
     const onTime = useTimerStore.getState().evaluateTick(70_500);
     expect(onTime.shouldChime).toBe(true);
     expect(onTime.overtimeMs).toBe(500);
 
-    // Second tick for the same expired timer does not double-chime
     const repeat = useTimerStore.getState().evaluateTick(71_000);
     expect(repeat.shouldChime).toBe(false);
 
-    // Waking up after > LATE_END_MS suppresses the startling late chime
     useTimerStore.getState().startRest(60, 'Rest', 10_000);
     const late = useTimerStore.getState().evaluateTick(70_000 + LATE_END_MS + 5000);
     expect(late.shouldChime).toBe(false);
     expect(late.overtimeMs).toBe(LATE_END_MS + 5000);
 
-    // Adjusting timer shifts endsAt and allows future expiration chime again
     useTimerStore.getState().startRest(30, 'Rest', 10_000);
     useTimerStore.getState().adjustTimer(15, 10_000);
     expect(useTimerStore.getState().endsAt).toBe(55_000);
@@ -73,7 +91,7 @@ describe('PWA gym-floor gauntlet', () => {
     expect(audioSession.type).toBe('ambient');
   });
 
-  it('reference-counts screen Wake Lock across holders and re-acquires on visibilitychange', async () => {
+  it('reference-counts screen Wake Lock across holders', async () => {
     const release = vi.fn(async () => {});
     const request = vi.fn(async () => ({
       released: false,
@@ -87,20 +105,27 @@ describe('PWA gym-floor gauntlet', () => {
     expect(getWakeLockHolderCount()).toBe(2);
     expect(request).toHaveBeenCalledTimes(1);
 
-    // Releasing one holder keeps the lock alive
     await releaseWakeLock('pocket-lock');
     expect(getWakeLockHolderCount()).toBe(1);
     expect(release).not.toHaveBeenCalled();
 
-    // Releasing the final holder releases the sentinel
     await releaseWakeLock('workout');
     expect(getWakeLockHolderCount()).toBe(0);
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it('gates Web Push strictly off on Vercel serverless and manages superseding timers when self-hosted', async () => {
-    process.env.VAPID_PUBLIC_KEY = 'test-pub';
-    process.env.VAPID_PRIVATE_KEY = 'test-priv';
+  it('validates push endpoints against SSRF, signs standard base64url VAPID keys, and gates Vercel off', async () => {
+    expect(isAllowedPushEndpoint('https://127.0.0.1/push')).toBe(false);
+    expect(isAllowedPushEndpoint('https://169.254.169.254/latest/meta-data')).toBe(false);
+    expect(isAllowedPushEndpoint('https://localhost:8080/hook')).toBe(false);
+    expect(isAllowedPushEndpoint('https://evil.example.com/steal')).toBe(false);
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc123')).toBe(true);
+    expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/xyz')).toBe(true);
+    expect(isAllowedPushEndpoint('https://web.push.apple.com/Q12345')).toBe(true);
+
+    const keys = generateBase64UrlVapidKeys();
+    process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+    process.env.VAPID_PRIVATE_KEY = keys.privateKey;
     process.env.VAPID_SUBJECT = 'mailto:admin@example.com';
 
     process.env.VERCEL = '1';
@@ -111,14 +136,16 @@ describe('PWA gym-floor gauntlet', () => {
     delete process.env.VERCEL;
     expect(isWebPushSupported()).toBe(true);
     const selfHostRes = await getPushStatus();
-    expect(await selfHostRes.json()).toEqual({ supported: true, publicKey: 'test-pub' });
+    expect(await selfHostRes.json()).toEqual({ supported: true, publicKey: keys.publicKey });
+
+    const authHeader = buildVapidAuthHeader('https://fcm.googleapis.com/fcm/send/abc123');
+    expect(authHeader).toMatch(/^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=/);
 
     vi.useFakeTimers();
     const s1 = scheduleRestPush('dev-1', Date.now() + 60_000, 'Rest over', 'Next set');
     expect(s1.scheduled).toBe(true);
     expect(getScheduledPushCount()).toBe(1);
 
-    // Superseding schedule for same device replaces previous timeout (count remains 1)
     const s2 = scheduleRestPush('dev-1', Date.now() + 90_000, 'Rest over', 'Updated');
     expect(s2.scheduled).toBe(true);
     expect(getScheduledPushCount()).toBe(1);
