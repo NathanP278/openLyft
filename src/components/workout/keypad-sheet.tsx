@@ -1,0 +1,237 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Delete, Minus, Plus, X } from 'lucide-react';
+import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
+
+export interface KeypadSheetProps {
+  open: boolean;
+  label: string;
+  mode: 'weight' | 'reps' | 'rir';
+  initialValue: number | null;
+  unit: WeightUnit;
+  stepValuesKg?: number[];
+  onChangeUnit?: (nextUnit: WeightUnit) => void;
+  onConfirm: (value: number | null) => void;
+  onClose: () => void;
+}
+
+function formatInitial(
+  value: number | null,
+  mode: 'weight' | 'reps' | 'rir',
+  unit: WeightUnit,
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '';
+  if (mode === 'weight') {
+    return String(round2(unit === 'lb' ? kgToLb(value) : value));
+  }
+  return String(value);
+}
+
+export function KeypadSheet(props: KeypadSheetProps) {
+  if (!props.open) return null;
+  return (
+    <KeypadSheetInner
+      key={`${props.label}-${props.mode}-${props.initialValue ?? 'empty'}`}
+      {...props}
+    />
+  );
+}
+
+function KeypadSheetInner({
+  label,
+  mode,
+  initialValue,
+  unit,
+  stepValuesKg,
+  onChangeUnit,
+  onConfirm,
+  onClose,
+}: KeypadSheetProps) {
+  const [activeUnit, setActiveUnit] = useState<WeightUnit>(unit);
+  const [raw, setRaw] = useState<string>(() =>
+    formatInitial(initialValue, mode, unit),
+  );
+
+  const numericValue = raw === '' ? 0 : Number(raw);
+
+  const handleToggleUnit = () => {
+    const nextUnit: WeightUnit = activeUnit === 'kg' ? 'lb' : 'kg';
+    if (raw !== '' && Number.isFinite(numericValue)) {
+      const converted =
+        nextUnit === 'lb' ? kgToLb(numericValue) : lbToKg(numericValue);
+      setRaw(String(round2(converted)));
+    }
+    setActiveUnit(nextUnit);
+    onChangeUnit?.(nextUnit);
+  };
+
+  const handleStep = (direction: -1 | 1) => {
+    if (mode === 'weight' && stepValuesKg && stepValuesKg.length > 0) {
+      const currentKg = activeUnit === 'lb' ? lbToKg(numericValue) : numericValue;
+      const sorted = [...stepValuesKg].sort((a, b) => a - b);
+      const nextKg =
+        direction > 0
+          ? (sorted.find((v) => v > currentKg + 0.01) ?? sorted[sorted.length - 1])
+          : ([...sorted].reverse().find((v) => v < currentKg - 0.01) ?? sorted[0]);
+      setRaw(String(round2(activeUnit === 'lb' ? kgToLb(nextKg) : nextKg)));
+      return;
+    }
+
+    const step =
+      mode === 'weight' ? (activeUnit === 'lb' ? 5 : 2.5) : 1;
+    const next = Math.max(0, round2(numericValue + direction * step));
+    setRaw(String(next));
+  };
+
+  const appendKey = (key: string) => {
+    if (key === '.' && (mode !== 'weight' || raw.includes('.'))) return;
+    if (raw.length >= 6) return;
+    setRaw((prev) => (prev === '0' && key !== '.' ? key : `${prev}${key}`));
+  };
+
+  const handleBackspace = () => {
+    setRaw((prev) => prev.slice(0, -1));
+  };
+
+  const handleDone = () => {
+    if (raw.trim() === '') {
+      onConfirm(null);
+      onClose();
+      return;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      onClose();
+      return;
+    }
+    const canonical =
+      mode === 'weight' && activeUnit === 'lb'
+        ? round2(lbToKg(parsed))
+        : round2(parsed);
+    onConfirm(canonical);
+    onClose();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/50"
+      onClick={onClose}
+    >
+      <div
+        className="surface-elevated-sheet w-full max-w-md rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {label}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {mode === 'weight' ? (
+              <button
+                type="button"
+                onClick={handleToggleUnit}
+                className="touch-target px-3 py-1 rounded-full liquid-pill-glass text-xs font-semibold uppercase text-cobalt"
+              >
+                {activeUnit}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close keypad"
+              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Display + Stepper */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Decrease value"
+            onClick={() => handleStep(-1)}
+            className="touch-target w-12 h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+          >
+            <Minus className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <div className="liquid-input-well flex-1 h-12 rounded-2xl flex items-center justify-center text-2xl font-bold tabular-nums text-foreground">
+            {raw === '' ? '0' : raw}
+            {mode === 'weight' ? (
+              <span className="ml-1.5 text-xs font-medium text-muted-foreground">
+                {activeUnit}
+              </span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            aria-label="Increase value"
+            onClick={() => handleStep(1)}
+            className="touch-target w-12 h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+          >
+            <Plus className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* 3x4 Numeric Keypad */}
+        <div className="grid grid-cols-3 gap-2">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+            <button
+              key={digit}
+              type="button"
+              onClick={() => appendKey(digit)}
+              className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold tabular-nums text-foreground"
+            >
+              {digit}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={mode !== 'weight'}
+            onClick={() => appendKey('.')}
+            className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold disabled:opacity-30"
+          >
+            .
+          </button>
+          <button
+            type="button"
+            onClick={() => appendKey('0')}
+            className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold tabular-nums"
+          >
+            0
+          </button>
+          <button
+            type="button"
+            aria-label="Backspace"
+            onClick={handleBackspace}
+            className="touch-target h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+          >
+            <Delete className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="flex gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setRaw('')}
+            className="touch-target px-4 h-11 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            onClick={handleDone}
+            className="touch-target flex-1 h-11 rounded-full liquid-pill-primary text-sm font-semibold"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
