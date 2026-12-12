@@ -73,6 +73,16 @@ function formatCalendarDate(dateIso: string): string {
   return `${MONTH_SHORT[month - 1] ?? ''} ${day}, ${year}`.trim();
 }
 
+function formatDateWithRelative(
+  dateIso: string,
+  order: 'rel-first' | 'cal-first' = 'cal-first',
+): string {
+  const cal = formatCalendarDate(dateIso);
+  const rel = formatRelativeDate(dateIso);
+  if (rel === cal) return cal;
+  return order === 'rel-first' ? `${rel} · ${cal}` : `${cal} · ${rel}`;
+}
+
 function parseLocalDateMs(dateIso: string, fallbackMs: number): number {
   const parts = dateIso.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return fallbackMs;
@@ -756,15 +766,18 @@ function ExerciseDetailSheetBody({
                             ) : null}
                           </div>
                           <p className="text-xs text-muted-foreground tabular-nums truncate">
-                            {formatRelativeDate(latest.date)} · {formatCalendarDate(latest.date)} ·{' '}
+                            {formatDateWithRelative(latest.date, 'rel-first')} ·{' '}
                             {latest.workoutName}
                           </p>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 rounded-2xl bg-surface-sub/50 divide-y sm:divide-y-0 sm:divide-x divide-border/40 overflow-hidden tabular-nums">
+                      <div
+                        data-testid="recent-session-grid"
+                        className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-2xl bg-border/40 overflow-hidden tabular-nums"
+                      >
                         {recentTiles.map((tile) => (
-                          <div key={tile.label} className="p-2.5 space-y-1">
+                          <div key={tile.label} className="bg-surface-sub/80 p-2.5 space-y-1">
                             <p className="text-[11px] text-muted-foreground">{tile.label}</p>
                             <p className="text-sm font-bold text-foreground">{tile.value}</p>
                             <div className="flex items-center gap-1.5 flex-wrap min-h-[18px]">
@@ -849,8 +862,8 @@ function ExerciseDetailSheetBody({
                       {chartCoords.length > 0 ? (
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-                            <span>{formatMetricValue(maxVal, activeMetric, unit)}</span>
-                            <span>{formatMetricValue(minVal, activeMetric, unit)}</span>
+                            <span>Max {formatMetricValue(maxVal, activeMetric, unit)}</span>
+                            <span>Min {formatMetricValue(minVal, activeMetric, unit)}</span>
                           </div>
                           <svg
                             viewBox={`0 0 ${chartW} ${chartH}`}
@@ -940,30 +953,101 @@ function ExerciseDetailSheetBody({
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           All-Time PRs
                         </h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 rounded-2xl bg-surface-sub/50 divide-y sm:divide-y-0 sm:divide-x divide-border/40 text-center tabular-nums overflow-hidden">
-                          {[
-                            {
-                              label: 'Best e1RM',
-                              val: summary.bestE1rmKg ? formatWeight(summary.bestE1rmKg, unit) : '—',
-                            },
-                            {
-                              label: 'Heaviest',
-                              val: summary.heaviestWeightKg
-                                ? formatWeight(summary.heaviestWeightKg, unit)
-                                : '—',
-                            },
-                            {
-                              label: 'Best Session',
-                              val: summary.bestSessionVolumeKg
-                                ? formatWeight(summary.bestSessionVolumeKg, unit)
-                                : '—',
-                            },
-                            {
-                              label: 'Most Reps',
-                              val: summary.mostReps !== null ? String(summary.mostReps) : '—',
-                            },
-                          ].map((item) => (
-                            <div key={item.label} className="p-2.5">
+                        <div
+                          data-testid="all-time-prs-grid"
+                          className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-2xl bg-border/40 text-center tabular-nums overflow-hidden"
+                        >
+                          {(() => {
+                            if (displayMode === 'timed') {
+                              const bestHold = historyEntries.reduce<number | null>(
+                                (m, e) =>
+                                  e.bestDurationSec !== null && (m === null || e.bestDurationSec > m)
+                                    ? e.bestDurationSec
+                                    : m,
+                                null,
+                              );
+                              const bestTotalDur = historyEntries.reduce(
+                                (m, e) => Math.max(m, e.totalDurationSec),
+                                0,
+                              );
+                              const mostSets = historyEntries.reduce(
+                                (m, e) => Math.max(m, e.workingSets),
+                                0,
+                              );
+                              const bestDist = historyEntries.reduce(
+                                (m, e) => Math.max(m, e.totalDistanceM),
+                                0,
+                              );
+                              return [
+                                {
+                                  label: 'Best Hold',
+                                  val: bestHold !== null ? formatDuration(bestHold) : '—',
+                                },
+                                {
+                                  label: 'Best Session',
+                                  val: bestTotalDur > 0 ? formatDuration(bestTotalDur) : '—',
+                                },
+                                {
+                                  label: 'Most Sets',
+                                  val: mostSets > 0 ? String(mostSets) : '—',
+                                },
+                                bestDist > 0
+                                  ? { label: 'Best Distance', val: formatDistance(bestDist) }
+                                  : { label: 'Sessions', val: String(summary.sessionCount) },
+                              ];
+                            }
+                            if (displayMode === 'bodyweight') {
+                              const bestSessionReps = historyEntries.reduce(
+                                (m, e) => Math.max(m, e.totalReps),
+                                0,
+                              );
+                              const mostSets = historyEntries.reduce(
+                                (m, e) => Math.max(m, e.workingSets),
+                                0,
+                              );
+                              return [
+                                {
+                                  label: 'Most Reps',
+                                  val: summary.mostReps !== null ? String(summary.mostReps) : '—',
+                                },
+                                {
+                                  label: 'Best Session',
+                                  val: bestSessionReps > 0 ? `${bestSessionReps} reps` : '—',
+                                },
+                                {
+                                  label: 'Most Sets',
+                                  val: mostSets > 0 ? String(mostSets) : '—',
+                                },
+                                {
+                                  label: 'Sessions',
+                                  val: String(summary.sessionCount),
+                                },
+                              ];
+                            }
+                            return [
+                              {
+                                label: 'Best e1RM',
+                                val: summary.bestE1rmKg ? formatWeight(summary.bestE1rmKg, unit) : '—',
+                              },
+                              {
+                                label: 'Heaviest',
+                                val: summary.heaviestWeightKg
+                                  ? formatWeight(summary.heaviestWeightKg, unit)
+                                  : '—',
+                              },
+                              {
+                                label: 'Best Session',
+                                val: summary.bestSessionVolumeKg
+                                  ? formatWeight(summary.bestSessionVolumeKg, unit)
+                                  : '—',
+                              },
+                              {
+                                label: 'Most Reps',
+                                val: summary.mostReps !== null ? String(summary.mostReps) : '—',
+                              },
+                            ];
+                          })().map((item) => (
+                            <div key={item.label} className="bg-surface-sub/80 p-2.5">
                               <p className="text-[11px] text-muted-foreground">{item.label}</p>
                               <p className="text-sm font-bold text-foreground">{item.val}</p>
                             </div>
@@ -1058,7 +1142,7 @@ function ExerciseDetailSheetBody({
                                   ) : null}
                                 </div>
                                 <p className="text-[11px] text-muted-foreground tabular-nums">
-                                  {formatCalendarDate(entry.date)} · {formatRelativeDate(entry.date)}
+                                  {formatDateWithRelative(entry.date, 'cal-first')}
                                 </p>
                               </div>
                               <div className="text-right text-[11px] text-muted-foreground tabular-nums shrink-0">

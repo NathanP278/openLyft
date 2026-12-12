@@ -257,7 +257,7 @@ function RoutineEditorSheetInner({
                               type="button"
                               onClick={() => setInspectExerciseId(slot.exerciseId)}
                               aria-label={`Inspect ${slot.nameSnapshot}`}
-                              className="group inline-flex items-center gap-1 max-w-full text-left text-sm font-semibold text-foreground hover:text-cobalt transition-colors"
+                              className="touch-target py-0.5 group inline-flex items-center gap-1 max-w-full text-left text-sm font-semibold text-foreground hover:text-cobalt transition-colors"
                             >
                               <span className="truncate">{slot.nameSnapshot}</span>
                               <ChevronRight

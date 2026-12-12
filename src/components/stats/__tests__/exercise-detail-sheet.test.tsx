@@ -184,12 +184,23 @@ describe('ExerciseDetailSheet', () => {
       />,
     );
 
+    expect(screen.getByText(/Max\s+90 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/Min\s+60 kg/)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Volume' }));
     expect(screen.getByRole('button', { name: 'Volume' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Max\s+720 kg/)).toBeInTheDocument();
+    expect(screen.getByText(/Min\s+480 kg/)).toBeInTheDocument();
 
     // Timeframe filtering: default All shows 3 points, 3M narrows to 2 recent points
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByTestId('trend-chart-point')).toHaveLength(3);
+
+    // Stat grids use gap-px hairline dividers (never broken divide-y on 2x2 grids)
+    expect(screen.getByTestId('recent-session-grid').className).not.toContain('divide-y');
+    expect(screen.getByTestId('recent-session-grid').className).toContain('gap-px');
+    expect(screen.getByTestId('all-time-prs-grid').className).not.toContain('divide-y');
+    expect(screen.getByTestId('all-time-prs-grid').className).toContain('gap-px');
 
     fireEvent.click(screen.getByRole('button', { name: '3M' }));
     expect(screen.getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
@@ -240,6 +251,10 @@ describe('ExerciseDetailSheet', () => {
     );
     expect(screen.getByText('Best Duration')).toBeInTheDocument();
     expect(screen.getByText('Total Duration')).toBeInTheDocument();
+    const timedPrGrid = screen.getByTestId('all-time-prs-grid');
+    expect(timedPrGrid).toHaveTextContent('Best Hold');
+    expect(timedPrGrid).toHaveTextContent('1m 05s');
+    expect(timedPrGrid).not.toHaveTextContent('Best e1RM');
 
     const bwSessions: WorkoutSession[] = [
       {
@@ -273,6 +288,52 @@ describe('ExerciseDetailSheet', () => {
     );
     expect(screen.getByText('Best Set Reps')).toBeInTheDocument();
     expect(screen.getByText('Total Reps')).toBeInTheDocument();
+    const bwPrGrid = screen.getByTestId('all-time-prs-grid');
+    expect(bwPrGrid).toHaveTextContent('Most Reps');
+    expect(bwPrGrid).toHaveTextContent('20');
+    expect(bwPrGrid).not.toHaveTextContent('Best e1RM');
+    expect(bwPrGrid).not.toHaveTextContent('Heaviest');
+  });
+
+  it('does not duplicate the formatted date for sessions >= 30 days old in Summary or History', () => {
+    const oldTs = new Date(2025, 0, 10, 10, 0, 0).getTime();
+    const sessions: WorkoutSession[] = [
+      {
+        id: 'w-old-only',
+        date: '2025-01-10',
+        name: 'Winter Push',
+        startedAt: oldTs,
+        finishedAt: oldTs + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: oldTs,
+        updatedAt: oldTs + 600_000,
+        exercises: [
+          {
+            id: 'e-old-only',
+            exerciseId: 'bench',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [{ id: 's-old-only', phase: 'work', type: 'normal', weightKg: 80, reps: 5, done: true }],
+          },
+        ],
+      },
+    ];
+    render(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText(/Jan 10, 2025 · Winter Push/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Jan 10, 2025 · Jan 10, 2025/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /History \(1\)/ }));
+    expect(screen.getByText('Jan 10, 2025')).toBeInTheDocument();
+    expect(screen.queryByText(/Jan 10, 2025 · Jan 10, 2025/)).not.toBeInTheDocument();
   });
 
   it('toggles Working sets only, formats per-set ea and partials, paginates >20 sessions, and resets pagination on exerciseId change', () => {

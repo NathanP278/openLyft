@@ -169,6 +169,7 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     );
 
     const slotBtn = screen.getByRole('button', { name: /inspect barbell bench press/i });
+    expect(slotBtn.className).toContain('touch-target');
     fireEvent.click(slotBtn);
 
     const tablist = await screen.findByRole('tablist', { name: /exercise detail sections/i });
@@ -177,6 +178,19 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
 
     // Pressing Escape should close only ExerciseDetailSheet, keeping RoutineEditorSheet open
     fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('tablist', { name: /exercise detail sections/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit Routine' })).toBeInTheDocument();
+
+    // Reopen and close via backdrop click -> still keeps RoutineEditorSheet open
+    fireEvent.click(screen.getByRole('button', { name: /inspect barbell bench press/i }));
+    await screen.findByRole('tablist', { name: /exercise detail sections/i });
+    fireEvent.click(screen.getByRole('dialog', { name: 'Barbell Bench Press' }));
+
     await waitFor(() => {
       expect(
         screen.queryByRole('tablist', { name: /exercise detail sections/i }),
