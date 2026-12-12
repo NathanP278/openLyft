@@ -178,6 +178,43 @@ describe('reactive Local-Only store, RuntimeConfigProvider, and session check', 
     expect(isLocalOnlyMode()).toBe(true);
   });
 
+  it('re-rendering RuntimeConfigProvider with changed serverLocalOnly updates mounted subscribers reactively without React render-phase errors', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const { rerender } = render(
+      <RuntimeConfigProvider serverLocalOnly={true}>
+        <SiblingReader testId="dyn" />
+      </RuntimeConfigProvider>
+    );
+
+    expect(screen.getByTestId('dyn-local')).toHaveTextContent('true');
+    expect(screen.getByTestId('dyn-locked')).toHaveTextContent('true');
+
+    rerender(
+      <RuntimeConfigProvider serverLocalOnly={false}>
+        <SiblingReader testId="dyn" />
+      </RuntimeConfigProvider>
+    );
+
+    expect(screen.getByTestId('dyn-local')).toHaveTextContent('false');
+    expect(screen.getByTestId('dyn-locked')).toHaveTextContent('false');
+    expect(isServerLocalOnlyLocked()).toBe(false);
+
+    rerender(
+      <RuntimeConfigProvider serverLocalOnly={true}>
+        <SiblingReader testId="dyn" />
+      </RuntimeConfigProvider>
+    );
+
+    expect(screen.getByTestId('dyn-local')).toHaveTextContent('true');
+    expect(screen.getByTestId('dyn-locked')).toHaveTextContent('true');
+    expect(isServerLocalOnlyLocked()).toBe(true);
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    expect(consoleWarnSpy).not.toHaveBeenCalled();
+  });
+
   describe('disableLocalOnlyWithSessionCheck()', () => {
     it('clears storage key, probes /api/auth/sync-session, sets auth-locked when authRequired && !authenticated', async () => {
       setUserLocalOnly(true);

@@ -9,6 +9,7 @@ export interface LocalOnlyConfig {
 }
 
 let serverLocalOnlyFlag = false;
+let pendingServerFlagNotification = false;
 let fallbackUserLocalOnly = false;
 const listeners = new Set<() => void>();
 
@@ -28,10 +29,19 @@ export function isServerLocalOnlyEnv(): boolean {
   return parseBoolEnv(process.env.LOCAL_ONLY) || parseBoolEnv(process.env.NEXT_PUBLIC_LOCAL_ONLY);
 }
 
-export function setServerLocalOnlyFlag(enabled: boolean): void {
+export function seedServerLocalOnlyFlag(enabled: boolean): void {
   const next = Boolean(enabled);
   if (serverLocalOnlyFlag === next) return;
   serverLocalOnlyFlag = next;
+  pendingServerFlagNotification = true;
+}
+
+export function setServerLocalOnlyFlag(enabled: boolean): void {
+  const next = Boolean(enabled);
+  const changed = serverLocalOnlyFlag !== next;
+  if (!changed && !pendingServerFlagNotification) return;
+  serverLocalOnlyFlag = next;
+  pendingServerFlagNotification = false;
   emitChange();
 }
 
@@ -128,6 +138,7 @@ export function useLocalOnlyConfig(): LocalOnlyConfig {
 
 export function resetLocalOnlyStateForTests(): void {
   serverLocalOnlyFlag = false;
+  pendingServerFlagNotification = false;
   fallbackUserLocalOnly = false;
   if (typeof window !== 'undefined') {
     try {

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  isServerLocalOnlyLocked,
+  seedServerLocalOnlyFlag,
   setServerLocalOnlyFlag,
 } from '@/lib/config/local-only';
 
@@ -13,9 +13,10 @@ export function RuntimeConfigProvider({
   serverLocalOnly: boolean;
   children: React.ReactNode;
 }): React.ReactElement {
-  if (isServerLocalOnlyLocked() !== serverLocalOnly) {
-    setServerLocalOnlyFlag(serverLocalOnly);
-  }
+  useState(() => {
+    seedServerLocalOnlyFlag(serverLocalOnly);
+    return true;
+  });
 
   useEffect(() => {
     setServerLocalOnlyFlag(serverLocalOnly);
