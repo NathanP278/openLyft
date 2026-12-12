@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SyncUnlockCard } from '@/components/auth/sync-unlock-card';
-import { useLocalOnlyConfig } from '@/lib/config/local-only';
+import { isLocalOnlyMode, useLocalOnlyConfig } from '@/lib/config/local-only';
 import { disableLocalOnlyWithSessionCheck } from '@/lib/config/local-only-client';
 import {
   setSyncAuthLocked,
@@ -93,18 +93,29 @@ export function OnboardingStep1({
   }
 
   async function handleInlineUnlocked() {
+    setCheckingSession(true);
     setModeNote('Syncing your cloud data…');
     try {
-      await syncWithServer();
-    } catch {
-      // Allow user to proceed locally if sync transiently fails after unlock
+      try {
+        await syncWithServer();
+      } catch {
+        // Allow user to proceed locally if sync transiently fails after unlock
+      }
+      if (isLocalOnlyMode()) {
+        return;
+      }
+      if (!isRerun && (await hasReturningUserData())) {
+        if (isLocalOnlyMode()) {
+          return;
+        }
+        onReturningUserSynced();
+        return;
+      }
+      setModeNote('Cloud Sync unlocked.');
+      onHintsRefreshed();
+    } finally {
+      setCheckingSession(false);
     }
-    if (!isRerun && (await hasReturningUserData())) {
-      onReturningUserSynced();
-      return;
-    }
-    setModeNote('Cloud Sync unlocked.');
-    onHintsRefreshed();
   }
 
   return (

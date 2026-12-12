@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
@@ -35,6 +35,8 @@ import {
 import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
 import type { GoalPresetId, UserSettings } from '@/types/settings';
 import type { OpenSuiteHints } from '@/types/suite';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const STEP_META: Record<
   OnboardingStepNumber,
@@ -341,7 +343,7 @@ export function OnboardingWizard({
   ]);
 
   // Open / close native <dialog> via showModal() with jsdom fallback
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 

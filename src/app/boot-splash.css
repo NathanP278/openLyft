@@ -132,6 +132,7 @@
 }
 
 .boot-arc-sweep {
+  transform-box: fill-box;
   transform-origin: center;
   animation: boot-arc-sweep 1.35s linear infinite;
 }

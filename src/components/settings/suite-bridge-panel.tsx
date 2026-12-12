@@ -76,10 +76,11 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
 
   async function updateBridgePref(patch: Partial<UserSettings['suiteBridge']>) {
     const fresh = (await db.userSettings.get('active')) ?? settings;
+    const now = Date.now();
     await db.userSettings.put({
       ...fresh,
-      suiteBridge: { ...fresh.suiteBridge, ...patch },
-      updatedAt: Date.now(),
+      suiteBridge: { ...fresh.suiteBridge, enabled: true, ...patch },
+      updatedAt: Math.max(now, fresh.updatedAt + 1),
     });
   }
 

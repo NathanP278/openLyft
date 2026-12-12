@@ -216,4 +216,41 @@ describe('/settings page integration', () => {
       expect(syncCalls.length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('keeps explicit suiteBridge opt-out persisted across ensureDefaultSettings() for legacy partial-opt-in rows', async () => {
+    const existing = await ensureDefaultSettings();
+    await db.userSettings.put({
+      ...existing,
+      suiteBridge: {
+        enabled: false,
+        syncWeight: true,
+        pushTrainingDays: false,
+        lastSyncedAt: null,
+      },
+      updatedAt: Date.now(),
+    });
+
+    render(<SettingsPage />);
+
+    const syncWeightSwitch = await screen.findByLabelText(/sync bodyweight/i);
+    expect(syncWeightSwitch).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(syncWeightSwitch);
+
+    await waitFor(async () => {
+      const updated = await db.userSettings.get('active');
+      expect(updated?.suiteBridge.syncWeight).toBe(false);
+      expect(updated?.suiteBridge.pushTrainingDays).toBe(false);
+      expect(updated?.suiteBridge.enabled).toBe(true);
+    });
+
+    const afterBoot = await ensureDefaultSettings();
+    expect(afterBoot.suiteBridge.syncWeight).toBe(false);
+    expect(afterBoot.suiteBridge.pushTrainingDays).toBe(false);
+    expect(afterBoot.suiteBridge.enabled).toBe(true);
+
+    const persisted = await db.userSettings.get('active');
+    expect(persisted?.suiteBridge.syncWeight).toBe(false);
+    expect(persisted?.suiteBridge.pushTrainingDays).toBe(false);
+  });
 });

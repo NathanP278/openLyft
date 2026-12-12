@@ -68,6 +68,7 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
   }
 
   if (forceRefresh) {
+    cachedStatus = null;
     statusCacheGeneration += 1;
   }
   const generation = statusCacheGeneration;
@@ -75,6 +76,9 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
     try {
       const res = await fetch('/api/suite/status', { cache: 'no-store' });
       if (!res.ok) {
+        if (forceRefresh && generation === statusCacheGeneration) {
+          cachedStatus = null;
+        }
         return FILE_ONLY_STATUS;
       }
       const data = (await res.json()) as SuiteBridgeStatus;
@@ -83,6 +87,9 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
       }
       return data;
     } catch {
+      if (forceRefresh && generation === statusCacheGeneration) {
+        cachedStatus = null;
+      }
       return FILE_ONLY_STATUS;
     }
   })().finally(() => {
@@ -296,12 +303,7 @@ export function maybeAutoSyncSuite(
     return Promise.resolve(null);
   }
 
-  return (async () => {
-    if (lastAutoSyncAt !== null && Date.now() - lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) {
-      return null;
-    }
-    return runRestBridgeIfEligible();
-  })();
+  return runRestBridgeIfEligible();
 }
 
 export function resetSuiteAutoSyncForTests(): void {

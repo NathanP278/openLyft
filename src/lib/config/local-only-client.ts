@@ -23,7 +23,7 @@ export async function disableLocalOnlyWithSessionCheck(opts?: {
     controller.abort();
   }, SESSION_CHECK_TIMEOUT_MS);
 
-  let data: { authRequired?: boolean; authenticated?: boolean };
+  let data: { authRequired?: boolean; authenticated?: boolean } | null = null;
   try {
     const res = await fetch('/api/auth/sync-session', {
       method: 'GET',
@@ -34,7 +34,7 @@ export async function disableLocalOnlyWithSessionCheck(opts?: {
       setSyncAuthLocked(false);
       return { status: 'offline' };
     }
-    data = (await res.json()) as { authRequired?: boolean; authenticated?: boolean };
+    data = (await res.json()) as { authRequired?: boolean; authenticated?: boolean } | null;
   } catch {
     setSyncAuthLocked(false);
     return { status: 'offline' };
@@ -42,7 +42,7 @@ export async function disableLocalOnlyWithSessionCheck(opts?: {
     clearTimeout(timeoutId);
   }
 
-  if (data.authRequired === true && data.authenticated === false) {
+  if (data?.authRequired === true && data?.authenticated === false) {
     setSyncAuthLocked(true);
     return { status: 'auth-locked' };
   }

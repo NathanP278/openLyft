@@ -152,8 +152,8 @@ export function AppShell({ children }: AppShellProps) {
       if (!canRunCloudSync()) {
         if (!cancelled) {
           setInitialSyncDone(true);
+          void maybeAutoSyncSuite('boot').catch(() => {});
         }
-        void maybeAutoSyncSuite('boot').catch(() => {});
         return;
       }
 
@@ -163,8 +163,8 @@ export function AppShell({ children }: AppShellProps) {
       } finally {
         if (!cancelled) {
           setInitialSyncDone(true);
+          void maybeAutoSyncSuite('boot').catch(() => {});
         }
-        void maybeAutoSyncSuite('boot').catch(() => {});
       }
     };
 

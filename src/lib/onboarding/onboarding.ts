@@ -206,6 +206,7 @@ export async function completeOnboarding(
 
   const weeklyGoal = Math.min(7, Math.max(1, Math.round(input.weeklyWorkoutGoal)));
   const now = Date.now();
+  const nextUpdatedAt = Math.max(now, (existing?.updatedAt ?? 0) + 1);
 
   const nextSettings: UserSettings = {
     ...base,
@@ -217,7 +218,7 @@ export async function completeOnboarding(
     modules: nextModules,
     weeklyWorkoutGoal: weeklyGoal,
     onboardingCompleted: true,
-    updatedAt: now,
+    updatedAt: nextUpdatedAt,
   };
 
   // Write userSettings BEFORE installStarterProgram so starter rotation preserves these settings.
@@ -277,13 +278,14 @@ export async function skipOnboarding(input: {
   const existing = await db.userSettings.get('active');
   const base = existing ?? createDefaultUserSettings();
 
+  const now = Date.now();
   const nextSettings: UserSettings = {
     ...base,
     id: 'active',
     unitSystem: input.unitSystem,
     weightUnit: input.weightUnit,
     onboardingCompleted: true,
-    updatedAt: Date.now(),
+    updatedAt: Math.max(now, (existing?.updatedAt ?? 0) + 1),
   };
 
   await db.userSettings.put(nextSettings);

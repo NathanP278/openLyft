@@ -29,11 +29,17 @@ export function SyncUnlockCard({
     setError(null);
 
     try {
-      const res = await fetch('/api/auth/sync-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passphrase }),
-      });
+      let res: Response;
+      try {
+        res = await fetch('/api/auth/sync-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passphrase }),
+        });
+      } catch {
+        setError('Could not reach authentication endpoint.');
+        return;
+      }
 
       if (!res.ok) {
         let message =
@@ -55,9 +61,12 @@ export function SyncUnlockCard({
       setPassphrase('');
       setError(null);
       setSyncAuthLocked(false);
-      await onUnlocked();
-    } catch {
-      setError('Could not reach authentication endpoint.');
+
+      try {
+        await onUnlocked();
+      } catch {
+        // Post-unlock callback errors must not display an auth-endpoint failure
+      }
     } finally {
       setSubmitting(false);
     }

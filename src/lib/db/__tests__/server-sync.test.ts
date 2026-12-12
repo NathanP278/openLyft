@@ -25,7 +25,13 @@ import {
   DIRTY_SYNC_KEY,
   PENDING_REPLACE_SYNC_KEY,
 } from '@/lib/db/cloud-sync';
-import { OpenLyftDB } from '@/lib/db/openlyft-db';
+import { db, OpenLyftDB } from '@/lib/db/openlyft-db';
+import {
+  completeOnboarding,
+  skipOnboarding,
+  ONBOARDING_DISMISSED_KEY,
+  ONBOARDING_DRAFT_KEY,
+} from '@/lib/onboarding/onboarding';
 import { GET as syncGet, POST as syncPost } from '@/app/api/db/sync/route';
 
 describe('server-db tombstoned sync & openCalory shared-DB compatibility', () => {
@@ -1159,5 +1165,109 @@ describe('cloud-sync Dexie middleware & /api/db/sync route', () => {
     setLastOpenSuiteHintsForTests(null);
     expect(listener).toHaveBeenCalledTimes(1);
     testDb.close();
+  });
+
+  it('preserves starter rotationIds across server LWW sync when completeOnboarding and installStarterProgram run in the same millisecond', async () => {
+    const FIXED_NOW = 1_765_000_000_000;
+    await db.open();
+    await Promise.all(db.tables.map((t) => t.clear()));
+    window.localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+    window.localStorage.removeItem(ONBOARDING_DRAFT_KEY);
+    window.localStorage.removeItem(DIRTY_SYNC_KEY);
+    window.localStorage.removeItem(PENDING_REPLACE_SYNC_KEY);
+
+    vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/api/db/sync')) {
+          if (init?.method === 'POST') {
+            const body = JSON.parse(String(init.body ?? '{}'));
+            if (body.action === 'mutate') {
+              await applyCentralMutation(body);
+              return new Response(JSON.stringify({ ok: true }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              });
+            }
+            const synced = await syncCentralTables(body.tables ?? {}, body.mode ?? 'merge');
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                configured: true,
+                mode: 'local-sqlite',
+                label: 'Test',
+                ...synced,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          const snapshot = await readAllCentralTables();
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              configured: true,
+              mode: 'local-sqlite',
+              label: 'Test',
+              ...snapshot,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ configured: false, mode: 'file-only' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+
+    setCloudSyncEnabledForTests(true);
+    try {
+      const result = await completeOnboarding({
+        unitSystem: 'metric',
+        weightUnit: 'kg',
+        goalPreset: 'hypertrophy',
+        weeklyWorkoutGoal: 3,
+        bodyweightKg: null,
+        starterProgramId: 'full-body-3d',
+      });
+
+      await flushPendingMutationsForTests();
+      await syncWithServer('merge', db);
+
+      const installedRoutines = await db.routines.toArray();
+      const expectedRotationIds = installedRoutines
+        .sort((a, b) => a.order - b.order)
+        .map((r) => r.id);
+      expect(expectedRotationIds.length).toBeGreaterThanOrEqual(2);
+      expect(result.rotationIds).toEqual(expectedRotationIds);
+      expect(result.updatedAt).toBe(FIXED_NOW + 1);
+
+      const serverSnapshot = await readAllCentralTables();
+      expect(serverSnapshot.tables.userSettings).toHaveLength(1);
+      expect(serverSnapshot.tables.userSettings[0]?.rotationIds).toEqual(expectedRotationIds);
+      expect(serverSnapshot.tables.userSettings[0]?.updatedAt).toBe(FIXED_NOW + 1);
+
+      const localAfterSync = await db.userSettings.get('active');
+      expect(localAfterSync?.rotationIds).toEqual(expectedRotationIds);
+      expect(localAfterSync?.updatedAt).toBe(FIXED_NOW + 1);
+
+      // Verify skipOnboarding also advances updatedAt monotonically under the same Date.now()
+      const skipped = await skipOnboarding({ unitSystem: 'imperial', weightUnit: 'lb' });
+      expect(skipped.updatedAt).toBe(FIXED_NOW + 2);
+      await flushPendingMutationsForTests();
+      await syncWithServer('merge', db);
+      const serverAfterSkip = await readAllCentralTables();
+      expect(serverAfterSkip.tables.userSettings[0]?.unitSystem).toBe('imperial');
+      expect(serverAfterSkip.tables.userSettings[0]?.updatedAt).toBe(FIXED_NOW + 2);
+    } finally {
+      setCloudSyncEnabledForTests(false);
+      await Promise.all(db.tables.map((t) => t.clear()));
+      window.localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+      window.localStorage.removeItem(ONBOARDING_DRAFT_KEY);
+      window.localStorage.removeItem(DIRTY_SYNC_KEY);
+      window.localStorage.removeItem(PENDING_REPLACE_SYNC_KEY);
+    }
   });
 });

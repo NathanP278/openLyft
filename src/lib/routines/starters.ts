@@ -384,13 +384,14 @@ export async function installStarterProgram(programId: string): Promise<Routine[
         }
       }
 
+      const nextUpdatedAt = Math.max(now, currentSettings.updatedAt + 1);
       await db.userSettings.put({
         ...currentSettings,
         scheduleMode: program.scheduleMode,
         rotationIds: routines.map((r) => r.id),
         rotationIndex: 0,
         weeklyPlan: nextWeeklyPlan,
-        updatedAt: now,
+        updatedAt: nextUpdatedAt,
       });
     },
   );
