@@ -51,7 +51,7 @@ function formatSyncError(err: unknown): string {
   return sanitizeLogText(String(err));
 }
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
 

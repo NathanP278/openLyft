@@ -54,7 +54,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
     process.env.OPENCALORY_URL = 'http://169.254.169.254/latest/meta-data';
     process.env.OPENCALORY_BRIDGE_KEY = 'SUPER_SECRET_BRIDGE_KEY_999';
 
-    const statusRes = await getSuiteStatus();
+    const statusRes = await getSuiteStatus(new Request('http://localhost/api/suite/status'));
     const statusText = await statusRes.text();
     expect(statusText).not.toContain('SUPER_SECRET_BRIDGE_KEY_999');
     expect(JSON.parse(statusText).configured).toBe(false);
@@ -74,7 +74,7 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
     process.env.OPENCALORY_URL = 'https://calory.example.com';
     process.env.OPENCALORY_BRIDGE_KEY = 'BRIDGE_SECRET_TOKEN_XYZ';
 
-    const statusRes = await getSuiteStatus();
+    const statusRes = await getSuiteStatus(new Request('http://localhost/api/suite/status'));
     expect(statusRes.status).toBe(200);
     const statusBody = await statusRes.json();
     expect(statusBody).toEqual({

@@ -22,7 +22,7 @@ function invalidOriginResponse() {
   );
 }
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const authRequired = isSyncAuthConfigured();
   const authenticated = isSyncRequestAuthenticated(request);
 
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
   return response;
 }
 
-export async function DELETE(request?: Request) {
+export async function DELETE(request: Request) {
   if (!hasValidRequestOrigin(request)) {
     return invalidOriginResponse();
   }

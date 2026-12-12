@@ -11,7 +11,7 @@ import type { SuiteBridgeStatus } from '@/types/suite';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request?: Request): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
   if (isServerLocalOnlyEnv()) {
     const body: SuiteBridgeStatus = { configured: false, mode: 'file-only' };
     return NextResponse.json(body, { status: 200, headers: NO_STORE_HEADERS });
