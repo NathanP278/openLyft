@@ -1,8 +1,30 @@
 import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
 import { computeWorkingVolumeKg } from '@/lib/workout/training-days';
-import type { WorkoutSession } from '@/types/workout';
+import type { DumbbellLoadMode } from '@/types/exercise';
+import type {
+  SetPhase,
+  SetType,
+  SideSetData,
+  WorkoutSession,
+  WorkoutSet,
+} from '@/types/workout';
 
 export const REP_MAX_RUNGS = [1, 2, 3, 5, 8, 10, 12] as const;
+
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
 
 export interface RepMaxRecord {
   reps: number;
@@ -15,9 +37,16 @@ export interface RepMaxRecord {
 export interface ExerciseHistoryPoint {
   date: string;
   workoutId: string;
+  workoutName: string;
+  finishedAt: number;
   bestE1rmKg: number | null;
   topWeightKg: number;
   sessionVolumeKg: number;
+  workingSets: number;
+  totalReps: number;
+  bestDurationSec: number | null;
+  totalDurationSec: number;
+  totalDistanceM: number;
 }
 
 export interface ExerciseSummary {
@@ -32,8 +61,127 @@ export interface ExerciseSummary {
   historyPoints: ExerciseHistoryPoint[];
 }
 
+export interface ExerciseSessionSetEntry {
+  id: string;
+  phase: SetPhase;
+  type: SetType;
+  weightKg: number | null;
+  reps: number | null;
+  partialReps: number | null;
+  durationSec: number | null;
+  distanceM: number | null;
+  rir: number | null;
+  dbLoadSnapshot?: DumbbellLoadMode;
+  sides?: { L: SideSetData; R: SideSetData };
+  drops?: WorkoutSet['drops'];
+  clusters?: WorkoutSet['clusters'];
+  tempo?: string | null;
+  note?: string | null;
+  isPrWeight: boolean;
+  isPrE1rm: boolean;
+}
+
+export interface ExerciseSessionLogEntry {
+  workoutId: string;
+  date: string;
+  finishedAt: number;
+  workoutName: string;
+  isDeload: boolean;
+  note?: string | null;
+  dbLoadSnapshot?: DumbbellLoadMode;
+  unitSnapshot?: 'kg' | 'lb';
+  workingSets: number;
+  totalReps: number;
+  topWeightKg: number;
+  bestE1rmKg: number | null;
+  sessionVolumeKg: number;
+  bestDurationSec: number | null;
+  totalDurationSec: number;
+  totalDistanceM: number;
+  sets: ExerciseSessionSetEntry[];
+}
+
+export interface RecentSessionDeltas {
+  topWeightKg: number;
+  bestE1rmKg: number | null;
+  sessionVolumeKg: number;
+  totalReps: number;
+  bestDurationSec: number | null;
+  totalDurationSec: number;
+}
+
+export interface RecentSessionComparison {
+  latest: ExerciseSessionLogEntry;
+  previous: ExerciseSessionLogEntry | null;
+  deltas: RecentSessionDeltas | null;
+}
+
+export interface ExerciseHistoryResult {
+  entries: ExerciseSessionLogEntry[];
+  recentComparison: RecentSessionComparison | null;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function sortSessionsChronologically(sessions: WorkoutSession[]): WorkoutSession[] {
+  return [...sessions].sort((a, b) => {
+    if (a.finishedAt !== b.finishedAt) return a.finishedAt - b.finishedAt;
+    if (a.startedAt !== b.startedAt) return a.startedAt - b.startedAt;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+function extractSetDurationSec(s: WorkoutSet): { total: number; best: number | null } {
+  if (s.sides) {
+    const lDur = s.sides.L.done && (s.sides.L.durationSec ?? 0) > 0 ? (s.sides.L.durationSec ?? 0) : 0;
+    const rDur = s.sides.R.done && (s.sides.R.durationSec ?? 0) > 0 ? (s.sides.R.durationSec ?? 0) : 0;
+    if (lDur > 0 || rDur > 0) {
+      const best = lDur > 0 && rDur > 0 ? Math.min(lDur, rDur) : Math.max(lDur, rDur);
+      return { total: lDur + rDur, best };
+    }
+  }
+  const dur = s.durationSec ?? 0;
+  if (dur > 0) {
+    return { total: dur, best: dur };
+  }
+  return { total: 0, best: null };
+}
+
+function extractSetReps(s: WorkoutSet): number {
+  if (s.sides) {
+    const lReps = s.sides.L.done ? Math.max(0, s.sides.L.reps ?? 0) : 0;
+    const rReps = s.sides.R.done ? Math.max(0, s.sides.R.reps ?? 0) : 0;
+    return lReps + rReps;
+  }
+  const baseReps =
+    s.reps !== null && s.reps !== undefined
+      ? Math.max(0, s.reps)
+      : (s.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0);
+  const dropReps = s.drops?.reduce((sum, d) => sum + Math.max(0, d.reps), 0) ?? 0;
+  return baseReps + dropReps;
+}
+
+/**
+ * Formats a `YYYY-MM-DD` date string relative to `referenceNowMs` using local calendar midnight.
+ */
+export function formatRelativeDate(dateIso: string, referenceNowMs: number = Date.now()): string {
+  const parts = dateIso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return dateIso;
+  }
+  const [year, month, day] = parts;
+  const targetMidnight = new Date(year, month - 1, day).getTime();
+  const refDate = new Date(referenceNowMs);
+  const refMidnight = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate()).getTime();
+  const diffDays = Math.round((refMidnight - targetMidnight) / 86_400_000);
+
+  if (diffDays <= 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays <= 13) return `${diffDays} days ago`;
+  if (diffDays <= 29) return `${Math.floor(diffDays / 7)} weeks ago`;
+  return `${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
 /**
@@ -107,7 +255,7 @@ export function computeExerciseSummary(
   exerciseId: string,
   sessions: WorkoutSession[],
 ): ExerciseSummary {
-  const sorted = [...sessions].sort((a, b) => a.finishedAt - b.finishedAt);
+  const sorted = sortSessionsChronologically(sessions);
 
   let sessionCount = 0;
   let totalWorkingSets = 0;
@@ -125,11 +273,30 @@ export function computeExerciseSummary(
     let sessionBestE1rm: number | null = null;
     let sessionTopWeight = 0;
     let sessionSets = 0;
+    let sessionTotalReps = 0;
+    let sessionBestDurationSec: number | null = null;
+    let sessionTotalDurationSec = 0;
+    let sessionTotalDistanceM = 0;
 
     for (const ex of matching) {
       for (const s of ex.sets) {
         if (!s.done || s.phase === 'warmup') continue;
         sessionSets += 1;
+        sessionTotalReps += extractSetReps(s);
+
+        const dur = extractSetDurationSec(s);
+        if (dur.total > 0) {
+          sessionTotalDurationSec += dur.total;
+        }
+        if (dur.best !== null && (sessionBestDurationSec === null || dur.best > sessionBestDurationSec)) {
+          sessionBestDurationSec = dur.best;
+        }
+
+        const dist = s.distanceM ?? 0;
+        if (dist > 0) {
+          sessionTotalDistanceM += dist;
+        }
+
         const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
         if (!eff) continue;
 
@@ -174,9 +341,16 @@ export function computeExerciseSummary(
     historyPoints.push({
       date: session.date,
       workoutId: session.id,
+      workoutName: session.name,
+      finishedAt: session.finishedAt,
       bestE1rmKg: sessionBestE1rm,
       topWeightKg: sessionTopWeight,
       sessionVolumeKg,
+      workingSets: sessionSets,
+      totalReps: sessionTotalReps,
+      bestDurationSec: sessionBestDurationSec,
+      totalDurationSec: sessionTotalDurationSec,
+      totalDistanceM: round2(sessionTotalDistanceM),
     });
   }
 
@@ -190,5 +364,218 @@ export function computeExerciseSummary(
     bestSessionVolumeKg,
     mostReps,
     historyPoints,
+  };
+}
+
+/**
+ * Computes newest-first session-by-session history for an exercise with deterministic PR tagging
+ * and most-recent-vs-previous session comparison deltas.
+ */
+export function computeExerciseHistory(
+  exerciseId: string,
+  sessions: WorkoutSession[],
+): ExerciseHistoryResult {
+  const sorted = sortSessionsChronologically(sessions);
+  const chronologicalEntries: ExerciseSessionLogEntry[] = [];
+
+  let priorBestWeight: number | null = null;
+  let priorBestE1rm: number | null = null;
+
+  for (const session of sorted) {
+    const matching = session.exercises.filter((e) => e.exerciseId === exerciseId);
+    if (matching.length === 0) continue;
+
+    let workingSets = 0;
+    let totalReps = 0;
+    let topWeightKg = 0;
+    let bestE1rmKg: number | null = null;
+    let bestDurationSec: number | null = null;
+    let totalDurationSec = 0;
+    let totalDistanceM = 0;
+    let dbLoadSnapshot: DumbbellLoadMode | undefined;
+    let unitSnapshot: 'kg' | 'lb' | undefined;
+    const distinctNotes: string[] = [];
+    const seenNotes = new Set<string>();
+
+    const sets: ExerciseSessionSetEntry[] = [];
+    let peakWeightCandidate: { setIndex: number; weightKg: number; reps: number } | null = null;
+    let peakE1rmCandidate: { setIndex: number; e1rm: number; reps: number } | null = null;
+
+    for (const ex of matching) {
+      if (dbLoadSnapshot === undefined && ex.dbLoadSnapshot !== undefined) {
+        dbLoadSnapshot = ex.dbLoadSnapshot;
+      }
+      if (unitSnapshot === undefined && ex.unitSnapshot !== undefined) {
+        unitSnapshot = ex.unitSnapshot;
+      }
+      const trimmedNote = ex.note?.trim();
+      if (trimmedNote && !seenNotes.has(trimmedNote)) {
+        seenNotes.add(trimmedNote);
+        distinctNotes.push(trimmedNote);
+      }
+
+      for (const s of ex.sets) {
+        if (!s.done) continue;
+
+        const setIndex = sets.length;
+        sets.push({
+          id: s.id,
+          phase: s.phase,
+          type: s.type,
+          weightKg: s.weightKg ?? null,
+          reps: s.reps ?? null,
+          partialReps: s.partialReps ?? null,
+          durationSec: s.durationSec ?? null,
+          distanceM: s.distanceM ?? null,
+          rir: s.rir ?? null,
+          ...(ex.dbLoadSnapshot !== undefined ? { dbLoadSnapshot: ex.dbLoadSnapshot } : {}),
+          ...(s.sides ? { sides: s.sides } : {}),
+          ...(s.drops && s.drops.length > 0 ? { drops: s.drops } : {}),
+          ...(s.clusters && s.clusters.length > 0 ? { clusters: s.clusters } : {}),
+          tempo: s.tempo ?? null,
+          note: s.note ?? null,
+          isPrWeight: false,
+          isPrE1rm: false,
+        });
+
+        if (s.phase === 'warmup') continue;
+
+        workingSets += 1;
+        totalReps += extractSetReps(s);
+
+        const dur = extractSetDurationSec(s);
+        if (dur.total > 0) {
+          totalDurationSec += dur.total;
+        }
+        if (dur.best !== null && (bestDurationSec === null || dur.best > bestDurationSec)) {
+          bestDurationSec = dur.best;
+        }
+
+        const dist = s.distanceM ?? 0;
+        if (dist > 0) {
+          totalDistanceM += dist;
+        }
+
+        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        if (!eff) continue;
+
+        if (eff.weightKg > 0 && eff.reps > 0) {
+          const roundedWeight = round2(eff.weightKg);
+          if (roundedWeight > topWeightKg) {
+            topWeightKg = roundedWeight;
+          }
+
+          if (
+            !peakWeightCandidate ||
+            roundedWeight > peakWeightCandidate.weightKg ||
+            (roundedWeight === peakWeightCandidate.weightKg && eff.reps > peakWeightCandidate.reps)
+          ) {
+            peakWeightCandidate = { setIndex, weightKg: roundedWeight, reps: eff.reps };
+          }
+
+          const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
+          if (e1rm !== null) {
+            if (bestE1rmKg === null || e1rm > bestE1rmKg) {
+              bestE1rmKg = e1rm;
+            }
+            if (
+              !peakE1rmCandidate ||
+              e1rm > peakE1rmCandidate.e1rm ||
+              (e1rm === peakE1rmCandidate.e1rm && eff.reps > peakE1rmCandidate.reps)
+            ) {
+              peakE1rmCandidate = { setIndex, e1rm, reps: eff.reps };
+            }
+          }
+        }
+      }
+    }
+
+    if (workingSets === 0) continue;
+
+    const isBaseline = chronologicalEntries.length === 0;
+    if (!isBaseline) {
+      if (
+        peakWeightCandidate &&
+        priorBestWeight !== null &&
+        peakWeightCandidate.weightKg > priorBestWeight
+      ) {
+        sets[peakWeightCandidate.setIndex].isPrWeight = true;
+      }
+      if (
+        peakE1rmCandidate &&
+        priorBestE1rm !== null &&
+        peakE1rmCandidate.e1rm > priorBestE1rm
+      ) {
+        sets[peakE1rmCandidate.setIndex].isPrE1rm = true;
+      }
+    }
+
+    if (
+      peakWeightCandidate &&
+      (priorBestWeight === null || peakWeightCandidate.weightKg > priorBestWeight)
+    ) {
+      priorBestWeight = peakWeightCandidate.weightKg;
+    }
+    if (
+      peakE1rmCandidate &&
+      (priorBestE1rm === null || peakE1rmCandidate.e1rm > priorBestE1rm)
+    ) {
+      priorBestE1rm = peakE1rmCandidate.e1rm;
+    }
+
+    const sessionVolumeKg = computeWorkingVolumeKg({ exercises: matching });
+
+    chronologicalEntries.push({
+      workoutId: session.id,
+      date: session.date,
+      finishedAt: session.finishedAt,
+      workoutName: session.name,
+      isDeload: Boolean(session.isDeload),
+      note: distinctNotes.length > 0 ? distinctNotes.join('\n') : null,
+      ...(dbLoadSnapshot !== undefined ? { dbLoadSnapshot } : {}),
+      ...(unitSnapshot !== undefined ? { unitSnapshot } : {}),
+      workingSets,
+      totalReps,
+      topWeightKg,
+      bestE1rmKg,
+      sessionVolumeKg,
+      bestDurationSec,
+      totalDurationSec,
+      totalDistanceM: round2(totalDistanceM),
+      sets,
+    });
+  }
+
+  const entries = chronologicalEntries.reverse();
+  if (entries.length === 0) {
+    return { entries, recentComparison: null };
+  }
+
+  const latest = entries[0];
+  const previous = entries[1] ?? null;
+  const deltas: RecentSessionDeltas | null = previous
+    ? {
+        topWeightKg: round2(latest.topWeightKg - previous.topWeightKg),
+        bestE1rmKg:
+          latest.bestE1rmKg !== null && previous.bestE1rmKg !== null
+            ? round2(latest.bestE1rmKg - previous.bestE1rmKg)
+            : null,
+        sessionVolumeKg: round2(latest.sessionVolumeKg - previous.sessionVolumeKg),
+        totalReps: latest.totalReps - previous.totalReps,
+        bestDurationSec:
+          latest.bestDurationSec !== null && previous.bestDurationSec !== null
+            ? latest.bestDurationSec - previous.bestDurationSec
+            : null,
+        totalDurationSec: latest.totalDurationSec - previous.totalDurationSec,
+      }
+    : null;
+
+  return {
+    entries,
+    recentComparison: {
+      latest,
+      previous,
+      deltas,
+    },
   };
 }
