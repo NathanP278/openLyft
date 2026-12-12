@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T04:00:00Z",
+  "title": "Design System: openLyft",
+  "extensions": {
+    "colorMeta": {
+      "primary-cobalt": {
+        "role": "primary",
+        "displayName": "Primary Cobalt",
+        "canonical": "#6c8eff",
+        "tonalRamp": ["#131b36", "#1f2e61", "#2e448e", "#435fc4", "#6c8eff", "#8faaff", "#b7c9ff", "#e2e9ff"]
+      },
+      "primary-cobalt-light": {
+        "role": "primary",
+        "displayName": "Primary Cobalt (Light Theme)",
+        "canonical": "#4f6fe6",
+        "tonalRamp": ["#111938", "#1d2c63", "#2b4292", "#3c59bd", "#4f6fe6", "#7691ef", "#a7b9f7", "#dde5fc"]
+      },
+      "ready-emerald": {
+        "role": "secondary",
+        "displayName": "Ready Emerald",
+        "canonical": "#4caf79",
+        "tonalRamp": ["#0c2317", "#153d28", "#1f5a3b", "#2d7c52", "#4caf79", "#72c497", "#a2dbbc", "#d8f2e4"]
+      },
+      "ready-emerald-light": {
+        "role": "secondary",
+        "displayName": "Ready Emerald (Light Theme)",
+        "canonical": "#2e965e",
+        "tonalRamp": ["#0a2014", "#123824", "#1c5436", "#25754a", "#2e965e", "#5ab382", "#93d1ae", "#d4eee0"]
+      },
+      "danger-coral": {
+        "role": "secondary",
+        "displayName": "Danger Coral",
+        "canonical": "#e56b4e",
+        "tonalRamp": ["#33140d", "#5c2215", "#883420", "#b6482e", "#e56b4e", "#ed8e77", "#f5b7a8", "#fce1da"]
+      },
+      "danger-coral-light": {
+        "role": "secondary",
+        "displayName": "Danger Coral (Light Theme)",
+        "canonical": "#d45338",
+        "tonalRamp": ["#2f110b", "#561d12", "#802b1a", "#aa3c26", "#d45338", "#e17c66", "#efa99a", "#fadbd4"]
+      },
+      "caution-amber": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "canonical": "#e8c547",
+        "tonalRamp": ["#2e2508", "#54440e", "#7d6615", "#ad8d1f", "#e8c547", "#efd472", "#f6e4a3", "#fbf4d9"]
+      },
+      "caution-amber-light": {
+        "role": "tertiary",
+        "displayName": "Caution Amber (Light Theme)",
+        "canonical": "#c59610",
+        "tonalRamp": ["#291f03", "#4c3906", "#735709", "#9c760c", "#c59610", "#d8b245", "#e9d084", "#f7ecd0"]
+      },
+      "intensifier-violet": {
+        "role": "tertiary",
+        "displayName": "Intensifier Violet",
+        "canonical": "#9f85ff",
+        "tonalRamp": ["#1e153d", "#34246b", "#4e369e", "#6d50d1", "#9f85ff", "#b8a3ff", "#d4c7ff", "#ede8ff"]
+      },
+      "intensifier-violet-light": {
+        "role": "tertiary",
+        "displayName": "Intensifier Violet (Light Theme)",
+        "canonical": "#7c5ce6",
+        "tonalRamp": ["#1a1136", "#2d1e5e", "#452f8c", "#5e42ba", "#7c5ce6", "#9d83ee", "#c3b2f6", "#e7e0fc"]
+      },
+      "dark-canvas": {
+        "role": "neutral",
+        "displayName": "Dark Canvas",
+        "canonical": "#1e2229",
+        "tonalRamp": ["#0d0f13", "#14171d", "#1e2229", "#2c313b", "#434a59", "#697387", "#a5aebf", "#e6eaf2"]
+      },
+      "crisp-foreground": {
+        "role": "neutral",
+        "displayName": "Crisp Foreground",
+        "canonical": "#f4f6fa",
+        "tonalRamp": ["#14171d", "#262b36", "#424a59", "#687387", "#95a0b5", "#c1cad9", "#e0e6f0", "#f4f6fa"]
+      },
+      "primary-ink-dark": {
+        "role": "neutral",
+        "displayName": "Primary Ink Dark",
+        "canonical": "#14171d",
+        "tonalRamp": ["#090b0e", "#14171d", "#232833", "#394052", "#596378", "#8590a6", "#bbc3d4", "#edf0f7"]
+      },
+      "muted-label": {
+        "role": "neutral",
+        "displayName": "Muted Label",
+        "canonical": "#b4bfd0",
+        "tonalRamp": ["#161a21", "#282f3b", "#414b5e", "#616e85", "#8996ad", "#b4bfd0", "#d4dce8", "#eff2f7"]
+      },
+      "neutral-over": {
+        "role": "neutral",
+        "displayName": "Neutral Over",
+        "canonical": "#94a3b8",
+        "tonalRamp": ["#141921", "#242d3a", "#3a4759", "#55657d", "#74859e", "#94a3b8", "#c2ccd9", "#e9eef5"]
+      },
+      "surface-card": {
+        "role": "neutral",
+        "displayName": "Surface Card",
+        "canonical": "rgba(32, 37, 46, 0.78)",
+        "tonalRamp": ["#11141a", "#191d24", "#20252e", "#2d3440", "#454e5e", "#6e798c", "#a8b2c4", "#e4e8f0"]
+      },
+      "surface-sub": {
+        "role": "neutral",
+        "displayName": "Surface Sub",
+        "canonical": "rgba(20, 24, 32, 0.74)",
+        "tonalRamp": ["#0b0d12", "#141820", "#1e2430", "#2d3545", "#475166", "#717c94", "#a9b3c7", "#e6eaf2"]
+      },
+      "surface-elevated": {
+        "role": "neutral",
+        "displayName": "Surface Elevated",
+        "canonical": "rgba(26, 30, 39, 0.86)",
+        "tonalRamp": ["#0d1016", "#141821", "#1a1e27", "#292f3d", "#414a5e", "#6b768c", "#a7b1c4", "#e6eaf2"]
+      },
+      "border-subtle": {
+        "role": "neutral",
+        "displayName": "Border Subtle",
+        "canonical": "rgba(255, 255, 255, 0.09)",
+        "tonalRamp": ["#171a20", "#262b34", "#3c4352", "#5a6375", "#818b9e", "#adb6c7", "#d5dce8", "#f2f5fa"]
+      },
+      "light-canvas": {
+        "role": "neutral",
+        "displayName": "Light Canvas",
+        "canonical": "#f2f4f8",
+        "tonalRamp": ["#1a1e26", "#2e3542", "#4b5569", "#727e94", "#9ca7bc", "#c6cede", "#e2e7f0", "#f2f4f8"]
+      },
+      "light-muted": {
+        "role": "neutral",
+        "displayName": "Light Muted Label",
+        "canonical": "#475060",
+        "tonalRamp": ["#12151a", "#232831", "#353c48", "#475060", "#697488", "#949fb3", "#c4ccd9", "#ebeff5"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Home hero routine title and major session milestones."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Top-level route page headers across Routines, Stats, Exercises, and Settings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings, exercise names, settings section titles, and dialog titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Primary list rows, form cues, switch descriptions, and empty-state guidance."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, filter pills, column headers, and status metadata (>=11px floor)."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Keyboard shortcut keys, backup filenames, and self-hosted peer identifiers."
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-card",
+        "value": "inset 1px 1px 2px rgba(255, 255, 255, 0.16), inset -1px -1px 2px rgba(0, 0, 0, 0.48), inset 0 0 20px rgba(255, 255, 255, 0.025), 0 16px 38px -12px rgba(0, 0, 0, 0.62), 0 4px 12px -4px rgba(0, 0, 0, 0.36)",
+        "purpose": "Tier 2 card optical bevel and ambient grounding (zero backdrop-filter)."
+      },
+      {
+        "name": "glass-pill",
+        "value": "inset 1px 1px 2px rgba(255, 255, 255, 0.15), inset -1px -1px 2px rgba(0, 0, 0, 0.38), 0 4px 14px -4px rgba(0, 0, 0, 0.36)",
+        "purpose": "Secondary glass buttons, filter pills, and segmented tracks."
+      },
+      {
+        "name": "glass-primary",
+        "value": "inset 0 1.5px 1px rgba(255, 255, 255, 0.92), inset 0 -1.5px 2px rgba(15, 23, 42, 0.22), 0 8px 22px -6px rgba(0, 0, 0, 0.55), 0 2px 6px -1px rgba(0, 0, 0, 0.35)",
+        "purpose": "Raised primary machined CTA pill."
+      },
+      {
+        "name": "glass-well",
+        "value": "inset 0 2px 6px rgba(0, 0, 0, 0.48), inset 1px 1px 2px rgba(0, 0, 0, 0.32), inset 0 -1px 0 rgba(255, 255, 255, 0.12)",
+        "purpose": "Recessed input wells and numeric set-entry cells."
+      },
+      {
+        "name": "ambient",
+        "value": "inset 1px 1px 2.5px rgba(255, 255, 255, 0.34), inset -1px -1px 2px rgba(0, 0, 0, 0.52), inset 0 0 22px rgba(255, 255, 255, 0.03), 0 22px 48px -12px rgba(0, 0, 0, 0.72), 0 4px 14px -3px rgba(0, 0, 0, 0.44)",
+        "purpose": "Tier 1 floating desktop sidebar, mobile bottom nav, and rest bar."
+      },
+      {
+        "name": "floating",
+        "value": "inset 1px 1px 3px rgba(255, 255, 255, 0.34), inset -1px -1px 2.5px rgba(0, 0, 0, 0.56), inset 0 0 28px rgba(255, 255, 255, 0.04), 0 32px 72px -16px rgba(0, 0, 0, 0.82), 0 8px 22px -5px rgba(0, 0, 0, 0.52)",
+        "purpose": "Tier 1 modal dialogs, command palette, and bottom sheets."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quart",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Default deceleration for CSS hover, press, and modal fade transitions."
+      },
+      {
+        "name": "ease-out-quint",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Confident arrival easing for sheets and reveals."
+      },
+      {
+        "name": "spring-snappy",
+        "value": "spring(stiffness: 380, damping: 26, mass: 0.85)",
+        "purpose": "Immediate tactile press feedback on FABs, sidebar CTA, and set checkmarks."
+      },
+      {
+        "name": "spring-pill",
+        "value": "spring(stiffness: 350, damping: 28, mass: 0.88)",
+        "purpose": "Shared-element gliding active indicator in sidebar, bottom nav, and Stats tabs."
+      },
+      {
+        "name": "spring-sheet",
+        "value": "spring(stiffness: 310, damping: 28, mass: 0.92)",
+        "purpose": "Bottom sheets, modals, Command Palette, and RestBar entrance/exit."
+      },
+      {
+        "name": "duration-exit",
+        "value": "160ms",
+        "purpose": "Fast backdrop and tab-panel exits."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast machined primary CTA for starting workouts, saving routines, and confirming sheets.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg><span>Start Full Body A</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 9999px; font-family: var(--font-sans, Geist, system-ui, sans-serif); font-size: 14px; font-weight: 600; color: var(--primary-foreground, #14171d); background-image: var(--glass-primary-gradient, linear-gradient(180deg, #ffffff 0%, #e6ebf2 58%, #d2dae6 100%)); border: 1px solid var(--glass-edge-light, rgba(255, 255, 255, 0.22)); box-shadow: var(--shadow-glass-primary, inset 0 1.5px 1px rgba(255,255,255,0.92), inset 0 -1.5px 2px rgba(15,23,42,0.22), 0 8px 22px -6px rgba(0,0,0,0.55)); cursor: pointer; transition: transform 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1), filter 200ms ease; } .ds-btn-primary:hover { transform: translateY(-1px) scale(1.02); filter: brightness(1.04); box-shadow: var(--shadow-glass-primary-hover, inset 0 2px 1.5px rgba(255,255,255,0.96), 0 12px 28px -6px rgba(0,0,0,0.58)); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Glass Pill Button",
+      "kind": "button",
+      "refersTo": "button-glass",
+      "description": "Tier 2 optical glass secondary action with directional specular rim and tactile compression.",
+      "html": "<button class=\"ds-btn-glass\" type=\"button\">Rest Today</button>",
+      "css": ".ds-btn-glass { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 9999px; font-family: var(--font-sans, Geist, system-ui, sans-serif); font-size: 12px; font-weight: 600; color: var(--foreground, #f4f6fa); background-color: var(--surface-sub, rgba(20, 24, 32, 0.74)); background-image: var(--glass-pill-gradient, linear-gradient(180deg, rgba(255,255,255,0.065) 0%, rgba(255,255,255,0.02) 52%, rgba(0,0,0,0.14) 100%)); border: 1px solid; border-color: var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-light, rgba(255,255,255,0.22)); box-shadow: var(--shadow-glass-pill, inset 1px 1px 2px rgba(255,255,255,0.15), inset -1px -1px 2px rgba(0,0,0,0.38), 0 4px 14px -4px rgba(0,0,0,0.36)); cursor: pointer; transition: transform 220ms cubic-bezier(0.22,1,0.36,1), border-color 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1); } .ds-btn-glass:hover { transform: translateY(-1px) scale(1.02); border-top-color: var(--glass-rim-strong, rgba(255,255,255,0.34)); border-left-color: var(--glass-rim-strong, rgba(255,255,255,0.34)); box-shadow: var(--shadow-glass-pill-hover, 0 8px 20px -6px rgba(0,0,0,0.46)); } .ds-btn-glass:active { transform: scale(0.97); box-shadow: var(--shadow-glass-well, inset 0 2px 6px rgba(0,0,0,0.48)); } .ds-btn-glass:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Recessed Input Well",
+      "kind": "input",
+      "refersTo": "input-well",
+      "description": "Sunken dark-slate input with inverted bevel border and bottom focus catch-light.",
+      "html": "<div class=\"ds-input-wrap\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Search by name, alias, muscle, or equipment...\" aria-label=\"Search exercises\" /></div>",
+      "css": ".ds-input-wrap { position: relative; display: flex; align-items: center; color: var(--muted-foreground, #b4bfd0); } .ds-input-wrap svg { position: absolute; left: 14px; pointer-events: none; } .ds-input { width: 100%; height: 42px; padding: 0 14px 0 40px; border-radius: 16px; font-family: var(--font-sans, Geist, system-ui, sans-serif); font-size: 14px; color: var(--foreground, #f4f6fa); background-color: transparent; background-image: var(--glass-input-well, linear-gradient(180deg, rgba(11,13,18,0.62) 0%, rgba(22,26,34,0.48) 100%)); border: 1px solid; border-color: var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-dark, rgba(0,0,0,0.36)); box-shadow: var(--shadow-glass-well, inset 0 2px 6px rgba(0,0,0,0.48), inset 0 -1px 0 rgba(255,255,255,0.12)); transition: border-color 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 240ms cubic-bezier(0.22,1,0.36,1); } .ds-input::placeholder { color: var(--muted-foreground, #b4bfd0); opacity: 0.85; } .ds-input:focus { outline: 2px solid transparent; border-bottom-color: var(--glass-focus-edge, rgba(241,245,249,0.65)); box-shadow: var(--shadow-glass-well, inset 0 2px 6px rgba(0,0,0,0.48)), inset 0 -2px 0 var(--glass-focus-edge, rgba(241,245,249,0.65)), 0 6px 18px -4px var(--glass-focus-glow, rgba(226,232,240,0.24)); }"
+    },
+    {
+      "name": "Glass Surface Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Primary Tier 2 optical glass container with directional specular rim and hairline metric strip.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-head\"><h3 class=\"ds-card-title\">December 2026</h3><span class=\"ds-card-delta\">+14% tonnage</span></div><div class=\"ds-metric-strip\"><div class=\"ds-metric\"><span class=\"ds-metric-label\">Workouts</span><strong class=\"ds-metric-val\">14</strong></div><div class=\"ds-metric\"><span class=\"ds-metric-label\">Volume</span><strong class=\"ds-metric-val\">48,240 kg</strong></div></div></section>",
+      "css": ".ds-card { border-radius: 24px; padding: 20px; background-color: var(--surface-card, rgba(32,37,46,0.78)); background-image: var(--glass-sheen, radial-gradient(115% 78% at 10% 0%, rgba(255,255,255,0.055) 0%, transparent 66%)); border: 1px solid; border-color: var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-light, rgba(255,255,255,0.22)); box-shadow: var(--shadow-glass-card, inset 1px 1px 2px rgba(255,255,255,0.16), 0 16px 38px -12px rgba(0,0,0,0.62)); font-family: var(--font-sans, Geist, system-ui, sans-serif); color: var(--foreground, #f4f6fa); } .ds-card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; } .ds-card-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; } .ds-card-delta { font-size: 12px; font-weight: 600; color: var(--accent-emerald, #4caf79); } .ds-metric-strip { display: grid; grid-template-columns: repeat(2, 1fr); border-radius: 16px; background: var(--surface-sub, rgba(20,24,32,0.55)); font-variant-numeric: tabular-nums; } .ds-metric { padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; } .ds-metric + .ds-metric { border-left: 1px solid var(--border, rgba(255,255,255,0.09)); } .ds-metric-label { font-size: 11px; color: var(--muted-foreground, #b4bfd0); } .ds-metric-val { font-size: 18px; font-weight: 700; }"
+    },
+    {
+      "name": "Filter Chip Group",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "Uniform 36px pill toggles for Favorites, Already Used, and range/metric selectors.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip ds-chip-active\" type=\"button\" aria-pressed=\"true\">Favorites</button><button class=\"ds-chip\" type=\"button\" aria-pressed=\"false\">Already Used</button></div>",
+      "css": ".ds-chip-row { display: inline-flex; gap: 8px; } .ds-chip { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 9999px; font-family: var(--font-sans, Geist, system-ui, sans-serif); font-size: 12px; font-weight: 500; color: var(--muted-foreground, #b4bfd0); background-color: var(--surface-sub, rgba(20,24,32,0.74)); background-image: var(--glass-pill-gradient, linear-gradient(180deg, rgba(255,255,255,0.065) 0%, rgba(0,0,0,0.14) 100%)); border: 1px solid; border-color: var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-light, rgba(255,255,255,0.22)); cursor: pointer; transition: color 180ms ease, transform 200ms cubic-bezier(0.22,1,0.36,1); } .ds-chip:hover { color: var(--foreground, #f4f6fa); } .ds-chip-active { font-weight: 600; color: var(--primary-foreground, #14171d); background-image: var(--glass-primary-gradient, linear-gradient(180deg, #ffffff 0%, #e6ebf2 58%, #d2dae6 100%)); border-color: var(--glass-edge-light, rgba(255,255,255,0.22)); } .ds-chip:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Liquid Glass Switch",
+      "kind": "custom",
+      "refersTo": "switch-track",
+      "description": "Accessible role=switch toggle illuminating in Primary Cobalt when active.",
+      "html": "<div class=\"ds-switch-group\"><button class=\"ds-switch ds-switch-on\" type=\"button\" role=\"switch\" aria-checked=\"true\" aria-label=\"Auto-Progression\"><span class=\"ds-switch-knob\"></span></button><button class=\"ds-switch\" type=\"button\" role=\"switch\" aria-checked=\"false\" aria-label=\"Local-Only Mode\"><span class=\"ds-switch-knob\"></span></button></div>",
+      "css": ".ds-switch-group { display: inline-flex; gap: 12px; align-items: center; } .ds-switch { position: relative; display: inline-flex; align-items: center; width: 44px; height: 24px; padding: 0; border-radius: 9999px; background: var(--surface-sub, rgba(20,24,32,0.74)); border: 1px solid var(--border-focus, rgba(255,255,255,0.28)); cursor: pointer; transition: background-color 200ms ease, border-color 200ms ease; } .ds-switch-on { background: var(--accent-cobalt, #6c8eff); border-color: var(--accent-cobalt, #6c8eff); } .ds-switch-knob { width: 18px; height: 18px; border-radius: 9999px; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); transform: translateX(3px); transition: transform 200ms cubic-bezier(0.22,1,0.36,1); } .ds-switch-on .ds-switch-knob { transform: translateX(22px); } .ds-switch:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Floating Navigation Bar",
+      "kind": "nav",
+      "refersTo": "nav-bar",
+      "description": "Tier 1 frosted glass bottom pill navigation with active lens highlight and centered quick-start FAB.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Bottom Navigation\"><a class=\"ds-nav-item ds-nav-active\" href=\"#\"><span class=\"ds-nav-pill\">Home</span></a><a class=\"ds-nav-item\" href=\"#\"><span>Routines</span></a><button class=\"ds-nav-fab\" type=\"button\" aria-label=\"Quick start workout\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button><a class=\"ds-nav-item\" href=\"#\"><span>Stats</span></a><a class=\"ds-nav-item\" href=\"#\"><span>Exercises</span></a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 62px; padding: 0 14px; border-radius: 9999px; background-color: var(--surface-elevated, rgba(26,30,39,0.86)); background-image: var(--glass-sheen-strong, radial-gradient(120% 82% at 12% 0%, rgba(255,255,255,0.08) 0%, transparent 68%)); backdrop-filter: blur(16px) saturate(145%); border: 1px solid; border-color: var(--glass-edge-light, rgba(255,255,255,0.22)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-dark, rgba(0,0,0,0.36)) var(--glass-edge-light, rgba(255,255,255,0.22)); box-shadow: var(--shadow-ambient, 0 22px 48px -12px rgba(0,0,0,0.72)); font-family: var(--font-sans, Geist, system-ui, sans-serif); } .ds-nav-item { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 12px; border-radius: 9999px; font-size: 11px; font-weight: 500; color: var(--muted-foreground, #b4bfd0); text-decoration: none; transition: color 180ms ease; } .ds-nav-item:hover { color: var(--foreground, #f4f6fa); } .ds-nav-active { color: var(--foreground, #f4f6fa); font-weight: 600; background-image: var(--glass-active-pill-gradient, linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.14) 100%)); border: 1px solid var(--border-focus, rgba(255,255,255,0.28)); box-shadow: var(--shadow-glass-active-pill, inset 1px 1.5px 2px rgba(255,255,255,0.45)); } .ds-nav-fab { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 9999px; border: 1px solid var(--glass-edge-light, rgba(255,255,255,0.22)); color: var(--primary-foreground, #14171d); background-image: var(--glass-primary-gradient, linear-gradient(180deg, #ffffff 0%, #e6ebf2 58%, #d2dae6 100%)); box-shadow: var(--shadow-glass-primary, 0 8px 22px -6px rgba(0,0,0,0.55)); cursor: pointer; transition: transform 200ms cubic-bezier(0.22,1,0.36,1); } .ds-nav-fab:hover { transform: translateY(-1.5px) scale(1.05); } .ds-nav-fab:focus-visible, .ds-nav-item:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Workout Set Row",
+      "kind": "custom",
+      "refersTo": "input-well",
+      "description": "Signature gym-floor set row combining raised set badge, tap-to-copy PREV, recessed weight/rep wells, and dark-ink Ready Emerald completion.",
+      "html": "<div class=\"ds-set-row\"><button class=\"ds-set-badge\" type=\"button\">1</button><span class=\"ds-set-prev\">80 kg × 8</span><button class=\"ds-set-well\" type=\"button\">82.5</button><button class=\"ds-set-well\" type=\"button\">8</button><button class=\"ds-set-check\" type=\"button\" aria-label=\"Complete set 1\" aria-pressed=\"true\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" aria-hidden=\"true\"><polyline points=\"20 6 9 17 4 12\"/></svg></button></div>",
+      "css": ".ds-set-row { display: grid; grid-template-columns: 38px 1fr 72px 58px 40px; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 16px; background: color-mix(in srgb, var(--accent-emerald, #4caf79) 12%, transparent); font-family: var(--font-sans, Geist, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-set-badge { height: 36px; width: 36px; border-radius: 12px; font-size: 12px; font-weight: 700; color: var(--foreground, #f4f6fa); background: var(--surface-sub, rgba(20,24,32,0.74)); border: 1px solid var(--border, rgba(255,255,255,0.12)); cursor: pointer; } .ds-set-prev { font-size: 12px; color: var(--muted-foreground, #b4bfd0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-set-well { height: 36px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--foreground, #f4f6fa); background-image: var(--glass-input-well, linear-gradient(180deg, rgba(11,13,18,0.62) 0%, rgba(22,26,34,0.48) 100%)); border: 1px solid var(--border, rgba(255,255,255,0.12)); box-shadow: var(--shadow-glass-well, inset 0 2px 6px rgba(0,0,0,0.48)); cursor: pointer; } .ds-set-check { height: 36px; width: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; border: none; background: var(--accent-emerald, #4caf79); color: #0b130f; cursor: pointer; transition: transform 160ms cubic-bezier(0.22,1,0.36,1); } .ds-set-check:active { transform: scale(0.92); } .ds-set-badge:focus-visible, .ds-set-well:focus-visible, .ds-set-check:focus-visible { outline: 2px solid var(--ring, rgba(226,232,240,0.72)); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Machined Iron Cockpit",
+    "overview": "openLyft is built to feel like precision dark-slate gym instrumentation—restrained, tactile, and immediately legible under overhead gym lighting or late-night fatigue. Surfaces stay calm and neutral across a deep slate canvas so active sets, anatomical muscle heatmaps, progression targets, and recovery readiness command attention without shouting. Every interactive surface carries machined physicality: raised pill controls for primary actions, recessed dark input wells for numeric entry, and crisp top-left specular rims that separate layers without decorative noise.\n\nThe visual system explicitly rejects neon fitness-app clichés, stock gym photography, gamified badges, and heavy multi-layer glass clutter. Visual drama comes exclusively from domain signal—473 monochrome vector exercise pose drawings, 21-muscle anatomical body maps, tabular numbers locked in alignment, and a disciplined five-color semantic data palette reserved for training states. Both dark mode (the gym-floor default) and light mode share the exact same geometric grammar and optical bevel system.",
+    "keyCharacteristics": [
+      "Dark-slate neutral canvas with dual-theme parity (dark gym-floor default + crisp daylight light mode).",
+      "Two-tier volumetric Liquid Glass architecture: live backdrop blur reserved exclusively for top-level floating chrome and sheets; optical rim-beveled glass with zero blur on all cards, pills, and inputs.",
+      "Tactile, machined controls: high-contrast raised pills, recessed input wells, and snappy spring feedback built for sweaty one-handed mobile taps.",
+      "Domain-first visual assets: monochrome vector exercise illustrations and interactive 21-muscle anatomical maps instead of decorative photography.",
+      "Strict WCAG 2.1 Level AA legibility with tabular-nums across every clock, weight, rep, and volume figure."
+    ],
+    "rules": [
+      {
+        "name": "The Semantic Signal Rule",
+        "body": "Neutral slate and chalk carry 90%+ of every screen; Cobalt, Emerald, Coral, Amber, and Violet appear only to encode lifting state, recovery readiness, or destructive risk—never as decorative card fills or background gradients.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Ink-On-Accent Rule",
+        "body": "Whenever Emerald, Coral, or Cobalt fills an interactive pill or checkmark, render dark foreground ink (#0b130f or #14171d) rather than pure white so icon and label contrast exceeds 5.5:1.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Lock Rule",
+        "body": "Every timer, set counter, weight input, rep target, percentage, and date stamp must carry tabular-nums so live workout updates never shift column alignment.",
+        "section": "typography"
+      },
+      {
+        "name": "The 11px Floor Rule",
+        "body": "No functional label, badge, or navigation caption may render smaller than 11px; compact filter selects on mobile lock to 12px so they align evenly with sibling filter pills.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero Nested Blur Rule",
+        "body": "Only .surface-elevated-sheet and .surface-floating-bar may declare backdrop-filter; never apply backdrop-filter to cards, pills, inputs, or scrims, and never animate backdrop-filter in transitions (enforced by automated tests).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Recessed-vs-Raised Rule",
+        "body": "Controls that trigger actions sit raised with a top-left light rim; controls that accept user input sit recessed with a dark top-left shadow and subtle bottom catch-light, making tappable vs editable surfaces unmistakable at a glance.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do enforce the Two-Tier Glass boundary: use backdrop-filter only on .surface-elevated-sheet and .surface-floating-bar, and optical bevels everywhere else.",
+      "Do pair tabular-nums with every numeric workout, timer, plate-math, and analytics value.",
+      "Do use dark ink (#14171d or #0b130f) on filled Emerald, Coral, and primary light-surface buttons to maintain WCAG AA contrast.",
+      "Do animate progress bars and timers exclusively via GPU transform: scaleX(...) and wrap state transitions in MotionConfig reducedMotion=\"user\".",
+      "Do wire every modal through useDialogA11y with --surface-scrim and wire every destructive action through UndoToast.",
+      "Do attach .touch-target to compact buttons, pills, and switches so mobile coarse-pointer hit areas always reach at least 44×44px."
+    ],
+    "donts": [
+      "Don't hard-code Tailwind palette shades like text-amber-400 or bg-black/55; always use the semantic CSS variables (text-amber, bg-[var(--surface-scrim)], text-destructive).",
+      "Don't nest bordered cards inside cards; use hairline-divided strips or spacing inside an outer rounded-3xl container.",
+      "Don't use flat matte Tailwind buttons (bg-muted/70 rounded-xl) or raw browser checkboxes in Settings or sheets; use canonical Liquid Glass pills and GlassSwitch.",
+      "Don't disable pinch-to-zoom (userScalable: false), apply global user-select: none on body, or strip focus outlines (outline: none) without a forced-colors-safe fallback.",
+      "Don't animate layout properties (width, height, top, left) or backdrop-filter in CSS transitions.",
+      "Don't add neon gradients, stock gym photography, social feeds, or decorative clutter that competes with lifting data."
+    ]
+  }
+}
