@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ export interface ExerciseCardProps {
   onAddSet: () => void;
   onSwapExercise: () => void;
   onRemoveExercise: () => void;
+  onInspectExercise?: () => void;
 }
 
 function buildCollapsedSummary(exercise: WorkoutExercise, unit: WeightUnit): string {
@@ -73,6 +75,7 @@ export function ExerciseCard({
   onAddSet,
   onSwapExercise,
   onRemoveExercise,
+  onInspectExercise,
 }: ExerciseCardProps) {
   const allDone =
     exercise.sets.length > 0 && exercise.sets.every((s) => s.done);
@@ -123,19 +126,46 @@ export function ExerciseCard({
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ExerciseArt slug={artSlug} size={40} animate={false} />
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-foreground truncate">
-              {exercise.nameSnapshot}
-            </h2>
-            {exercise.supersetGroupId ? (
-              <span className="text-[11px] font-medium text-violet">
-                {exercise.supersetMode === 'jump' ? 'Jump Set' : 'Superset'}
-              </span>
-            ) : null}
+        {onInspectExercise ? (
+          <button
+            type="button"
+            onClick={onInspectExercise}
+            aria-label={`Inspect ${exercise.nameSnapshot}`}
+            className="group flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1 hover:text-cobalt transition-colors touch-target"
+          >
+            <ExerciseArt slug={artSlug} size={40} animate={false} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0">
+                <h2 className="text-base font-bold text-foreground group-hover:text-cobalt transition-colors truncate">
+                  {exercise.nameSnapshot}
+                </h2>
+                <ChevronRight
+                  className="w-4 h-4 text-muted-foreground group-hover:text-cobalt shrink-0 transition-colors"
+                  aria-hidden="true"
+                />
+              </div>
+              {exercise.supersetGroupId ? (
+                <span className="text-[11px] font-medium text-violet">
+                  {exercise.supersetMode === 'jump' ? 'Jump Set' : 'Superset'}
+                </span>
+              ) : null}
+            </div>
+          </button>
+        ) : (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ExerciseArt slug={artSlug} size={40} animate={false} />
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-foreground truncate">
+                {exercise.nameSnapshot}
+              </h2>
+              {exercise.supersetGroupId ? (
+                <span className="text-[11px] font-medium text-violet">
+                  {exercise.supersetMode === 'jump' ? 'Jump Set' : 'Superset'}
+                </span>
+              ) : null}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex items-center gap-1 shrink-0">
           <button

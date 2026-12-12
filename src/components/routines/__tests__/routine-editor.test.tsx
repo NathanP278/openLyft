@@ -138,4 +138,64 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     });
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+
+  it('opens ExerciseDetailSheet stacked above RoutineEditorSheet and dismisses only ExerciseDetailSheet on Escape or close', async () => {
+    const onClose = vi.fn();
+
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-1',
+          name: 'Push A',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 3,
+              repsMin: 8,
+              repsMax: 12,
+              restSec: 90,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={onClose}
+      />,
+    );
+
+    const slotBtn = screen.getByRole('button', { name: /inspect barbell bench press/i });
+    fireEvent.click(slotBtn);
+
+    const tablist = await screen.findByRole('tablist', { name: /exercise detail sections/i });
+    expect(tablist).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+
+    // Pressing Escape should close only ExerciseDetailSheet, keeping RoutineEditorSheet open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('tablist', { name: /exercise detail sections/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit Routine' })).toBeInTheDocument();
+
+    // Reopen and close via close button -> still keeps RoutineEditorSheet open
+    fireEvent.click(screen.getByRole('button', { name: /inspect barbell bench press/i }));
+    await screen.findByRole('tablist', { name: /exercise detail sections/i });
+    fireEvent.click(screen.getByRole('button', { name: /close exercise details/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('tablist', { name: /exercise detail sections/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit Routine' })).toBeInTheDocument();
+  });
 });

@@ -14,7 +14,11 @@ const FOCUSABLE_SELECTOR = [
 export function useDialogA11y(
   open: boolean,
   onClose: () => void,
-  options?: { initialFocusRef?: RefObject<HTMLElement | null>; closeOnEscape?: boolean },
+  options?: {
+    initialFocusRef?: RefObject<HTMLElement | null>;
+    closeOnEscape?: boolean;
+    suspended?: boolean;
+  },
 ): RefObject<HTMLDivElement | null> {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -26,6 +30,7 @@ export function useDialogA11y(
 
   const closeOnEscape = options?.closeOnEscape ?? true;
   const initialFocusRef = options?.initialFocusRef;
+  const suspended = options?.suspended ?? false;
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -49,6 +54,18 @@ export function useDialogA11y(
     };
 
     const rafId = window.requestAnimationFrame(focusInitial);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
+  }, [open, initialFocusRef]);
+
+  useEffect(() => {
+    if (!open || suspended || typeof document === 'undefined') return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && closeOnEscape) {
@@ -87,14 +104,9 @@ export function useDialogA11y(
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown, true);
-      const prev = previousFocusRef.current;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
     };
-  }, [open, closeOnEscape, initialFocusRef]);
+  }, [open, suspended, closeOnEscape]);
 
   return containerRef;
 }

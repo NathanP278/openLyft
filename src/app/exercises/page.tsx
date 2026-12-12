@@ -2,22 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AnimatePresence, motion } from 'motion/react';
-import { Plus, Search, Star, X } from 'lucide-react';
-import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
-  SPRING_SHEET,
-  isTestEnvironment,
-} from '@/lib/motion';
+import { Plus, Search, Star } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { CalisthenicsLadderStrip } from '@/components/exercises/calisthenics-ladder-strip';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
-import { BodyMap } from '@/components/muscles/body-map';
-import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import {
   MUSCLES_21,
   type CatalogExercise,
@@ -165,14 +158,7 @@ export default function ExercisesPage() {
     () => new Map(combined.map((ex) => [ex.id, ex])),
     [combined],
   );
-  const selectedMapValues = useMemo(() => {
-    if (!selected) return {};
-    const vals: Partial<Record<MuscleSlug, number>> = { [selected.primaryMuscle]: 1 };
-    for (const sec of selected.secondaryMuscles) vals[sec] = 0.45;
-    return vals;
-  }, [selected]);
-
-  const detailDialogRef = useDialogA11y(Boolean(selected), () => setSelected(null));
+  const effectiveSettings = settings ?? createDefaultUserSettings(0);
 
   const hasActiveFilters = Boolean(query || muscle || equipment || favouritesOnly || usedOnly);
   const clearFilters = () => {
@@ -395,91 +381,18 @@ export default function ExercisesPage() {
         )}
       </section>
 
-      {/* Exercise Detail Sheet */}
-      <AnimatePresence>
-        {selected ? (
-          <motion.div
-            key={selected.id}
-            role="dialog"
-            aria-modal="true"
-            aria-label={selected.name}
-            initial={isTestEnvironment() ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-            transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
-            className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
-            onClick={() => setSelected(null)}
-          >
-            <motion.div
-              ref={detailDialogRef}
-              tabIndex={-1}
-              initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
-              transition={SPRING_SHEET}
-              className="surface-elevated-sheet w-full sm:max-w-lg max-h-[86dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-foreground">{selected.name}</h2>
-                <p className="text-xs text-muted-foreground">
-                  {MUSCLE_METADATA[selected.primaryMuscle].label} · {formatEquipment(selected.equipment)}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => void toggleFav(selected.id, e)}
-                  aria-label={`${favIds.has(selected.id) ? 'Unfavorite' : 'Favorite'} ${selected.name}`}
-                  aria-pressed={favIds.has(selected.id)}
-                  className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-amber"
-                >
-                  <Star
-                    className={`w-4 h-4 ${favIds.has(selected.id) ? 'fill-amber text-amber' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Close exercise details"
-                  onClick={() => setSelected(null)}
-                  className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 items-center">
-              <div className="surface-glass-card rounded-2xl p-4 flex items-center justify-center">
-                <ExerciseArt slug={selected.artSlug} size={132} animate />
-              </div>
-              <div className="max-w-[160px] mx-auto w-full">
-                <BodyMap
-                  mode="volume"
-                  sex={settings?.bodyMapSex ?? 'male'}
-                  values={selectedMapValues}
-                />
-              </div>
-            </div>
-
-            {selected.instructions.length > 0 ? (
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Form Cues
-                </h3>
-                <ol className="list-decimal list-inside space-y-1 text-xs text-foreground/90 leading-relaxed">
-                  {selected.instructions.map((step, i) => (
-                    <li key={i}>{step}</li>
-                  ))}
-                </ol>
-              </div>
-            ) : null}
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {/* Unified Exercise Detail Sheet */}
+      <ExerciseDetailSheet
+        exerciseId={selected?.id ?? null}
+        catalogById={combinedById}
+        sessions={workouts ?? []}
+        unit={effectiveSettings.weightUnit}
+        effortScale={effectiveSettings.effortScale ?? 'rir'}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        isFavorite={selected ? favIds.has(selected.id) : false}
+        onToggleFavorite={selected ? () => void toggleExerciseFavourite(selected.id) : undefined}
+        onClose={() => setSelected(null)}
+      />
     </div>
   );
 }

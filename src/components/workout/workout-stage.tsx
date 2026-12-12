@@ -32,6 +32,7 @@ import { RestBar } from '@/components/workout/rest-bar';
 import { PocketLock } from '@/components/workout/pocket-lock';
 import { FinishSheet } from '@/components/workout/finish-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import {
   appendExerciseToDraft,
   appendSetToExercise,
@@ -66,6 +67,7 @@ export function WorkoutStage() {
   const [pocketLockOpen, setPocketLockOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
+  const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
 
   const draftQuery = useLiveQuery(
@@ -97,6 +99,7 @@ export function WorkoutStage() {
     [draft?.routineId],
   );
   const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const activeGym = useLiveQuery(
     () => (settings?.activeGymId ? db.gymProfiles.get(settings.activeGymId) : undefined),
     [settings?.activeGymId],
@@ -152,10 +155,12 @@ export function WorkoutStage() {
     return () => window.clearInterval(id);
   }, [draft]);
 
-  const catalogById = useMemo(
-    () => new Map(catalog.map((c) => [c.id, c])),
-    [catalog],
-  );
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const c of catalog) map.set(c.id, c);
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [catalog, customExercises]);
 
   const prevHintsByExerciseId = useMemo(
     () => buildPrevHintsMap(workouts ?? []),
@@ -376,6 +381,7 @@ export function WorkoutStage() {
             }}
             onAddSet={() => void mutateDraft((cur) => appendSetToExercise(cur, exIdx))}
             onSwapExercise={() => setPickerMode(exIdx)}
+            onInspectExercise={() => setInspectExerciseId(ex.exerciseId)}
             onRemoveExercise={() => {
               const snapshot = latestDraftRef.current ?? draft;
               void mutateDraft((cur) => removeExerciseFromDraft(cur, exIdx));
@@ -464,6 +470,15 @@ export function WorkoutStage() {
         catalog={catalog}
         onSelect={(ex) => void handlePickExercise(ex)}
         onClose={() => setPickerMode(null)}
+      />
+
+      <ExerciseDetailSheet
+        exerciseId={inspectExerciseId}
+        catalogById={catalogById}
+        unit={unit}
+        effortScale={effortScale}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        onClose={() => setInspectExerciseId(null)}
       />
     </div>
   );

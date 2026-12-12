@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Minus,
   Plus,
@@ -17,6 +18,7 @@ import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine, RoutineSlot } from '@/types/workout';
@@ -44,7 +46,7 @@ function RoutineEditorSheetInner({
   open,
   initialRoutine,
   catalog: providedCatalog,
-  bodyMapSex = 'male',
+  bodyMapSex,
   onClose,
   onSaved,
 }: RoutineEditorSheetProps) {
@@ -53,8 +55,13 @@ function RoutineEditorSheetInner({
   const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
   const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const unit = settings?.weightUnit ?? 'kg';
+  const effortScale = settings?.effortScale ?? 'rir';
+  const effectiveBodyMapSex = bodyMapSex ?? settings?.bodyMapSex ?? 'male';
 
   useEffect(() => {
     if (providedCatalog || !open) return;
@@ -167,7 +174,9 @@ function RoutineEditorSheetInner({
     onClose();
   };
 
-  const dialogRef = useDialogA11y(open && !pickerOpen, onClose);
+  const dialogRef = useDialogA11y(open, onClose, {
+    suspended: pickerOpen || inspectExerciseId !== null,
+  });
 
   if (!open) return null;
 
@@ -244,9 +253,18 @@ function RoutineEditorSheetInner({
                       <div key={slot.id} className="surface-glass-card rounded-2xl p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-foreground truncate">
-                              {slot.nameSnapshot}
-                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setInspectExerciseId(slot.exerciseId)}
+                              aria-label={`Inspect ${slot.nameSnapshot}`}
+                              className="group inline-flex items-center gap-1 max-w-full text-left text-sm font-semibold text-foreground hover:text-cobalt transition-colors"
+                            >
+                              <span className="truncate">{slot.nameSnapshot}</span>
+                              <ChevronRight
+                                className="w-3.5 h-3.5 text-muted-foreground group-hover:text-cobalt shrink-0 transition-colors"
+                                aria-hidden="true"
+                              />
+                            </button>
                             <p className="text-xs text-muted-foreground tabular-nums">
                               {slot.sets} sets
                               {slot.repsMin ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps` : ''}
@@ -415,7 +433,7 @@ function RoutineEditorSheetInner({
               {heatmapOpen ? (
                 <div className="flex flex-col sm:flex-row items-center gap-4 pt-1">
                   <div className="w-40 shrink-0">
-                    <BodyMap mode="volume" sex={bodyMapSex} values={normalizedMapValues} />
+                    <BodyMap mode="volume" sex={effectiveBodyMapSex} values={normalizedMapValues} />
                   </div>
                   <div className="flex-1 w-full flex flex-wrap gap-1.5">
                     {rankedMuscles.length === 0 ? (
@@ -449,6 +467,16 @@ function RoutineEditorSheetInner({
         catalog={effectiveCatalog}
         onSelect={handleAddExercise}
         onClose={() => setPickerOpen(false)}
+      />
+
+      <ExerciseDetailSheet
+        exerciseId={inspectExerciseId}
+        catalogById={catalogById}
+        unit={unit}
+        effortScale={effortScale}
+        bodyMapSex={effectiveBodyMapSex}
+        zIndexClass="z-[60]"
+        onClose={() => setInspectExerciseId(null)}
       />
     </>
   );

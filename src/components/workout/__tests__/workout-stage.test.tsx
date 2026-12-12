@@ -189,4 +189,40 @@ describe('WorkoutStage & PocketLock integration', () => {
       expect(updated?.exercises[0].sets[0].rir).toBe(2);
     });
   });
+
+  it('opens ExerciseDetailSheet when clicking the active exercise title and leaves draft sets and rest timer untouched on close', async () => {
+    const cur = (await db.activeWorkout.get('current'))!;
+    cur.exercises[0].sets[0].weightKg = 85;
+    cur.exercises[0].sets[0].reps = 6;
+    await db.activeWorkout.put(cur);
+
+    useTimerStore.getState().startRest(90, 'Rest', Date.now());
+    const restEndsBefore = useTimerStore.getState().endsAt;
+
+    render(<WorkoutStage />);
+
+    const titleBtn = await screen.findByRole('button', {
+      name: /inspect barbell bench press/i,
+    });
+    fireEvent.click(titleBtn);
+
+    const tablist = await screen.findByRole('tablist', { name: /exercise detail sections/i });
+    expect(tablist).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /History \(1\)/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /close exercise details/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('tablist', { name: /exercise detail sections/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    const draftAfter = await db.activeWorkout.get('current');
+    expect(draftAfter?.exercises[0].sets[0].weightKg).toBe(85);
+    expect(draftAfter?.exercises[0].sets[0].reps).toBe(6);
+    expect(useTimerStore.getState().mode).toBe('rest');
+    expect(useTimerStore.getState().endsAt).toBe(restEndsBefore);
+  });
 });

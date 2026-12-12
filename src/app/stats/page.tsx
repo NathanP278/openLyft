@@ -160,6 +160,8 @@ export default function StatsPage() {
         catalogById={catalogById}
         sessions={sessions ?? []}
         unit={effectiveSettings.weightUnit}
+        effortScale={effectiveSettings.effortScale ?? 'rir'}
+        bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setInspectExerciseId(null)}
       />
 
