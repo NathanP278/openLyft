@@ -1,10 +1,19 @@
+import * as React from 'react';
 import Dexie, {
   type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse,
   type DBCoreTable, type Middleware,
 } from 'dexie';
+import {
+  LOCAL_ONLY_STORAGE_KEY,
+  isLocalOnlyMode,
+  isServerLocalOnlyEnv,
+  setUserLocalOnly,
+} from '@/lib/config/local-only';
 import type { OpenLyftDB } from './openlyft-db';
 import type { CentralTableCounts, CentralTableName, CentralTablesPayload, ServerDbMode } from './server-db';
 import type { OpenSuiteHints, SyncTableName } from '@/types/suite';
+
+export { LOCAL_ONLY_STORAGE_KEY, isLocalOnlyMode, isServerLocalOnlyEnv };
 
 export class SyncAuthError extends Error {
   constructor(message = 'Sync authentication required') {
@@ -22,7 +31,6 @@ const SYNC_TABLES = new Set<CentralTableName>(SYNC_TABLE_LIST);
 const ALL_DEXIE_SYNC_TABLES = [...SYNC_TABLE_LIST, 'tombstones'] as const;
 const DBCORE_RANGE_TYPE_ANY = 3; // DBCoreRangeType.Any (full-table clear)
 
-export const LOCAL_ONLY_STORAGE_KEY = 'openlyft_local_only_v1';
 const MIGRATED_KEY = 'openlyft_central_migrated_v1';
 export const DIRTY_SYNC_KEY = 'openlyft_dirty_sync';
 export const PENDING_REPLACE_SYNC_KEY = 'openlyft_pending_replace_sync';
@@ -82,17 +90,11 @@ export function setLastOpenSuiteHintsForTests(hints: OpenSuiteHints | null): voi
 }
 export const getLastCloudSyncedAt = (): number | null => lastCloudSyncedAt;
 
-function parseBoolEnv(value: string | undefined): boolean {
-  if (!value) return false;
-  const normalized = value.trim().toLowerCase();
-  return normalized === 'true' || normalized === '1' || normalized === 'yes';
-}
-
 const lsGet = (k: string): string | null => { try { return typeof window !== 'undefined' ? window.localStorage?.getItem(k) ?? null : null; } catch { return null; } };
 const lsSet = (k: string, v: string): void => { try { if (typeof window !== 'undefined') window.localStorage?.setItem(k, v); } catch { /* ignore */ } };
 const lsDel = (k: string): void => { try { if (typeof window !== 'undefined') window.localStorage?.removeItem(k); } catch { /* ignore */ } };
 
-function setSyncAuthLocked(locked: boolean): void {
+export function setSyncAuthLocked(locked: boolean): void {
   if (syncAuthLocked === locked) return;
   syncAuthLocked = locked;
   for (const listener of authLockListeners) listener(locked);
@@ -101,17 +103,22 @@ function setSyncAuthLocked(locked: boolean): void {
 export const isSyncAuthLocked = (): boolean => syncAuthLocked;
 export function subscribeSyncAuthLocked(listener: (locked: boolean) => void): () => void {
   authLockListeners.add(listener);
-  return () => authLockListeners.delete(listener);
+  return () => {
+    authLockListeners.delete(listener);
+  };
+}
+
+export function useSyncAuthLocked(): boolean {
+  return React.useSyncExternalStore(
+    subscribeSyncAuthLocked,
+    isSyncAuthLocked,
+    () => false
+  );
 }
 
 export const registerDefaultSyncDb = (instance: OpenLyftDB): void => { defaultSyncDb = instance; };
-export const isServerLocalOnlyEnv = (): boolean =>
-  parseBoolEnv(process.env.LOCAL_ONLY) || parseBoolEnv(process.env.NEXT_PUBLIC_LOCAL_ONLY);
-export const isLocalOnlyMode = (): boolean =>
-  isServerLocalOnlyEnv() || lsGet(LOCAL_ONLY_STORAGE_KEY) === '1';
 export function setLocalOnlyMode(enabled: boolean): void {
-  if (enabled) lsSet(LOCAL_ONLY_STORAGE_KEY, '1');
-  else lsDel(LOCAL_ONLY_STORAGE_KEY);
+  setUserLocalOnly(enabled);
 }
 
 function enqueueTombstoneWork(work: () => Promise<void>): Promise<void> {

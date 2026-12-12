@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { ThemeProvider } from '@/components/theme/theme-provider';
+import { RuntimeConfigProvider } from '@/components/config/runtime-config-provider';
 import { PwaRegister } from '@/components/shell/pwa-register';
 import { VisualViewportSync } from '@/components/shell/visual-viewport-sync';
 import { AppShell } from '@/components/shell/app-shell';
+import { isServerLocalOnlyEnv } from '@/lib/config/local-only';
 import './globals.css';
 
 const geistSans = Geist({
@@ -57,6 +59,8 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const serverLocalOnly = isServerLocalOnlyEnv();
+
   return (
     <html
       lang="en"
@@ -65,9 +69,11 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         <ThemeProvider defaultTheme="dark">
-          <PwaRegister />
-          <VisualViewportSync />
-          <AppShell>{children}</AppShell>
+          <RuntimeConfigProvider serverLocalOnly={serverLocalOnly}>
+            <PwaRegister />
+            <VisualViewportSync />
+            <AppShell>{children}</AppShell>
+          </RuntimeConfigProvider>
         </ThemeProvider>
       </body>
     </html>
