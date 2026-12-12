@@ -64,8 +64,8 @@ describe('21-muscle ACWR fatigue decay & weekly hard-set landmarks', () => {
     expect(rec.chest.fatigue).toBeGreaterThan(0);
     expect(rec.chest.weeklyHardSets).toBe(4);
     expect(rec.chest.weeklyTarget).toBe(12);
-    expect(rec.triceps.weeklyHardSets).toBeCloseTo(1.6);
-    expect(rec['front-delts'].weeklyHardSets).toBeCloseTo(1.6);
+    expect(rec.triceps.weeklyHardSets).toBeCloseTo(2);
+    expect(rec['front-delts'].weeklyHardSets).toBeCloseTo(2);
     expect(rec.quadriceps.fatigue).toBe(0);
     expect(rec.quadriceps.status).toBe('ready');
 

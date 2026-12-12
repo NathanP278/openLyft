@@ -87,7 +87,7 @@ function inferSetEffortWeight(
 /**
  * Computes 21-muscle ACWR-modulated fatigue decay and weekly hard-set landmarks.
  * - Warm-up sets are strictly excluded.
- * - Primary muscle receives 1.0 credit; secondary muscles receive `secondaryWeight` (default 0.4).
+ * - Primary muscle receives 1.0 credit; secondary muscles receive `secondaryWeight` (default 0.5).
  * - Uses novice prior (4 sets/wk) and ACWR clamp [0.5, 2.0] so fatigue stays finite in [0, 1].
  */
 export function computeMuscleRecovery(
@@ -95,7 +95,7 @@ export function computeMuscleRecovery(
   catalogById: Map<string, CatalogExercise>,
   weeklyTargets: Partial<Record<MuscleSlug, number>> = {},
   nowMs: number = Date.now(),
-  secondaryWeight = 0.4,
+  secondaryWeight = 0.5,
 ): Record<MuscleSlug, MuscleRecoveryState> {
   const anchors = buildRollingE1rmAnchors(sessions, nowMs);
 

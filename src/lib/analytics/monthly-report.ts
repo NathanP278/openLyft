@@ -132,7 +132,7 @@ function aggregateMuscleLoad(
       for (const sec of meta.secondaryMuscles) {
         if (seen.has(sec)) continue;
         seen.add(sec);
-        totals[sec] = round2((totals[sec] ?? 0) + workCount * 0.4);
+        totals[sec] = round2((totals[sec] ?? 0) + workCount * 0.5);
       }
     }
   }
