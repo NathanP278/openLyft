@@ -1,0 +1,339 @@
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import type { CatalogExercise } from '@/types/exercise';
+import type { WorkoutSession } from '@/types/workout';
+
+const benchCatalog: CatalogExercise = {
+  id: 'bench',
+  name: 'Barbell Bench Press',
+  aliases: ['Flat Bench'],
+  primaryMuscle: 'chest',
+  secondaryMuscles: ['triceps', 'front-delts'],
+  equipment: 'barbell',
+  instructions: ['Retract scapulae', 'Lower to mid-chest'],
+};
+
+const plankCatalog: CatalogExercise = {
+  id: 'plank',
+  name: 'Forearm Plank',
+  aliases: [],
+  primaryMuscle: 'abs',
+  secondaryMuscles: ['obliques'],
+  equipment: 'bodyweight',
+  hold: true,
+  instructions: ['Brace core'],
+};
+
+const pushupCatalog: CatalogExercise = {
+  id: 'pushup',
+  name: 'Push-Up',
+  aliases: [],
+  primaryMuscle: 'chest',
+  secondaryMuscles: ['triceps'],
+  equipment: 'bodyweight',
+  instructions: ['Keep body straight'],
+};
+
+const catalogById = new Map<string, CatalogExercise>([
+  ['bench', benchCatalog],
+  ['plank', plankCatalog],
+  ['pushup', pushupCatalog],
+]);
+
+function makeBenchSessions(count: number): WorkoutSession[] {
+  return Array.from({ length: count }, (_, i) => {
+    const day = (i % 28) + 1;
+    const month = i >= 28 ? 12 : 11;
+    const ts = new Date(2026, month - 1, day, 10, 0, 0).getTime();
+    return {
+      id: `w-${i}`,
+      date: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+      name: `Push ${i + 1}`,
+      startedAt: ts,
+      finishedAt: ts + 600_000,
+      durationSec: 600,
+      pausedSec: 0,
+      createdAt: ts,
+      updatedAt: ts + 600_000,
+      exercises: [
+        {
+          id: `e-${i}`,
+          exerciseId: 'bench',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [
+            { id: `wu-${i}`, phase: 'warmup', type: 'normal', weightKg: 40, reps: 8, done: true },
+            {
+              id: `s1-${i}`,
+              phase: 'work',
+              type: 'normal',
+              weightKg: 80 + i * 2.5,
+              reps: 8,
+              partialReps: 2,
+              rir: 2,
+              done: true,
+            },
+          ],
+        },
+      ],
+    };
+  });
+}
+
+describe('ExerciseDetailSheet', () => {
+  it('defaults to About when 0 sessions exist and switches to Summary when exerciseId changes to one with sessions', () => {
+    const sessions = makeBenchSessions(2);
+    const { rerender } = render(
+      <ExerciseDetailSheet
+        exerciseId="plank"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Brace core')).toBeInTheDocument();
+
+    rerender(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /History \(2\)/ })).toBeInTheDocument();
+  });
+
+  it('switches Summary trend chart metric pills, timeframe filter (3M | 1Y | All), and supports keyboard arrow point selection', () => {
+    const oldTs = new Date(2025, 0, 10, 10, 0, 0).getTime();
+    const recentTs1 = new Date(2026, 10, 1, 10, 0, 0).getTime();
+    const recentTs2 = new Date(2026, 11, 10, 10, 0, 0).getTime();
+
+    const sessions: WorkoutSession[] = [
+      {
+        id: 'w-old',
+        date: '2025-01-10',
+        name: 'Old Push',
+        startedAt: oldTs,
+        finishedAt: oldTs + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: oldTs,
+        updatedAt: oldTs + 600_000,
+        exercises: [
+          {
+            id: 'e-old',
+            exerciseId: 'bench',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [{ id: 's-old', phase: 'work', type: 'normal', weightKg: 60, reps: 8, done: true }],
+          },
+        ],
+      },
+      {
+        id: 'w-mid',
+        date: '2026-11-01',
+        name: 'Mid Push',
+        startedAt: recentTs1,
+        finishedAt: recentTs1 + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: recentTs1,
+        updatedAt: recentTs1 + 600_000,
+        exercises: [
+          {
+            id: 'e-mid',
+            exerciseId: 'bench',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [{ id: 's-mid', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+          },
+        ],
+      },
+      {
+        id: 'w-latest',
+        date: '2026-12-10',
+        name: 'Latest Push',
+        startedAt: recentTs2,
+        finishedAt: recentTs2 + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: recentTs2,
+        updatedAt: recentTs2 + 600_000,
+        exercises: [
+          {
+            id: 'e-latest',
+            exerciseId: 'bench',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [{ id: 's-latest', phase: 'work', type: 'normal', weightKg: 90, reps: 8, done: true }],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volume' }));
+    expect(screen.getByRole('button', { name: 'Volume' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Timeframe filtering: default All shows 3 points, 3M narrows to 2 recent points
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByTestId('trend-chart-point')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: '3M' }));
+    expect(screen.getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByTestId('trend-chart-point')).toHaveLength(2);
+
+    // Keyboard arrow navigation selects previous point and updates readout
+    const points = screen.getAllByTestId('trend-chart-point');
+    const readout = screen.getByTestId('trend-chart-readout');
+    expect(readout).toHaveTextContent('Latest Push');
+
+    fireEvent.keyDown(points[1], { key: 'ArrowLeft' });
+    expect(readout).toHaveTextContent('Mid Push');
+
+    fireEvent.keyDown(points[0], { key: 'ArrowRight' });
+    expect(readout).toHaveTextContent('Latest Push');
+  });
+
+  it('adapts Summary tiles for timed exercises and unweighted bodyweight exercises', () => {
+    const timedSessions: WorkoutSession[] = [
+      {
+        id: 't1',
+        date: '2026-12-10',
+        name: 'Core',
+        startedAt: 100,
+        finishedAt: 200,
+        durationSec: 100,
+        pausedSec: 0,
+        createdAt: 100,
+        updatedAt: 200,
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'plank',
+            nameSnapshot: 'Forearm Plank',
+            sets: [{ id: 's1', phase: 'work', type: 'normal', durationSec: 65, done: true }],
+          },
+        ],
+      },
+    ];
+    const { rerender } = render(
+      <ExerciseDetailSheet
+        exerciseId="plank"
+        catalogById={catalogById}
+        sessions={timedSessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Best Duration')).toBeInTheDocument();
+    expect(screen.getByText('Total Duration')).toBeInTheDocument();
+
+    const bwSessions: WorkoutSession[] = [
+      {
+        id: 'bw1',
+        date: '2026-12-10',
+        name: 'Calisthenics',
+        startedAt: 100,
+        finishedAt: 200,
+        durationSec: 100,
+        pausedSec: 0,
+        createdAt: 100,
+        updatedAt: 200,
+        exercises: [
+          {
+            id: 'e2',
+            exerciseId: 'pushup',
+            nameSnapshot: 'Push-Up',
+            sets: [{ id: 's2', phase: 'work', type: 'normal', weightKg: 0, reps: 20, done: true }],
+          },
+        ],
+      },
+    ];
+    rerender(
+      <ExerciseDetailSheet
+        exerciseId="pushup"
+        catalogById={catalogById}
+        sessions={bwSessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Best Set Reps')).toBeInTheDocument();
+    expect(screen.getByText('Total Reps')).toBeInTheDocument();
+  });
+
+  it('toggles Working sets only, formats per-set ea and partials, paginates >20 sessions, and resets pagination on exerciseId change', () => {
+    const sessions = makeBenchSessions(22);
+    sessions[21].exercises[0].dbLoadSnapshot = 'each';
+    const onToggleFavorite = vi.fn();
+
+    const { rerender } = render(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        effortScale="rpe"
+        isFavorite={false}
+        onToggleFavorite={onToggleFavorite}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Favorite Barbell Bench Press/i }));
+    expect(onToggleFavorite).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: /History \(22\)/ }));
+    expect(screen.getByText('Show older sessions')).toBeInTheDocument();
+    expect(screen.getAllByText('W').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/8 \+ 2/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('RPE 8').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ea/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByLabelText('Working sets only'));
+    expect(screen.queryByText('W')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Show older sessions'));
+    expect(screen.queryByText('Show older sessions')).not.toBeInTheDocument();
+
+    // Switch exerciseId away and back -> tab resets to Summary and History pagination resets to 20
+    rerender(
+      <ExerciseDetailSheet
+        exerciseId="plank"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        effortScale="rpe"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+
+    rerender(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        effortScale="rpe"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /History \(22\)/ }));
+    expect(screen.getByText('Show older sessions')).toBeInTheDocument();
+  });
+});
