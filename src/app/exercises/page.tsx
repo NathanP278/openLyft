@@ -154,10 +154,13 @@ export default function ExercisesPage() {
     setSelected(record);
   };
 
-  const combinedById = useMemo(
-    () => new Map(combined.map((ex) => [ex.id, ex])),
-    [combined],
-  );
+  const combinedById = useMemo(() => {
+    const map = new Map(combined.map((ex) => [ex.id, ex]));
+    if (selected && !map.has(selected.id)) {
+      map.set(selected.id, selected);
+    }
+    return map;
+  }, [combined, selected]);
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
 
   const hasActiveFilters = Boolean(query || muscle || equipment || favouritesOnly || usedOnly);

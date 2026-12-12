@@ -155,12 +155,17 @@ export function WorkoutStage() {
     return () => window.clearInterval(id);
   }, [draft]);
 
-  const catalogById = useMemo(() => {
+  const combinedCatalog = useMemo(() => {
     const map = new Map<string, CatalogExercise>();
     for (const c of catalog) map.set(c.id, c);
     for (const c of customExercises ?? []) map.set(c.id, c);
-    return map;
+    return Array.from(map.values());
   }, [catalog, customExercises]);
+
+  const catalogById = useMemo(
+    () => new Map(combinedCatalog.map((c) => [c.id, c])),
+    [combinedCatalog],
+  );
 
   const prevHintsByExerciseId = useMemo(
     () => buildPrevHintsMap(workouts ?? []),
@@ -467,7 +472,7 @@ export function WorkoutStage() {
       <ExercisePickerSheet
         open={pickerMode !== null}
         title={pickerMode === 'add' ? 'Add Exercise' : 'Swap Exercise'}
-        catalog={catalog}
+        catalog={combinedCatalog}
         onSelect={(ex) => void handlePickExercise(ex)}
         onClose={() => setPickerMode(null)}
       />
