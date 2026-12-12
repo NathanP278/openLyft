@@ -4,6 +4,7 @@ import {
   applyCentralMutation,
   getServerDbStatus,
   readAllCentralTables,
+  readOpenSuiteHints,
   syncCentralTables,
   type CentralTableName,
 } from '@/lib/db/server-db';
@@ -60,8 +61,9 @@ export async function GET(request?: Request) {
   try {
     const status = getServerDbStatus();
     const data = await readAllCentralTables();
+    const suiteHints = await readOpenSuiteHints();
     return NextResponse.json(
-      { ok: true, ...status, ...data },
+      { ok: true, ...status, ...data, ...(suiteHints ? { suiteHints } : {}) },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err: unknown) {
@@ -126,9 +128,10 @@ export async function POST(request: Request) {
       const tables = body.tables ?? {};
       const result = await syncCentralTables(tables, mode);
       const status = getServerDbStatus();
+      const suiteHints = await readOpenSuiteHints();
 
       return NextResponse.json(
-        { ok: true, ...status, ...result },
+        { ok: true, ...status, ...result, ...(suiteHints ? { suiteHints } : {}) },
         { status: 200, headers: NO_STORE_HEADERS }
       );
     }

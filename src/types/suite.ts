@@ -35,3 +35,10 @@ export interface SuiteBridgeStatus {
   mode: 'shared-db' | 'rest-bridge' | 'file-only';
   peerHost?: string;
 }
+
+export interface OpenSuiteHints {
+  sharedOpenCalory: boolean;
+  weightUnit?: 'kg' | 'lb';
+  unitSystem?: 'metric' | 'imperial';
+  profileWeightKg?: number;
+}

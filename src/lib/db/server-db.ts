@@ -9,7 +9,7 @@ import { SYNC_TABLE_NAMES } from './openlyft-db';
 import type { Routine, RoutineFolder, TrainingDaySummary, WorkoutSession } from '@/types/workout';
 import type { CustomExercise, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { BodyMeasurementEntry, UserSettings } from '@/types/settings';
-import type { SyncTableName, SyncTombstone, WeightLogEntry } from '@/types/suite';
+import type { OpenSuiteHints, SyncTableName, SyncTombstone, WeightLogEntry } from '@/types/suite';
 
 export type CentralTableName = SyncTableName;
 export type ServerDbMode = 'turso-cloud' | 'local-sqlite' | 'vercel-ephemeral';
@@ -53,8 +53,23 @@ const SQL_TABLE_MAP: Record<CentralTableName, string> = {
 };
 
 const DATA_TABLE_NAMES: readonly CentralTableName[] = SYNC_TABLE_NAMES;
-const TOMBSTONE_TABLE_PLACEHOLDERS = DATA_TABLE_NAMES.map(() => '?').join(', ');
+export const OPENLYFT_PRIVATE_TABLES = [
+  'workouts',
+  'routines',
+  'routineFolders',
+  'customExercises',
+  'exerciseConfigs',
+  'gymProfiles',
+  'bodyMeasurements',
+  'userSettings',
+  'trainingDays',
+] as const satisfies readonly Exclude<CentralTableName, 'weightLogs'>[];
+const PRIVATE_TOMBSTONE_PLACEHOLDERS = OPENLYFT_PRIVATE_TABLES.map(() => '?').join(', ');
 const SQL_IN_CHUNK_SIZE = 400;
+
+function tombstoneSqlTable(table: CentralTableName): 'tombstones' | 'ol_tombstones' {
+  return table === 'weightLogs' ? 'tombstones' : 'ol_tombstones';
+}
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS weight_logs (id TEXT PRIMARY KEY, date TEXT NOT NULL, recorded_at TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
@@ -62,6 +77,9 @@ CREATE INDEX IF NOT EXISTS idx_weight_logs_date_recorded ON weight_logs(date DES
 CREATE TABLE IF NOT EXISTS tombstones (id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL, deleted_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_tombstones_table_record ON tombstones(table_name, record_id);
 CREATE INDEX IF NOT EXISTS idx_tombstones_deleted_at ON tombstones(deleted_at);
+CREATE TABLE IF NOT EXISTS ol_tombstones (id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL, deleted_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_ol_tombstones_table_record ON ol_tombstones(table_name, record_id);
+CREATE INDEX IF NOT EXISTS idx_ol_tombstones_deleted_at ON ol_tombstones(deleted_at);
 CREATE TABLE IF NOT EXISTS training_days (id TEXT PRIMARY KEY, date TEXT NOT NULL, session_count INTEGER NOT NULL, duration_sec INTEGER NOT NULL, working_sets INTEGER NOT NULL, volume_kg REAL NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_training_days_date ON training_days(date DESC);
 CREATE TABLE IF NOT EXISTS ol_workouts (id TEXT PRIMARY KEY, date TEXT NOT NULL, started_at INTEGER NOT NULL, routine_id TEXT, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
@@ -122,17 +140,85 @@ export function resetServerDbForTests(): void {
   schemaReadyPromise = null;
 }
 
+export function resetSchemaCacheForTests(): void {
+  schemaReadyPromise = null;
+}
+
 export const getServerDbStatus = (): ServerDbStatus => resolveConnectionConfig().status;
 
 export async function ensureServerSchema(): Promise<void> {
   const client = getLibsqlClient();
   if (!schemaReadyPromise) {
-    schemaReadyPromise = client.executeMultiple(SCHEMA_SQL).catch((err) => {
+    schemaReadyPromise = (async () => {
+      await client.executeMultiple(SCHEMA_SQL);
+      await client.batch(
+        [
+          {
+            sql: `INSERT OR IGNORE INTO ol_tombstones (id, table_name, record_id, deleted_at) SELECT id, table_name, record_id, deleted_at FROM tombstones WHERE table_name IN (${PRIVATE_TOMBSTONE_PLACEHOLDERS})`,
+            args: [...OPENLYFT_PRIVATE_TABLES],
+          },
+          {
+            sql: `DELETE FROM tombstones WHERE table_name IN (${PRIVATE_TOMBSTONE_PLACEHOLDERS})`,
+            args: [...OPENLYFT_PRIVATE_TABLES],
+          },
+        ],
+        'write'
+      );
+    })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
     });
   }
   await schemaReadyPromise;
+}
+
+export async function detectSharedOpenCaloryDb(): Promise<boolean> {
+  const status = getServerDbStatus();
+  if (!status.configured) return false;
+  try {
+    await ensureServerSchema();
+    const client = getLibsqlClient();
+    const res = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('food_logs', 'user_goals') LIMIT 1"
+    );
+    return res.rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function readOpenSuiteHints(): Promise<OpenSuiteHints | undefined> {
+  if (!(await detectSharedOpenCaloryDb())) return undefined;
+  const hints: OpenSuiteHints = { sharedOpenCalory: true };
+  try {
+    const client = getLibsqlClient();
+    const res = await client.execute(
+      "SELECT data FROM user_goals WHERE id = 'active' LIMIT 1"
+    );
+    const row = res.rows[0] as Record<string, unknown> | undefined;
+    if (typeof row?.data === 'string') {
+      const parsed = JSON.parse(row.data) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        if (record.weightUnit === 'kg' || record.weightUnit === 'lb') {
+          hints.weightUnit = record.weightUnit;
+        }
+        if (record.unitSystem === 'metric' || record.unitSystem === 'imperial') {
+          hints.unitSystem = record.unitSystem;
+        }
+        const profile = record.profile;
+        if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+          const weightKg = (profile as Record<string, unknown>).weightKg;
+          if (typeof weightKg === 'number' && Number.isFinite(weightKg) && weightKg >= 20 && weightKg <= 400) {
+            hints.profileWeightKg = weightKg;
+          }
+        }
+      }
+    }
+  } catch {
+    // Return minimal sharedOpenCalory hint if user_goals is absent or malformed
+  }
+  return hints;
 }
 
 async function canPersistOpenLyftWeightSource(client: Client): Promise<boolean> {
@@ -204,10 +290,13 @@ function buildPreparedPut(
   }
 }
 
-const buildTombstoneUpsertStatement = (t: SyncTombstone): InStatement => ({
-  sql: 'INSERT INTO tombstones (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET deleted_at = MAX(tombstones.deleted_at, excluded.deleted_at)',
-  args: [`${t.tableName}:${t.recordId}`, t.tableName, t.recordId, t.deletedAt],
-});
+const buildTombstoneUpsertStatement = (t: SyncTombstone): InStatement => {
+  const tombTable = tombstoneSqlTable(t.tableName);
+  return {
+    sql: `INSERT INTO ${tombTable} (id, table_name, record_id, deleted_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET deleted_at = MAX(${tombTable}.deleted_at, excluded.deleted_at)`,
+    args: [`${t.tableName}:${t.recordId}`, t.tableName, t.recordId, t.deletedAt],
+  };
+};
 
 function parseJsonRows<T>(rows: Array<Record<string, unknown>>, schema: { parse: (v: unknown) => T }): T[] {
   const out: T[] = [];
@@ -231,7 +320,8 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
 
   const [
     workoutsRes, routinesRes, routineFoldersRes, customExercisesRes, exerciseConfigsRes,
-    gymProfilesRes, weightLogsRes, bodyMeasurementsRes, userSettingsRes, trainingDaysRes, tombstonesRes,
+    gymProfilesRes, weightLogsRes, bodyMeasurementsRes, userSettingsRes, trainingDaysRes,
+    sharedTombstonesRes, privateTombstonesRes,
   ] = await Promise.all([
     client.execute('SELECT data FROM ol_workouts ORDER BY date DESC, started_at DESC'),
     client.execute('SELECT data FROM ol_routines ORDER BY sort_order ASC, updated_at DESC'),
@@ -244,8 +334,12 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
     client.execute('SELECT data FROM ol_user_settings ORDER BY updated_at DESC'),
     client.execute('SELECT data FROM training_days ORDER BY date DESC'),
     client.execute({
-      sql: `SELECT id, table_name, record_id, deleted_at FROM tombstones WHERE deleted_at >= ? AND table_name IN (${TOMBSTONE_TABLE_PLACEHOLDERS}) ORDER BY deleted_at DESC`,
-      args: [cutoff, ...DATA_TABLE_NAMES],
+      sql: "SELECT id, table_name, record_id, deleted_at FROM tombstones WHERE deleted_at >= ? AND table_name = 'weightLogs' ORDER BY deleted_at DESC",
+      args: [cutoff],
+    }),
+    client.execute({
+      sql: `SELECT id, table_name, record_id, deleted_at FROM ol_tombstones WHERE deleted_at >= ? AND table_name IN (${PRIVATE_TOMBSTONE_PLACEHOLDERS}) ORDER BY deleted_at DESC`,
+      args: [cutoff, ...OPENLYFT_PRIVATE_TABLES],
     }),
   ]);
 
@@ -261,11 +355,15 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
   const trainingDays = parseJsonRows(trainingDaysRes.rows as Array<Record<string, unknown>>, TrainingDaySchema) as TrainingDaySummary[];
 
   const tombstones: SyncTombstone[] = [];
-  for (const r of tombstonesRes.rows as Array<Record<string, unknown>>) {
+  for (const r of [
+    ...(sharedTombstonesRes.rows as Array<Record<string, unknown>>),
+    ...(privateTombstonesRes.rows as Array<Record<string, unknown>>),
+  ]) {
     if (typeof r.id === 'string' && typeof r.table_name === 'string' && typeof r.record_id === 'string') {
       tombstones.push(SyncTombstoneSchema.parse({ id: r.id, tableName: r.table_name, recordId: r.record_id, deletedAt: Number(r.deleted_at) }));
     }
   }
+  tombstones.sort((a, b) => b.deletedAt - a.deletedAt);
 
   return {
     tables: {
@@ -311,11 +409,12 @@ async function fetchActiveTombstones(
   ids: string[]
 ): Promise<Map<string, number>> {
   const activeTombs = new Map<string, number>();
+  const tombTable = tombstoneSqlTable(table);
   for (let i = 0; i < ids.length; i += SQL_IN_CHUNK_SIZE) {
     const chunk = ids.slice(i, i + SQL_IN_CHUNK_SIZE);
     const placeholders = chunk.map(() => '?').join(', ');
     const res = await client.execute({
-      sql: `SELECT record_id, deleted_at FROM tombstones WHERE table_name = ? AND deleted_at >= ? AND record_id IN (${placeholders})`,
+      sql: `SELECT record_id, deleted_at FROM ${tombTable} WHERE table_name = ? AND deleted_at >= ? AND record_id IN (${placeholders})`,
       args: [table, cutoff, ...chunk],
     });
     for (const r of res.rows as Array<Record<string, unknown>>) {
@@ -330,10 +429,11 @@ export async function applyCentralMutation(input: TableMutationInput): Promise<v
   const client = getLibsqlClient();
   const sqlTable = SQL_TABLE_MAP[input.table];
   if (!sqlTable) throw new Error(`Unsupported table: ${String(input.table)}`);
+  const tombTable = tombstoneSqlTable(input.table);
   const cutoff = Date.now() - TOMBSTONE_RETENTION_MS;
 
   if (input.op === 'clear') {
-    await client.batch([`DELETE FROM ${sqlTable}`, { sql: 'DELETE FROM tombstones WHERE table_name = ?', args: [input.table] }], 'write');
+    await client.batch([`DELETE FROM ${sqlTable}`, { sql: `DELETE FROM ${tombTable} WHERE table_name = ?`, args: [input.table] }], 'write');
     return;
   }
   if (input.op === 'delete') {
@@ -370,7 +470,7 @@ export async function applyCentralMutation(input: TableMutationInput): Promise<v
       if (prevTs !== undefined && (input.table === 'userSettings' ? p.ts <= prevTs : p.ts < prevTs)) continue;
       existingTs.set(p.id, p.ts);
       activeTombs.delete(p.id);
-      stmts.push(p.stmt, { sql: 'DELETE FROM tombstones WHERE id = ?', args: [`${input.table}:${p.id}`] });
+      stmts.push(p.stmt, { sql: `DELETE FROM ${tombTable} WHERE id = ?`, args: [`${input.table}:${p.id}`] });
     }
     if (stmts.length > 0) await client.batch(stmts, 'write');
     return;
@@ -387,13 +487,13 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
     ? await canPersistOpenLyftWeightSource(client)
     : false;
   const stmts: InStatement[] = [];
-  const deleteOpenLyftTombstonesStmt: InStatement = {
-    sql: `DELETE FROM tombstones WHERE table_name IN (${TOMBSTONE_TABLE_PLACEHOLDERS})`,
-    args: [...DATA_TABLE_NAMES],
-  };
+  const deleteOpenLyftTombstonesStmts: InStatement[] = [
+    "DELETE FROM tombstones WHERE table_name = 'weightLogs'",
+    'DELETE FROM ol_tombstones',
+  ];
 
   if (mode === 'replace') {
-    stmts.push(...DATA_TABLE_NAMES.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`), deleteOpenLyftTombstonesStmt);
+    stmts.push(...DATA_TABLE_NAMES.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`), ...deleteOpenLyftTombstonesStmts);
     for (const t of DATA_TABLE_NAMES) {
       for (const item of tables[t]) stmts.push(buildPreparedPut(t, item, allowOpenLyftWeightSource).stmt);
     }
@@ -438,7 +538,7 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
       }
     }
 
-    stmts.push(deleteOpenLyftTombstonesStmt);
+    stmts.push(...deleteOpenLyftTombstonesStmts);
     for (const tomb of mergedTombstones.values()) stmts.push(buildTombstoneUpsertStatement(tomb));
   }
 

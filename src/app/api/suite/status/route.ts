@@ -5,26 +5,11 @@ import {
   NO_STORE_HEADERS,
 } from '@/lib/auth/sync-auth';
 import { isServerLocalOnlyEnv } from '@/lib/db/cloud-sync';
-import { ensureServerSchema, getLibsqlClient, getServerDbStatus } from '@/lib/db/server-db';
+import { detectSharedOpenCaloryDb } from '@/lib/db/server-db';
 import { isAllowPrivatePeerEnv, validatePeerUrl } from '@/lib/suite/url-guard';
 import type { SuiteBridgeStatus } from '@/types/suite';
 
 export const dynamic = 'force-dynamic';
-
-async function detectSharedOpenCaloryDb(): Promise<boolean> {
-  const status = getServerDbStatus();
-  if (!status.configured) return false;
-  try {
-    await ensureServerSchema();
-    const client = getLibsqlClient();
-    const res = await client.execute(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'food_logs' LIMIT 1",
-    );
-    return res.rows.length > 0;
-  } catch {
-    return false;
-  }
-}
 
 export async function GET(request?: Request): Promise<NextResponse> {
   if (isServerLocalOnlyEnv()) {

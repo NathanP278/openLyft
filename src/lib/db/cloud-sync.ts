@@ -4,7 +4,7 @@ import Dexie, {
 } from 'dexie';
 import type { OpenLyftDB } from './openlyft-db';
 import type { CentralTableCounts, CentralTableName, CentralTablesPayload, ServerDbMode } from './server-db';
-import type { SyncTableName } from '@/types/suite';
+import type { OpenSuiteHints, SyncTableName } from '@/types/suite';
 
 export class SyncAuthError extends Error {
   constructor(message = 'Sync authentication required') {
@@ -38,6 +38,9 @@ const authLockListeners = new Set<(locked: boolean) => void>();
 let tombstoneQueue: Promise<void> = Promise.resolve();
 let mutationQueue: Promise<void> = Promise.resolve();
 let inFlightSync: Promise<CentralSyncResult> | null = null;
+let lastOpenSuiteHints: OpenSuiteHints | null = null;
+const openSuiteHintsListeners = new Set<() => void>();
+let lastCloudSyncedAt: number | null = null;
 
 export interface CentralSyncResult {
   ok: boolean; configured: boolean; mode: ServerDbMode | 'local-only';
@@ -46,8 +49,38 @@ export interface CentralSyncResult {
 
 interface SyncApiResponse {
   ok: boolean; configured?: boolean; mode?: ServerDbMode; label?: string;
-  tables?: Partial<CentralTablesPayload>; counts?: CentralTableCounts; error?: string;
+  tables?: Partial<CentralTablesPayload>; counts?: CentralTableCounts;
+  suiteHints?: OpenSuiteHints; error?: string;
 }
+
+function areOpenSuiteHintsEqual(a: OpenSuiteHints | null, b: OpenSuiteHints | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.sharedOpenCalory === b.sharedOpenCalory &&
+    a.weightUnit === b.weightUnit &&
+    a.unitSystem === b.unitSystem &&
+    a.profileWeightKg === b.profileWeightKg
+  );
+}
+
+function setLastOpenSuiteHints(next: OpenSuiteHints | null): void {
+  if (areOpenSuiteHintsEqual(lastOpenSuiteHints, next)) return;
+  lastOpenSuiteHints = next;
+  for (const listener of openSuiteHintsListeners) listener();
+}
+
+export const getLastOpenSuiteHints = (): OpenSuiteHints | null => lastOpenSuiteHints;
+export function subscribeOpenSuiteHints(listener: () => void): () => void {
+  openSuiteHintsListeners.add(listener);
+  return () => {
+    openSuiteHintsListeners.delete(listener);
+  };
+}
+export function setLastOpenSuiteHintsForTests(hints: OpenSuiteHints | null): void {
+  setLastOpenSuiteHints(hints);
+}
+export const getLastCloudSyncedAt = (): number | null => lastCloudSyncedAt;
 
 function parseBoolEnv(value: string | undefined): boolean {
   if (!value) return false;
@@ -382,6 +415,7 @@ async function runSyncWithServer(
   }
 
   setSyncAuthLocked(false);
+  setLastOpenSuiteHints(data.suiteHints ?? null);
 
   if (!data.configured) {
     lsSet(DIRTY_SYNC_KEY, '1');
@@ -422,11 +456,14 @@ async function runSyncWithServer(
     ALL_DEXIE_SYNC_TABLES.map((t) => [t, incoming[t]?.length ?? 0])
   ) as CentralTableCounts;
 
+  const syncedAt = Date.now();
+  lastCloudSyncedAt = syncedAt;
+
   return {
     ok: true, configured: Boolean(data.configured),
     mode: data.mode ?? 'local-sqlite', label: data.label ?? 'Central Database',
     counts: mergedConcurrentWrites ? await readLocalCounts(dbInstance) : (data.counts ?? fallbackCounts),
-    syncedAt: Date.now(),
+    syncedAt,
   };
 }
 
