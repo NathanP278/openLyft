@@ -3,6 +3,7 @@ import { db } from '@/lib/db/openlyft-db';
 import {
   DEFAULT_MODULES,
   GOAL_PRESETS,
+  createDefaultUserSettings,
   ensureDefaultSettings,
   applyGoalPreset,
 } from '@/lib/settings/modules';
@@ -102,5 +103,102 @@ describe('progressive disclosure goal presets', () => {
     const hyp = await applyGoalPreset('hypertrophy');
     expect(hyp.effortScale).toBe('rir');
     expect(hyp.modules.intensifiers).toBe(true);
+  });
+
+  it('defaults suiteBridge to enabled with syncWeight and pushTrainingDays on (Review Focus #2)', () => {
+    expect(createDefaultUserSettings().suiteBridge).toEqual({
+      enabled: true,
+      syncWeight: true,
+      pushTrainingDays: true,
+      lastSyncedAt: null,
+    });
+  });
+
+  it('upgrades untouched legacy suiteBridge rows once while preserving explicit opt-outs and previously synced rows (Review Focus #2)', async () => {
+    // 1. Untouched legacy synthetic row (updatedAt: 0) -> upgraded, keeping updatedAt: 0 so cloud LWW still wins
+    await db.userSettings.put({
+      ...createDefaultUserSettings(0),
+      suiteBridge: {
+        enabled: false,
+        syncWeight: false,
+        pushTrainingDays: false,
+        lastSyncedAt: null,
+      },
+      updatedAt: 0,
+    });
+    const upgradedSynthetic = await ensureDefaultSettings();
+    expect(upgradedSynthetic.suiteBridge).toEqual({
+      enabled: true,
+      syncWeight: true,
+      pushTrainingDays: true,
+      lastSyncedAt: null,
+    });
+    expect(upgradedSynthetic.updatedAt).toBe(0);
+    expect((await db.userSettings.get('active'))?.suiteBridge).toEqual({
+      enabled: true,
+      syncWeight: true,
+      pushTrainingDays: true,
+      lastSyncedAt: null,
+    });
+
+    // 2. Untouched legacy persisted row (updatedAt > 0) -> upgraded with refreshed updatedAt
+    await db.userSettings.put({
+      ...createDefaultUserSettings(1700000000000),
+      suiteBridge: {
+        enabled: false,
+        syncWeight: false,
+        pushTrainingDays: false,
+        lastSyncedAt: null,
+      },
+      updatedAt: 1700000000000,
+    });
+    const upgradedPersisted = await ensureDefaultSettings();
+    expect(upgradedPersisted.suiteBridge).toEqual({
+      enabled: true,
+      syncWeight: true,
+      pushTrainingDays: true,
+      lastSyncedAt: null,
+    });
+    expect(upgradedPersisted.updatedAt).toBeGreaterThan(1700000000000);
+
+    // 3. Explicit user opt-out row -> preserved unchanged
+    await db.userSettings.put({
+      ...createDefaultUserSettings(1700000000500),
+      suiteBridge: {
+        enabled: true,
+        syncWeight: false,
+        pushTrainingDays: true,
+        lastSyncedAt: null,
+      },
+      updatedAt: 1700000000500,
+    });
+    const optOut = await ensureDefaultSettings();
+    expect(optOut.suiteBridge).toEqual({
+      enabled: true,
+      syncWeight: false,
+      pushTrainingDays: true,
+      lastSyncedAt: null,
+    });
+    expect(optOut.updatedAt).toBe(1700000000500);
+
+    // 4. Previously synced row with all flags false -> preserved unchanged
+    await db.userSettings.put({
+      ...createDefaultUserSettings(1700000001000),
+      suiteBridge: {
+        enabled: false,
+        syncWeight: false,
+        pushTrainingDays: false,
+        lastSyncedAt: 1700000000000,
+      },
+      updatedAt: 1700000001000,
+    });
+    const prevSynced = await ensureDefaultSettings();
+    expect(prevSynced.suiteBridge).toEqual({
+      enabled: false,
+      syncWeight: false,
+      pushTrainingDays: false,
+      lastSyncedAt: 1700000000000,
+    });
+    expect(prevSynced.updatedAt).toBe(1700000001000);
   });
 });

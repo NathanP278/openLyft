@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 interface SuiteSyncRequestBody {
   syncWeight?: boolean;
   pushTrainingDays?: boolean;
+  lastSyncedAt?: number | null;
   weightLogs?: unknown[];
   trainingDays?: unknown[];
 }
@@ -211,8 +212,39 @@ export async function POST(request: Request): Promise<NextResponse> {
         }
       }
 
-      const newestLocal = [...localWeights].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-      if (newestLocal) {
+      const pulled = pulledWeights[0] ?? null;
+      const lastSyncedAt =
+        typeof body.lastSyncedAt === 'number' &&
+        Number.isFinite(body.lastSyncedAt) &&
+        body.lastSyncedAt > 0
+          ? body.lastSyncedAt
+          : null;
+
+      const candidates = localWeights.filter((w) => {
+        if (
+          pulled &&
+          (w.id === pulled.id ||
+            (w.date === pulled.date && Math.abs(w.weightKg - pulled.weightKg) < 0.01))
+        ) {
+          return false;
+        }
+        if (lastSyncedAt !== null && w.updatedAt <= lastSyncedAt) {
+          return false;
+        }
+        return true;
+      });
+
+      const newestLocal = [...candidates].sort(
+        (a, b) =>
+          (Date.parse(b.recordedAt) || b.updatedAt) - (Date.parse(a.recordedAt) || a.updatedAt),
+      )[0];
+
+      const isOlderOrEqualThanPulled =
+        Boolean(newestLocal && pulled) &&
+        newestLocal!.date <= pulled!.date &&
+        (Date.parse(newestLocal!.recordedAt) || 0) <= (Date.parse(pulled!.recordedAt) || 0);
+
+      if (newestLocal && !isOlderOrEqualThanPulled) {
         const pushRes = await fetch(`${peerOrigin}/api/weight/import`, {
           method: 'POST',
           headers: authHeaders,

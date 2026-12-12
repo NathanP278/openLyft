@@ -129,9 +129,9 @@ export function createDefaultUserSettings(now: number = Date.now()): UserSetting
     audioRespectSilentSwitch: true,
     wakeLockEnabled: true,
     suiteBridge: {
-      enabled: false,
-      syncWeight: false,
-      pushTrainingDays: false,
+      enabled: true,
+      syncWeight: true,
+      pushTrainingDays: true,
       lastSyncedAt: null,
     },
     onboardingCompleted: false,
@@ -141,7 +141,30 @@ export function createDefaultUserSettings(now: number = Date.now()): UserSetting
 
 export async function ensureDefaultSettings(): Promise<UserSettings> {
   const existing = await db.userSettings.get('active');
-  if (existing) return existing;
+  if (existing) {
+    const sb = existing.suiteBridge;
+    if (
+      sb &&
+      sb.enabled === false &&
+      sb.syncWeight === false &&
+      sb.pushTrainingDays === false &&
+      sb.lastSyncedAt == null
+    ) {
+      const upgraded: UserSettings = {
+        ...existing,
+        suiteBridge: {
+          enabled: true,
+          syncWeight: true,
+          pushTrainingDays: true,
+          lastSyncedAt: null,
+        },
+        updatedAt: existing.updatedAt === 0 ? 0 : Date.now(),
+      };
+      await db.userSettings.put(upgraded);
+      return upgraded;
+    }
+    return existing;
+  }
   // Seed synthetic defaults with updatedAt = 0 so any real cloud userSettings (updatedAt > 0) always win LWW sync.
   const defaults = createDefaultUserSettings(0);
   await db.userSettings.put(defaults);

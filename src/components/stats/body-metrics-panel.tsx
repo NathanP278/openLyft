@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Scale } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
+import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
 import {
   formatWeight,
   getTodayIsoDate,
@@ -24,6 +25,7 @@ async function saveWeighIn(weightKg: number, note: string): Promise<void> {
     createdAt: now,
     updatedAt: now,
   });
+  void maybeAutoSyncSuite('weight');
 }
 
 async function saveBodyMeasurement(waistCm: number | null, chestCm: number | null): Promise<void> {

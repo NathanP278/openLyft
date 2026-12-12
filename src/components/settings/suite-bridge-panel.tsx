@@ -1,17 +1,31 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowLeftRight, Download, ExternalLink, Link2, Upload } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ArrowLeftRight, Download, ExternalLink, Link2, RefreshCw, Upload } from 'lucide-react';
 import { GlassSwitch } from '@/components/ui/glass-switch';
+import { useLocalOnlyConfig } from '@/lib/config/local-only';
 import { db } from '@/lib/db/openlyft-db';
-import { isLocalOnlyMode } from '@/lib/db/cloud-sync';
+import {
+  getLastCloudSyncedAt,
+  syncWithServer,
+  useSyncAuthLocked,
+} from '@/lib/db/cloud-sync';
+import { getSuiteStatus, runSuiteBridgeSync } from '@/lib/suite/auto-sync';
 import {
   buildWeightDeepLink,
   exportOpenCaloryWeightHandoff,
   importOpenCaloryWeights,
 } from '@/lib/suite/handoff';
 import type { UserSettings } from '@/types/settings';
-import type { SuiteBridgeStatus, WeightLogEntry } from '@/types/suite';
+import type { SuiteBridgeStatus } from '@/types/suite';
+
+function formatSyncTimestamp(ts: number | null | undefined): string {
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) {
+    return 'Not synced yet';
+  }
+  return new Date(ts).toLocaleString();
+}
 
 function triggerDownload(content: string, filename: string, mime = 'application/json') {
   const blob = new Blob([content], { type: mime });
@@ -28,31 +42,37 @@ export interface SuiteBridgePanelProps {
 }
 
 export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
+  const { isLocalOnly } = useLocalOnlyConfig();
+  const syncAuthLocked = useSyncAuthLocked();
+  const weightCount = useLiveQuery(() => db.weightLogs.count(), [], 0);
+  const trainingDayCount = useLiveQuery(() => db.trainingDays.count(), [], 0);
+
   const [status, setStatus] = useState<SuiteBridgeStatus>({
     configured: false,
     mode: 'file-only',
   });
+  const [lastCloudSync, setLastCloudSync] = useState<number | null>(() => getLastCloudSyncedAt());
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deepLinkOrigin, setDeepLinkOrigin] = useState('');
 
   useEffect(() => {
-    if (isLocalOnlyMode()) return;
+    if (isLocalOnly) return;
     let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/suite/status', { cache: 'no-store' });
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as SuiteBridgeStatus;
-        if (active) setStatus(data);
-      } catch {
+    void getSuiteStatus(true)
+      .then((data) => {
+        if (active) {
+          setStatus(data);
+          setLastCloudSync(getLastCloudSyncedAt());
+        }
+      })
+      .catch(() => {
         // Default to file-only when offline
-      }
-    })();
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [isLocalOnly, syncAuthLocked]);
 
   async function updateBridgePref(patch: Partial<UserSettings['suiteBridge']>) {
     const fresh = (await db.userSettings.get('active')) ?? settings;
@@ -63,57 +83,47 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
     });
   }
 
-  async function handleRestBridgeSync() {
-    if (isLocalOnlyMode()) {
+  async function handleSharedDbSync() {
+    if (isLocalOnly) {
       setFeedback('Disabled in Local-Only Mode. Use JSON/CSV handoff below.');
       return;
     }
     setSyncing(true);
     setFeedback(null);
     try {
-      const [weightLogs, trainingDays] = await Promise.all([
-        db.weightLogs.toArray(),
-        db.trainingDays.toArray(),
-      ]);
-      const res = await fetch('/api/suite/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          syncWeight: settings.suiteBridge.syncWeight,
-          pushTrainingDays: settings.suiteBridge.pushTrainingDays,
-          weightLogs,
-          trainingDays,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        pulledWeights?: WeightLogEntry[];
-        pushedWeights?: number;
-        pushedTrainingDays?: number;
-        syncedAt?: number;
-      };
-      if (!res.ok || !data.ok) {
-        setFeedback(data.error ?? `Bridge sync failed (HTTP ${res.status}).`);
+      const res = await syncWithServer();
+      setLastCloudSync(res.syncedAt ?? getLastCloudSyncedAt());
+      setFeedback(
+        res.configured
+          ? `Synced shared openCalory DB (${res.counts.weightLogs ?? weightCount} weigh-in(s), ${res.counts.trainingDays ?? trainingDayCount} training day(s)).`
+          : `${res.label} — data stays safely in local IndexedDB.`,
+      );
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Shared DB sync failed.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function handleRestBridgeSync() {
+    if (isLocalOnly) {
+      setFeedback('Disabled in Local-Only Mode. Use JSON/CSV handoff below.');
+      return;
+    }
+    setSyncing(true);
+    setFeedback(null);
+    try {
+      const outcome = await runSuiteBridgeSync({ force: true });
+      if (!outcome.ok) {
+        setFeedback(outcome.error ?? 'openSuite bridge sync failed.');
         return;
       }
-
-      let mergedCount = 0;
-      if (Array.isArray(data.pulledWeights) && data.pulledWeights.length > 0) {
-        await db.transaction('rw', [db.weightLogs], async () => {
-          for (const entry of data.pulledWeights!) {
-            const existing = await db.weightLogs.get(entry.id);
-            if (!existing || entry.updatedAt > existing.updatedAt) {
-              await db.weightLogs.put(entry);
-              mergedCount += 1;
-            }
-          }
-        });
+      if (outcome.skipped) {
+        setFeedback('Enable "Sync bodyweight" or "Push training days" to sync with openCalory.');
+        return;
       }
-
-      await updateBridgePref({ lastSyncedAt: data.syncedAt ?? Date.now() });
       setFeedback(
-        `Synced with openCalory: merged ${mergedCount} weigh-in(s), pushed ${data.pushedWeights ?? 0} weigh-in(s) & ${data.pushedTrainingDays ?? 0} training day(s).`,
+        `Synced with openCalory: merged ${outcome.mergedWeights} weigh-in(s), pushed ${outcome.pushedWeights} weigh-in(s) & ${outcome.pushedTrainingDays} training day(s).`,
       );
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'openSuite bridge sync failed.');
@@ -166,20 +176,27 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
     }
   }
 
-  const effectiveMode = isLocalOnlyMode() ? 'file-only' : status.mode;
+  const effectiveMode = isLocalOnly ? 'file-only' : status.mode;
   const tierLabel =
     effectiveMode === 'shared-db'
       ? 'Tier 1 · Shared Turso DB'
       : effectiveMode === 'rest-bridge'
         ? `Tier 2 · REST Bridge (${status.peerHost ?? 'configured'})`
         : 'Tier 3 · Local File Handoff';
+  const autoSyncActive =
+    settings.suiteBridge.syncWeight || settings.suiteBridge.pushTrainingDays;
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+    <section
+      aria-labelledby="opensuite-link-heading"
+      className="surface-glass-card rounded-3xl p-5 space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Link2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-foreground">openSuite Link (openCalory)</h2>
+          <h2 id="opensuite-link-heading" className="text-base font-semibold text-foreground">
+            openSuite Link (openCalory)
+          </h2>
         </div>
         <span className="surface-glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-cobalt">
           {tierLabel}
@@ -193,11 +210,21 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
 
       {effectiveMode === 'rest-bridge' && (
         <div className="space-y-3 rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5">
-          {status.peerHost && (
-            <div className="text-xs text-muted-foreground">
-              Connected peer: <span className="font-mono text-foreground">{status.peerHost}</span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {status.peerHost ? (
+              <div className="text-xs text-muted-foreground">
+                Connected peer: <span className="font-mono text-foreground">{status.peerHost}</span>
+              </div>
+            ) : (
+              <div className="text-xs text-muted-foreground">REST Bridge connected</div>
+            )}
+            <span className="surface-glass-pill rounded-full px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+              {autoSyncActive ? 'Auto-sync active' : 'Auto-sync paused'}
+            </span>
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            Last synced: {formatSyncTimestamp(settings.suiteBridge.lastSyncedAt)}
+          </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-3">
               <span className="text-foreground font-medium">Sync bodyweight</span>
@@ -233,10 +260,35 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
       )}
 
       {effectiveMode === 'shared-db' && (
-        <div className="rounded-2xl border border-border/50 bg-surface-sub/40 p-3 text-xs text-muted-foreground">
-          Detected shared <code className="font-mono">food_logs</code> and{' '}
-          <code className="font-mono">weight_logs</code> tables in your Turso database. Bodyweight and
-          training days share automatically on every cloud sync.
+        <div className="space-y-3 rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">Shared openCalory DB</span>
+            <span className="surface-glass-pill rounded-full px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+              Auto-sync active
+            </span>
+          </div>
+          <p className="text-muted-foreground">
+            Detected shared openCalory tables in your Turso database. Bodyweight and training days
+            sync atomically on every cloud sync.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground">
+              {`${weightCount} ${weightCount === 1 ? 'weigh-in' : 'weigh-ins'}`}
+            </span>
+            <span className="font-medium text-foreground">
+              {`${trainingDayCount} ${trainingDayCount === 1 ? 'training day' : 'training days'}`}
+            </span>
+            <span>Last synced: {formatSyncTimestamp(lastCloudSync)}</span>
+          </div>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={handleSharedDbSync}
+            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {syncing ? 'Syncing…' : 'Sync Now'}
+          </button>
         </div>
       )}
 

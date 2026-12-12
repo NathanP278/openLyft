@@ -1,6 +1,7 @@
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { advanceRotation } from '@/lib/routines/schedule';
 import { materializeTrainingDay } from '@/lib/workout/training-days';
+import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
 import type {
   ActiveWorkoutDraft,
   Routine,
@@ -272,6 +273,7 @@ export async function finishActiveWorkout(
   );
 
   await materializeTrainingDay(session.date);
+  void maybeAutoSyncSuite('workout');
 
   if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
     navigator.storage.persist().catch(() => {});

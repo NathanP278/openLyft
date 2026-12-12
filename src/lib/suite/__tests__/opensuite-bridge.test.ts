@@ -195,4 +195,256 @@ describe('openSuite bridge security & openCalory v0.3.2 compatibility', () => {
     );
     expect(res.status).toBe(502);
   });
+
+  it('deduplicates v0.3 fallback pushes matching pulled by id or same date and weight', async () => {
+    process.env.OPENCALORY_URL = 'https://calory.example.com';
+    process.env.OPENCALORY_BRIDGE_KEY = 'BRIDGE_SECRET_TOKEN_XYZ';
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/suite/bridge')) return new Response('Not Found', { status: 404 });
+      if (url.includes('/api/weight/latest')) {
+        return new Response(
+          JSON.stringify({
+            id: 'w_cal_1',
+            date: '2026-12-11',
+            weight_kg: 77.8,
+            recorded_at: '2026-12-11T06:30:00.000Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/weight/import')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('unexpected', { status: 500 });
+    });
+
+    // Matching by id
+    const resById = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          weightLogs: [
+            {
+              id: 'w_cal_1',
+              date: '2026-12-11',
+              weightKg: 78.4,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T09:00:00.000Z',
+              createdAt: 1000,
+              updatedAt: 3000,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(resById.status).toBe(200);
+    expect((await resById.json()).pushedWeights).toBe(0);
+
+    // Matching by same date and weight within 0.01 kg
+    const resByDateWeight = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          weightLogs: [
+            {
+              id: 'w_local_same',
+              date: '2026-12-11',
+              weightKg: 77.805,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T09:00:00.000Z',
+              createdAt: 1000,
+              updatedAt: 3000,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(resByDateWeight.status).toBe(200);
+    expect((await resByDateWeight.json()).pushedWeights).toBe(0);
+
+    const importCalls = fetchSpy.mock.calls.filter(([u]) => String(u).endsWith('/api/weight/import'));
+    expect(importCalls).toHaveLength(0);
+  });
+
+  it('skips v0.3 fallback push when local same-date entry has older or equal recordedAt', async () => {
+    process.env.OPENCALORY_URL = 'https://calory.example.com';
+    process.env.OPENCALORY_BRIDGE_KEY = 'BRIDGE_SECRET_TOKEN_XYZ';
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/suite/bridge')) return new Response('Not Found', { status: 404 });
+      if (url.includes('/api/weight/latest')) {
+        return new Response(
+          JSON.stringify({
+            id: 'w_cal_1',
+            date: '2026-12-11',
+            weight_kg: 77.8,
+            recorded_at: '2026-12-11T06:30:00.000Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/weight/import')) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('unexpected', { status: 500 });
+    });
+
+    const olderRes = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          weightLogs: [
+            {
+              id: 'w_ol_older',
+              date: '2026-12-11',
+              weightKg: 78.2,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T06:00:00.000Z',
+              createdAt: 1000,
+              updatedAt: 9999999999999,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(olderRes.status).toBe(200);
+    expect((await olderRes.json()).pushedWeights).toBe(0);
+
+    const equalRes = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          weightLogs: [
+            {
+              id: 'w_ol_equal',
+              date: '2026-12-11',
+              weightKg: 78.2,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T06:30:00.000Z',
+              createdAt: 1000,
+              updatedAt: 9999999999999,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(equalRes.status).toBe(200);
+    expect((await equalRes.json()).pushedWeights).toBe(0);
+
+    const importCalls = fetchSpy.mock.calls.filter(([u]) => String(u).endsWith('/api/weight/import'));
+    expect(importCalls).toHaveLength(0);
+  });
+
+  it('skips v0.3 fallback push when all local entries have updatedAt <= lastSyncedAt and pushes at most 1 newest qualifying entry', async () => {
+    process.env.OPENCALORY_URL = 'https://calory.example.com';
+    process.env.OPENCALORY_BRIDGE_KEY = 'BRIDGE_SECRET_TOKEN_XYZ';
+
+    const importPayloads: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/suite/bridge')) return new Response('Not Found', { status: 404 });
+      if (url.includes('/api/weight/latest')) {
+        return new Response(
+          JSON.stringify({
+            id: 'w_cal_1',
+            date: '2026-12-10',
+            weight_kg: 77.8,
+            recorded_at: '2026-12-10T06:30:00.000Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/weight/import')) {
+        importPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response('unexpected', { status: 500 });
+    });
+
+    // All local entries have updatedAt <= lastSyncedAt -> 0 pushes
+    const staleRes = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          lastSyncedAt: 5000,
+          weightLogs: [
+            {
+              id: 'w_old_1',
+              date: '2026-12-11',
+              weightKg: 78.1,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T08:00:00.000Z',
+              createdAt: 1000,
+              updatedAt: 4000,
+            },
+            {
+              id: 'w_old_2',
+              date: '2026-12-12',
+              weightKg: 78.3,
+              source: 'openlyft',
+              recordedAt: '2026-12-12T08:00:00.000Z',
+              createdAt: 1000,
+              updatedAt: 5000,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(staleRes.status).toBe(200);
+    expect((await staleRes.json()).pushedWeights).toBe(0);
+    expect(importPayloads).toHaveLength(0);
+
+    // Multiple qualifying entries -> at most 1 POST for the single newest entry by recordedAt
+    const multiRes = await postSuiteSync(
+      new Request('http://localhost/api/suite/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncWeight: true,
+          lastSyncedAt: 5000,
+          weightLogs: [
+            {
+              id: 'w_new_earlier_recorded_higher_updated',
+              date: '2026-12-11',
+              weightKg: 78.0,
+              source: 'openlyft',
+              recordedAt: '2026-12-11T08:00:00.000Z',
+              createdAt: 6000,
+              updatedAt: 9000,
+            },
+            {
+              id: 'w_new_latest_recorded',
+              date: '2026-12-12',
+              weightKg: 77.5,
+              source: 'openlyft',
+              recordedAt: '2026-12-12T09:15:00.000Z',
+              createdAt: 6000,
+              updatedAt: 7000,
+            },
+          ],
+        }),
+      }),
+    );
+    expect(multiRes.status).toBe(200);
+    expect((await multiRes.json()).pushedWeights).toBe(1);
+    expect(importPayloads).toHaveLength(1);
+    expect(importPayloads[0]).toMatchObject({
+      weight_kg: 77.5,
+      date: '2026-12-12',
+      recorded_at: '2026-12-12T09:15:00.000Z',
+    });
+  });
 });
