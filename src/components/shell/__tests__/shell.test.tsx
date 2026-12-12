@@ -6,7 +6,11 @@ import { useUiStore } from '@/stores/ui-store';
 import { BottomNav } from '@/components/shell/bottom-nav';
 import { PwaRegister } from '@/components/shell/pwa-register';
 import { UndoToast } from '@/components/shell/undo-toast';
-import { OnboardingGate } from '@/components/onboarding/onboarding-gate';
+import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
+import {
+  ONBOARDING_DISMISSED_KEY,
+  ONBOARDING_DRAFT_KEY,
+} from '@/lib/onboarding/onboarding';
 
 let mockPathname = '/';
 const mockPush = vi.fn();
@@ -25,7 +29,13 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
       undoToast: null,
       isCommandPaletteOpen: false,
     });
-    await db.userSettings.clear();
+    window.localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+    window.localStorage.removeItem(ONBOARDING_DRAFT_KEY);
+    await Promise.all([
+      db.userSettings.clear(),
+      db.workouts.clear(),
+      db.routines.clear(),
+    ]);
   });
 
   it('renders 4 mobile BottomNav tabs + quick start FAB and hides cleanly on /workout', () => {
@@ -54,22 +64,18 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
     await waitFor(() => expect(useUiStore.getState().undoToast).toBeNull());
   });
 
-  it('allows 1-tap skip on OnboardingGate and persists General Fitness preset', async () => {
-    render(<OnboardingGate forceOpen />);
+  it('allows 1-tap skip on OnboardingWizardGate and persists dismissal flag', async () => {
+    render(<OnboardingWizardGate initialSyncDone forceAutoOpen />);
 
-    const dialog = await screen.findByTestId('onboarding-gate');
+    const dialog = await screen.findByTestId('onboarding-wizard');
     expect(dialog).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Skip onboarding and use General Fitness' })
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Skip for now/i }));
 
     await waitFor(async () => {
       const saved = await db.userSettings.get('active');
       expect(saved?.onboardingCompleted).toBe(true);
-      expect(saved?.goalPreset).toBe('general');
-      expect(saved?.modules.calisthenics).toBe(true);
-      expect(saved?.modules.progression).toBe(false);
+      expect(window.localStorage.getItem(ONBOARDING_DISMISSED_KEY)).toBe('1');
     });
   });
 

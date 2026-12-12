@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LayoutGroup, MotionConfig } from 'motion/react';
@@ -9,7 +9,7 @@ import { BottomNav } from './bottom-nav';
 import { CommandPalette } from './command-palette';
 import { DesktopSidebar } from './desktop-sidebar';
 import { UndoToast } from './undo-toast';
-import { OnboardingGate } from '@/components/onboarding/onboarding-gate';
+import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
 import { LiveSessionPill } from '@/components/workout/live-session-pill';
 import {
   isCloudSyncEnabled,
@@ -19,11 +19,35 @@ import {
 } from '@/lib/db/cloud-sync';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { maybeRunDailyWebdavBackup } from '@/lib/backup/webdav';
+import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
 import {
   SPRING_EXPRESSIVE,
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
+
+export const INITIAL_SYNC_TIMEOUT_MS = 8000;
+
+export async function awaitInitialSyncWithTimeout(
+  syncFn: () => Promise<unknown>,
+  timeoutMs = INITIAL_SYNC_TIMEOUT_MS,
+): Promise<void> {
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      Promise.resolve()
+        .then(() => syncFn())
+        .catch(() => {}),
+      new Promise<void>((resolve) => {
+        timerId = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
+}
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -33,6 +57,7 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const isWorkoutRoute = pathname === '/workout' || pathname.startsWith('/workout/');
+  const [initialSyncDone, setInitialSyncDone] = useState<boolean>(() => isTestEnvironment());
 
   // Restore & persist per-route scroll position
   useEffect(() => {
@@ -96,29 +121,60 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.clearTimeout(id);
   }, []);
 
-  // Zero network boot gate: kick off background sync asynchronously on mount/focus/online
+  // Sync-gated onboarding & automatic openSuite triggers on boot/focus/online
   useEffect(() => {
     if (typeof window === 'undefined' || isTestEnvironment()) return;
 
+    let cancelled = false;
     const SYNC_COOLDOWN_MS = 3000;
     let lastSyncAttemptAt = 0;
 
-    const triggerSync = (force = false) => {
-      if (isLocalOnlyMode() || isSyncAuthLocked() || !isCloudSyncEnabled()) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const now = Date.now();
-      if (!force && now - lastSyncAttemptAt < SYNC_COOLDOWN_MS) return;
-      lastSyncAttemptAt = now;
-      void syncWithServer().catch(() => {});
+    const canRunCloudSync = () =>
+      !isLocalOnlyMode() &&
+      !isSyncAuthLocked() &&
+      isCloudSyncEnabled() &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false);
+
+    const triggerSync = (force = false, suiteTrigger?: 'focus' | 'online') => {
+      if (canRunCloudSync()) {
+        const now = Date.now();
+        if (force || now - lastSyncAttemptAt >= SYNC_COOLDOWN_MS) {
+          lastSyncAttemptAt = now;
+          void syncWithServer().catch(() => {});
+        }
+      }
+      if (suiteTrigger) {
+        void maybeAutoSyncSuite(suiteTrigger).catch(() => {});
+      }
     };
 
-    triggerSync();
+    const runInitialSync = async () => {
+      if (!canRunCloudSync()) {
+        if (!cancelled) {
+          setInitialSyncDone(true);
+        }
+        void maybeAutoSyncSuite('boot').catch(() => {});
+        return;
+      }
 
-    const onFocus = () => triggerSync();
-    const onOnline = () => triggerSync(true);
+      lastSyncAttemptAt = Date.now();
+      try {
+        await awaitInitialSyncWithTimeout(() => syncWithServer());
+      } finally {
+        if (!cancelled) {
+          setInitialSyncDone(true);
+        }
+        void maybeAutoSyncSuite('boot').catch(() => {});
+      }
+    };
+
+    void runInitialSync();
+
+    const onFocus = () => triggerSync(false, 'focus');
+    const onOnline = () => triggerSync(true, 'online');
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        triggerSync();
+        triggerSync(false, 'focus');
       }
     };
 
@@ -126,6 +182,7 @@ export function AppShell({ children }: AppShellProps) {
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      cancelled = true;
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -183,7 +240,7 @@ export function AppShell({ children }: AppShellProps) {
               </header>
             )}
 
-            <OnboardingGate />
+            <OnboardingWizardGate initialSyncDone={initialSyncDone} />
             <CommandPalette />
 
             <main

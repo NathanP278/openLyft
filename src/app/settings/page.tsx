@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Dumbbell, HeartHandshake } from 'lucide-react';
+import { Dumbbell, HeartHandshake, Sparkles } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
+import { openOnboardingWizard } from '@/lib/onboarding/onboarding';
 import { ensureDefaultSettings } from '@/lib/settings/modules';
 import { ModulesPanel } from '@/components/settings/modules-panel';
 import { SyncPanel } from '@/components/settings/sync-panel';
@@ -38,11 +39,21 @@ export default function SettingsPage() {
 
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Settings</h1>
-        <p className="text-xs text-muted-foreground">
-          Customize training modules, appearance, equipment profiles, sync, and backups.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Settings</h1>
+          <p className="text-xs text-muted-foreground">
+            Customize training modules, appearance, equipment profiles, sync, and backups.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => openOnboardingWizard()}
+          className="touch-target tactile-press inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-4 py-2 text-xs font-semibold text-foreground shrink-0"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-cobalt" aria-hidden="true" />
+          <span>Run Setup Wizard</span>
+        </button>
       </header>
 
       <ModulesPanel settings={settings} />
