@@ -2,7 +2,16 @@
 
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { motion } from 'motion/react';
 import { Star, Trophy, X } from 'lucide-react';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_PILL,
+  SPRING_SHEET,
+  isTestEnvironment,
+  triggerHaptic,
+} from '@/lib/motion';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   computeExerciseHistory,
@@ -131,10 +140,15 @@ function getBestSetReps(entry: ExerciseSessionLogEntry): number {
   for (const s of entry.sets) {
     if (s.phase === 'warmup') continue;
     if (s.sides) {
-      const sideBest = Math.max(s.sides.L.reps ?? 0, s.sides.R.reps ?? 0);
-      if (sideBest > best) best = sideBest;
-    } else if ((s.reps ?? 0) > best) {
-      best = s.reps ?? 0;
+      const l = s.sides.L.done ? Math.max(0, s.sides.L.reps ?? 0) : null;
+      const r = s.sides.R.done ? Math.max(0, s.sides.R.reps ?? 0) : null;
+      const sideReps = l !== null && r !== null ? Math.min(l, r) : (l ?? r ?? 0);
+      if (sideReps > best) best = sideReps;
+    } else if (s.reps !== null && s.reps !== undefined) {
+      if (s.reps > best) best = s.reps;
+    } else if (s.clusters && s.clusters.length > 0) {
+      const clusterSum = s.clusters.reduce((sum, c) => sum + Math.max(0, c.reps), 0);
+      if (clusterSum > best) best = clusterSum;
     }
   }
   return best;
@@ -176,6 +190,7 @@ function formatMetricValue(value: number, metric: TrendMetric, unit: WeightUnit)
 }
 
 function formatSideData(side: SideSetData, unit: WeightUnit): string {
+  if (!side.done) return '—';
   const parts: string[] = [];
   if ((side.weightKg ?? 0) > 0) {
     parts.push(formatWeight(side.weightKg ?? 0, unit));
@@ -199,10 +214,9 @@ function formatSetMainText(
   }
 
   const isEach = (set.dbLoadSnapshot ?? entry.dbLoadSnapshot) === 'each';
+  const eachSuffix = isEach ? ' ea' : '';
   const weightText =
-    (set.weightKg ?? 0) > 0
-      ? `${formatWeight(set.weightKg ?? 0, unit)}${isEach ? ' ea' : ''}`
-      : null;
+    (set.weightKg ?? 0) > 0 ? `${formatWeight(set.weightKg ?? 0, unit)}${eachSuffix}` : null;
 
   let repsText: string | null = null;
   if (set.reps !== null && set.reps !== undefined) {
@@ -212,22 +226,24 @@ function formatSetMainText(
     repsText = set.clusters.map((c) => c.reps).join('+');
   }
 
-  const segments: string[] = [];
+  let primarySegment = '';
   if (weightText && repsText !== null) {
-    segments.push(`${weightText} × ${repsText}`);
+    primarySegment = `${weightText} × ${repsText}`;
   } else if (weightText) {
-    segments.push(weightText);
+    primarySegment = weightText;
   } else if (repsText !== null) {
-    segments.push(`BW × ${repsText}`);
+    primarySegment = `BW × ${repsText}`;
   }
 
   if (set.drops && set.drops.length > 0) {
     const dropStr = set.drops
-      .map((d) => `${formatWeight(d.weightKg, unit)} × ${d.reps}`)
+      .map((d) => `${formatWeight(d.weightKg, unit)}${eachSuffix} × ${d.reps}`)
       .join(' → ');
-    segments.push(`→ ${dropStr}`);
+    primarySegment = primarySegment ? `${primarySegment} → ${dropStr}` : dropStr;
   }
 
+  const segments: string[] = [];
+  if (primarySegment) segments.push(primarySegment);
   if ((set.durationSec ?? 0) > 0) {
     segments.push(formatDuration(set.durationSec ?? 0));
   }
@@ -303,20 +319,28 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
   const exercise = catalogById.get(exerciseId);
   const titleId = `${baseId}-title`;
 
+  const skipMotion = isTestEnvironment();
+
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      initial={skipMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
       className={`modal-viewport-overlay fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]`}
       onClick={(e) => {
         e.stopPropagation();
         onClose();
       }}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        initial={skipMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING_SHEET}
         className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -328,8 +352,8 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
           baseId={baseId}
           titleId={titleId}
         />
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -358,9 +382,10 @@ function ExerciseDetailSheetBody({
   const chartPointRefs = useRef<Array<SVGGElement | null>>([]);
 
   // On-demand uncapped IndexedDB fallback when callers omit `sessions`
+  const needsLiveSessions = sessions === undefined;
   const liveSessions = useLiveQuery<WorkoutSession[] | null>(
-    () => (sessions === undefined ? db.workouts.toArray() : null),
-    [exerciseId, sessions],
+    () => (needsLiveSessions ? db.workouts.toArray() : null),
+    [needsLiveSessions],
   );
 
   const sessionsLoaded =
@@ -400,7 +425,7 @@ function ExerciseDetailSheetBody({
   const defaultTab: DetailTab = sessionCount > 0 ? 'summary' : 'about';
   const activeTab: DetailTab = currentUi.pickedTab ?? defaultTab;
 
-  const titleText = exercise?.name ?? exerciseId;
+  const titleText = exercise?.name ?? history?.entries[0]?.nameSnapshot ?? exerciseId;
 
   const subtitleParts: string[] = [];
   if (exercise) {
@@ -719,16 +744,28 @@ function ExerciseDetailSheetBody({
                     type="button"
                     role="tab"
                     aria-selected={selected}
+                    aria-controls={`${baseId}-panel-${tab.id}`}
                     tabIndex={selected ? 0 : -1}
-                    onClick={() => patchUi({ pickedTab: tab.id })}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      patchUi({ pickedTab: tab.id });
+                    }}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
                     className={`touch-target relative px-3 py-2 rounded-full text-xs font-medium text-center transition-colors truncate tabular-nums ${
                       selected
-                        ? 'liquid-pill-primary font-semibold'
+                        ? 'text-primary-foreground font-semibold'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
-                    {tab.label}
+                    {selected ? (
+                      <motion.span
+                        layoutId={isTestEnvironment() ? undefined : `${baseId}-tab-pill`}
+                        transition={SPRING_PILL}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full liquid-pill-primary"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{tab.label}</span>
                   </button>
                 );
               })}
@@ -737,6 +774,7 @@ function ExerciseDetailSheetBody({
             {/* Tab 1: Summary */}
             {activeTab === 'summary' ? (
               <div
+                id={`${baseId}-panel-summary`}
                 role="tabpanel"
                 aria-labelledby={`${baseId}-tab-summary`}
                 className="space-y-4"
@@ -877,6 +915,33 @@ function ExerciseDetailSheetBody({
                                 <stop offset="100%" stopColor="var(--accent-cobalt, #6c8eff)" stopOpacity="0" />
                               </linearGradient>
                             </defs>
+                            {/* Subtle horizontal reference hairlines */}
+                            {[padTop, padTop + plotH / 2, padTop + plotH].map((lineY, i) => (
+                              <line
+                                key={i}
+                                x1={padX}
+                                x2={chartW - padX}
+                                y1={lineY}
+                                y2={lineY}
+                                stroke="var(--border)"
+                                strokeOpacity="0.45"
+                                strokeWidth="1"
+                                strokeDasharray={i === 2 ? undefined : '3 3'}
+                              />
+                            ))}
+                            {/* Vertical crosshair for selected point */}
+                            {selectedPointIdx >= 0 && chartCoords[selectedPointIdx] ? (
+                              <line
+                                x1={chartCoords[selectedPointIdx].x}
+                                x2={chartCoords[selectedPointIdx].x}
+                                y1={chartCoords[selectedPointIdx].y}
+                                y2={padTop + plotH}
+                                stroke="var(--accent-cobalt, #6c8eff)"
+                                strokeOpacity="0.4"
+                                strokeWidth="1"
+                                strokeDasharray="2 2"
+                              />
+                            ) : null}
                             {areaPath ? <path d={areaPath} fill={`url(#${chartGradientId})`} /> : null}
                             {chartCoords.length > 1 ? (
                               <polyline
@@ -1093,6 +1158,7 @@ function ExerciseDetailSheetBody({
             {/* Tab 2: History */}
             {activeTab === 'history' ? (
               <div
+                id={`${baseId}-panel-history`}
                 role="tabpanel"
                 aria-labelledby={`${baseId}-tab-history`}
                 className="space-y-3"
@@ -1154,6 +1220,14 @@ function ExerciseDetailSheetBody({
                                   <p className="font-semibold text-foreground">
                                     {formatDuration(entry.totalDurationSec)}
                                   </p>
+                                ) : entry.totalDistanceM > 0 ? (
+                                  <p className="font-semibold text-foreground">
+                                    {formatDistance(entry.totalDistanceM)}
+                                  </p>
+                                ) : entry.totalReps > 0 ? (
+                                  <p className="font-semibold text-foreground">
+                                    {entry.totalReps} reps
+                                  </p>
                                 ) : null}
                                 {entry.bestE1rmKg !== null ? (
                                   <p>e1RM {formatWeight(entry.bestE1rmKg, unit)}</p>
@@ -1171,9 +1245,9 @@ function ExerciseDetailSheetBody({
                                 return (
                                   <li
                                     key={set.id}
-                                    className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                                    className="py-1.5 flex items-start sm:items-center justify-between gap-2 text-xs"
                                   >
-                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                    <div className="flex items-start sm:items-center gap-2 min-w-0 flex-wrap">
                                       <span
                                         className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-[11px] font-bold shrink-0 ${
                                           isWarmup
@@ -1190,7 +1264,7 @@ function ExerciseDetailSheetBody({
                                           {typeBadge.label}
                                         </span>
                                       ) : null}
-                                      <span className="font-medium text-foreground truncate">
+                                      <span className="font-medium text-foreground break-words leading-snug">
                                         {formatSetMainText(set, entry, unit)}
                                       </span>
                                     </div>
@@ -1258,6 +1332,7 @@ function ExerciseDetailSheetBody({
             {/* Tab 3: About */}
             {activeTab === 'about' ? (
               <div
+                id={`${baseId}-panel-about`}
                 role="tabpanel"
                 aria-labelledby={`${baseId}-tab-about`}
                 className="space-y-4"

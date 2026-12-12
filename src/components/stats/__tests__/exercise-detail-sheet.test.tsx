@@ -397,4 +397,101 @@ describe('ExerciseDetailSheet', () => {
     fireEvent.click(screen.getByRole('tab', { name: /History \(22\)/ }));
     expect(screen.getByText('Show older sessions')).toBeInTheDocument();
   });
+
+  it('handles undone unilateral sides, each-mode drop sets, nameSnapshot fallback, distance header, and aria-controls cleanly', () => {
+    const ts = new Date(2026, 11, 10, 10, 0, 0).getTime();
+    const sessions: WorkoutSession[] = [
+      {
+        id: 'w-edge',
+        date: '2026-12-10',
+        name: 'Edge Case Session',
+        startedAt: ts,
+        finishedAt: ts + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: ts,
+        updatedAt: ts + 600_000,
+        exercises: [
+          {
+            id: 'ex-edge',
+            exerciseId: 'custom-deleted-curl',
+            nameSnapshot: 'Deleted Custom Curl',
+            dbLoadSnapshot: 'each',
+            sets: [
+              {
+                id: 'drop-each',
+                phase: 'work',
+                type: 'drop',
+                weightKg: 20,
+                reps: 10,
+                drops: [{ weightKg: 15, reps: 8 }],
+                done: true,
+              },
+              {
+                id: 'uni-half',
+                phase: 'work',
+                type: 'normal',
+                done: true,
+                sides: {
+                  L: { weightKg: 16, reps: 10, rir: 1, done: true },
+                  R: { weightKg: 16, reps: 10, done: false },
+                },
+              },
+            ],
+          },
+          {
+            id: 'ex-dist',
+            exerciseId: 'sled-push',
+            nameSnapshot: 'Sled Push',
+            sets: [
+              {
+                id: 'dist-1',
+                phase: 'work',
+                type: 'normal',
+                distanceM: 400,
+                done: true,
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const { rerender } = render(
+      <ExerciseDetailSheet
+        exerciseId="custom-deleted-curl"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Fallback title uses nameSnapshot instead of raw slug
+    expect(screen.getByRole('heading', { name: 'Deleted Custom Curl' })).toBeInTheDocument();
+
+    // WAI-ARIA aria-controls links tab to tabpanel id
+    const summaryTab = screen.getByRole('tab', { name: 'Summary' });
+    const panelId = summaryTab.getAttribute('aria-controls');
+    expect(panelId).toBeTruthy();
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', panelId);
+
+    fireEvent.click(screen.getByRole('tab', { name: /History \(1\)/ }));
+    expect(screen.getByText('20 kg ea × 10 → 15 kg ea × 8')).toBeInTheDocument();
+    expect(screen.getByText('L: 16 kg × 10 / R: —')).toBeInTheDocument();
+    expect(screen.getByText('RIR 1')).toBeInTheDocument();
+
+    // Distance-only session shows distance summary in History header
+    rerender(
+      <ExerciseDetailSheet
+        exerciseId="sled-push"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /History \(1\)/ }));
+    expect(screen.getAllByText('400 m').length).toBeGreaterThanOrEqual(2);
+  });
 });
