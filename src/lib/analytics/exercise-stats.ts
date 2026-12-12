@@ -86,6 +86,7 @@ export interface ExerciseSessionLogEntry {
   date: string;
   finishedAt: number;
   workoutName: string;
+  nameSnapshot?: string;
   isDeload: boolean;
   note?: string | null;
   dbLoadSnapshot?: DumbbellLoadMode;
@@ -161,6 +162,16 @@ function extractSetReps(s: WorkoutSet): number {
       : (s.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0);
   const dropReps = s.drops?.reduce((sum, d) => sum + Math.max(0, d.reps), 0) ?? 0;
   return baseReps + dropReps;
+}
+
+function extractSetRir(s: WorkoutSet): number | null {
+  if (s.sides) {
+    const lRir = s.sides.L.done ? s.sides.L.rir : null;
+    const rRir = s.sides.R.done ? s.sides.R.rir : null;
+    if (lRir != null && rRir != null) return Math.min(lRir, rRir);
+    return lRir ?? rRir ?? s.rir ?? null;
+  }
+  return s.rir ?? null;
 }
 
 /**
@@ -394,6 +405,7 @@ export function computeExerciseHistory(
     let totalDistanceM = 0;
     let dbLoadSnapshot: DumbbellLoadMode | undefined;
     let unitSnapshot: 'kg' | 'lb' | undefined;
+    let nameSnapshot: string | undefined;
     const distinctNotes: string[] = [];
     const seenNotes = new Set<string>();
 
@@ -407,6 +419,10 @@ export function computeExerciseHistory(
       }
       if (unitSnapshot === undefined && ex.unitSnapshot !== undefined) {
         unitSnapshot = ex.unitSnapshot;
+      }
+      const trimmedName = ex.nameSnapshot?.trim();
+      if (trimmedName) {
+        nameSnapshot = trimmedName;
       }
       const trimmedNote = ex.note?.trim();
       if (trimmedNote && !seenNotes.has(trimmedNote)) {
@@ -427,7 +443,7 @@ export function computeExerciseHistory(
           partialReps: s.partialReps ?? null,
           durationSec: s.durationSec ?? null,
           distanceM: s.distanceM ?? null,
-          rir: s.rir ?? null,
+          rir: extractSetRir(s),
           ...(ex.dbLoadSnapshot !== undefined ? { dbLoadSnapshot: ex.dbLoadSnapshot } : {}),
           ...(s.sides ? { sides: s.sides } : {}),
           ...(s.drops && s.drops.length > 0 ? { drops: s.drops } : {}),
@@ -530,6 +546,7 @@ export function computeExerciseHistory(
       date: session.date,
       finishedAt: session.finishedAt,
       workoutName: session.name,
+      ...(nameSnapshot ? { nameSnapshot } : {}),
       isDeload: Boolean(session.isDeload),
       note: distinctNotes.length > 0 ? distinctNotes.join('\n') : null,
       ...(dbLoadSnapshot !== undefined ? { dbLoadSnapshot } : {}),

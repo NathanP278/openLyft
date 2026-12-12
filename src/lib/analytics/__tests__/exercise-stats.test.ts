@@ -346,6 +346,39 @@ describe('computeExerciseHistory', () => {
     expect(uRes.entries[0].topWeightKg).toBe(20);
     expect(uRes.entries[0].bestDurationSec).toBe(30);
     expect(uRes.entries[0].totalDurationSec).toBe(65);
+    expect(uRes.entries[0].nameSnapshot).toBe('Bulgarian Split Squat');
+  });
+
+  it('propagates conservative unilateral RIR from sides when top-level rir is omitted', () => {
+    const sessions: WorkoutSession[] = [
+      makeSession({
+        id: 'urir-1',
+        date: '2026-12-08',
+        finishedAt: 400,
+        exercises: [
+          {
+            id: 'eu1',
+            exerciseId: 'single-arm-row',
+            nameSnapshot: 'Single-Arm Row',
+            sets: [
+              {
+                id: 'us-rir',
+                phase: 'work',
+                type: 'normal',
+                done: true,
+                sides: {
+                  L: { weightKg: 24, reps: 10, rir: 3, done: true },
+                  R: { weightKg: 24, reps: 10, rir: 1, done: true },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ];
+    const res = computeExerciseHistory('single-arm-row', sessions);
+    expect(res.entries[0].sets[0].rir).toBe(1);
+    expect(res.entries[0].nameSnapshot).toBe('Single-Arm Row');
   });
 
   it('includes cluster and drop-set reps in totalReps alongside computeWorkingVolumeKg', () => {
