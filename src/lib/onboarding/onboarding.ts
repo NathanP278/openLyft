@@ -23,6 +23,14 @@ export type UnitSystem = UserSettings['unitSystem'];
 export type OnboardingStepNumber = 1 | 2 | 3 | 4;
 export type BodyweightPrefillSource = 'suite-hint' | 'weight-log' | 'user' | null;
 
+export interface OnboardingDraftTouched {
+  units?: boolean;
+  goalPreset?: boolean;
+  weeklyWorkoutGoal?: boolean;
+  bodyweight?: boolean;
+  starterProgram?: boolean;
+}
+
 export interface OnboardingDraft {
   step: OnboardingStepNumber;
   unitSystem: UnitSystem;
@@ -32,6 +40,7 @@ export interface OnboardingDraft {
   bodyweightInput: string;
   bodyweightSource: BodyweightPrefillSource;
   starterProgramId: string | null;
+  touched?: OnboardingDraftTouched;
 }
 
 export interface CompleteOnboardingInput {

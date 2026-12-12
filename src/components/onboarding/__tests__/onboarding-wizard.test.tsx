@@ -420,4 +420,227 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       expect(settled).toBe(true);
     });
   });
+
+  describe('Round 1 review regressions', () => {
+    it('keeps wizard open during Settings re-run when switching Local-Only -> Standard on Step 1', async () => {
+      setUserLocalOnly(true);
+      await db.userSettings.put({
+        ...createDefaultUserSettings(Date.now()),
+        onboardingCompleted: true,
+        goalPreset: 'powerlifting',
+      });
+      await db.workouts.put(makeSampleWorkout('wk_existing_local'));
+
+      let dbSyncCalls = 0;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = init?.method ?? 'GET';
+        if (url === '/api/auth/sync-session' && method === 'GET') {
+          return new Response(
+            JSON.stringify({ authRequired: true, authenticated: false }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url === '/api/auth/sync-session' && method === 'POST') {
+          return new Response(
+            JSON.stringify({ ok: true, authenticated: true }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url === '/api/db/sync') {
+          dbSyncCalls += 1;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              configured: true,
+              mode: 'turso',
+              label: 'Turso Cloud',
+              tables: {
+                userSettings: [await db.userSettings.get('active')],
+                workouts: [makeSampleWorkout('wk_existing_local')],
+                routines: [],
+                routineFolders: [],
+                customExercises: [],
+                exerciseConfigs: [],
+                gymProfiles: [],
+                weightLogs: [],
+                bodyMeasurements: [],
+                trainingDays: [],
+                tombstones: [],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      });
+
+      render(<OnboardingWizardGate initialSyncDone />);
+
+      act(() => {
+        openOnboardingWizard();
+      });
+      await screen.findByTestId('onboarding-wizard');
+
+      // Switch Local-Only -> Standard on Step 1 during Settings re-run (passphrase-locked path)
+      fireEvent.click(screen.getByRole('button', { name: /Standard Mode/i }));
+      const passphraseInput = await screen.findByLabelText(/Sync access passphrase/i);
+      fireEvent.change(passphraseInput, { target: { value: 'valid-passphrase' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Unlock$/i }));
+
+      await waitFor(() => {
+        expect(dbSyncCalls).toBeGreaterThanOrEqual(1);
+        expect(screen.getByText(/Cloud Sync unlocked\./i)).toBeInTheDocument();
+      });
+
+      // Wizard must remain open so user can finish Steps 2-4
+      expect(screen.getByTestId('onboarding-wizard')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+    });
+
+    it('keeps wizard open during Settings re-run when switching Local-Only -> Standard without passphrase lock', async () => {
+      setUserLocalOnly(true);
+      await db.userSettings.put({
+        ...createDefaultUserSettings(Date.now()),
+        onboardingCompleted: true,
+        goalPreset: 'powerlifting',
+      });
+      await db.workouts.put(makeSampleWorkout('wk_existing_unlocked'));
+
+      let dbSyncCalls = 0;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = init?.method ?? 'GET';
+        if (url === '/api/auth/sync-session' && method === 'GET') {
+          return new Response(
+            JSON.stringify({ authRequired: false, authenticated: true }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (url === '/api/db/sync') {
+          dbSyncCalls += 1;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              configured: true,
+              mode: 'turso',
+              label: 'Turso Cloud',
+              tables: {
+                userSettings: [await db.userSettings.get('active')],
+                workouts: [makeSampleWorkout('wk_existing_unlocked')],
+                routines: [],
+                routineFolders: [],
+                customExercises: [],
+                exerciseConfigs: [],
+                gymProfiles: [],
+                weightLogs: [],
+                bodyMeasurements: [],
+                trainingDays: [],
+                tombstones: [],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      });
+
+      render(<OnboardingWizardGate initialSyncDone />);
+
+      act(() => {
+        openOnboardingWizard();
+      });
+      await screen.findByTestId('onboarding-wizard');
+
+      const standardBtn = screen.getByRole('button', { name: /Standard Mode/i });
+      fireEvent.click(standardBtn);
+
+      await waitFor(() => {
+        expect(dbSyncCalls).toBeGreaterThanOrEqual(1);
+        expect(screen.queryByText(/Checking Cloud Sync session/i)).not.toBeInTheDocument();
+      });
+      // Give the async post-sync check a tick to settle
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(screen.getByTestId('onboarding-wizard')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+    });
+
+    it('preserves saved first-run draft edits across remount even when suiteHints and default userSettings exist', async () => {
+      setLastOpenSuiteHintsForTests({
+        sharedOpenCalory: true,
+        unitSystem: 'imperial',
+        weightUnit: 'lb',
+        profileWeightKg: 80,
+      });
+      await db.userSettings.put(createDefaultUserSettings(0));
+
+      const firstRender = render(
+        <OnboardingWizardGate initialSyncDone forceAutoOpen />
+      );
+      await screen.findByTestId('onboarding-wizard');
+
+      // Step 1: change prefilled Imperial -> Metric
+      fireEvent.click(screen.getByRole('button', { name: /Metric/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      // Step 2: change default General -> Powerlifting
+      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Strength \/ Powerlifting/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      // Step 3: pick 6 days/week and enter 84.5 kg
+      expect(await screen.findByText(/Step 3 of 4/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /6 days per week/i }));
+      fireEvent.change(screen.getByLabelText(/Bodyweight/i), {
+        target: { value: '84.5' },
+      });
+
+      // Simulate reload (unmount + remount)
+      firstRender.unmount();
+
+      render(<OnboardingWizardGate initialSyncDone forceAutoOpen />);
+      await screen.findByTestId('onboarding-wizard');
+
+      // Wait for async hydration to finish and verify draft edits were NOT clobbered
+      await waitFor(() => {
+        expect(screen.getByText(/Step 3 of 4/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /6 days per week/i })).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        );
+        expect((screen.getByLabelText(/Bodyweight/i) as HTMLInputElement).value).toBe('84.5');
+      });
+
+      // Navigate back to verify Step 2 & Step 1 draft edits survived hydration too
+      fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
+      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Strength \/ Powerlifting/i })
+      ).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
+      expect(await screen.findByText(/Step 1 of 4/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Metric/i })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    it('opens cleanly under React.StrictMode double-effect invocation', async () => {
+      render(
+        <React.StrictMode>
+          <OnboardingWizardGate initialSyncDone forceAutoOpen />
+        </React.StrictMode>
+      );
+
+      const dialog = await screen.findByTestId('onboarding-wizard');
+      expect(dialog.tagName).toBe('DIALOG');
+      expect(dialog).toHaveAttribute('open');
+    });
+  });
 });

@@ -35,12 +35,13 @@ export function OnboardingWizardGate({
       return;
     }
 
-    evaluatedRef.current = true;
     let cancelled = false;
 
     void shouldAutoOpenOnboarding()
       .then((shouldOpen) => {
-        if (!cancelled && shouldOpen) {
+        if (cancelled) return;
+        evaluatedRef.current = true;
+        if (shouldOpen) {
           setIsRerun(false);
           setOpen(true);
         }

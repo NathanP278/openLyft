@@ -16,6 +16,7 @@ import {
   saveOnboardingDraft,
   skipOnboarding,
   type BodyweightPrefillSource,
+  type OnboardingDraftTouched,
   type OnboardingStepNumber,
   type UnitSystem,
 } from '@/lib/onboarding/onboarding';
@@ -88,12 +89,14 @@ interface InitialWizardState {
   prefillWeightKg: number | null;
   starterProgramId: string | null;
   sharedOpenCaloryHint: boolean;
+  touched: OnboardingDraftTouched;
 }
 
 function buildInitialState(isRerun: boolean): InitialWizardState {
   const hints = getLastOpenSuiteHints();
   const draft = isRerun ? null : loadOnboardingDraft();
   const hintUnits = deriveUnitsFromHints(hints);
+  const touched: OnboardingDraftTouched = draft?.touched ? { ...draft.touched } : {};
 
   const unitSystem: UnitSystem =
     draft?.unitSystem === 'metric' || draft?.unitSystem === 'imperial'
@@ -121,7 +124,12 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
   let bodyweightSource: BodyweightPrefillSource = draft?.bodyweightSource ?? null;
   let prefillWeightKg: number | null = null;
 
-  if (!bodyweightInput && typeof hints?.profileWeightKg === 'number' && hints.profileWeightKg > 0) {
+  if (
+    !touched.bodyweight &&
+    !bodyweightInput &&
+    typeof hints?.profileWeightKg === 'number' &&
+    hints.profileWeightKg > 0
+  ) {
     prefillWeightKg = hints.profileWeightKg;
     bodyweightInput = formatWeightInput(hints.profileWeightKg, weightUnit);
     bodyweightSource = 'suite-hint';
@@ -138,6 +146,7 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
     prefillWeightKg,
     starterProgramId: isRerun ? null : (draft?.starterProgramId ?? null),
     sharedOpenCaloryHint: Boolean(hints?.sharedOpenCalory && hintUnits.fromHints),
+    touched,
   };
 }
 
@@ -198,12 +207,13 @@ export function OnboardingWizard({
   const [hasExistingRoutines, setHasExistingRoutines] = useState<boolean>(false);
   const [existingGoalPreset, setExistingGoalPreset] = useState<GoalPresetId | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [touched, setTouched] = useState<OnboardingDraftTouched>(initial.touched);
 
-  const userTouchedUnitsRef = useRef(false);
-  const userTouchedGoalRef = useRef(false);
-  const userTouchedWeeklyRef = useRef(false);
-  const userTouchedWeightRef = useRef(false);
-  const userTouchedStarterRef = useRef(false);
+  const userTouchedUnitsRef = useRef(Boolean(initial.touched.units));
+  const userTouchedGoalRef = useRef(Boolean(initial.touched.goalPreset));
+  const userTouchedWeeklyRef = useRef(Boolean(initial.touched.weeklyWorkoutGoal));
+  const userTouchedWeightRef = useRef(Boolean(initial.touched.bodyweight));
+  const userTouchedStarterRef = useRef(Boolean(initial.touched.starterProgram));
   const savingRef = useRef(false);
   const unitsRef = useRef({ unitSystem, weightUnit });
 
@@ -314,6 +324,7 @@ export function OnboardingWizard({
       bodyweightInput,
       bodyweightSource,
       starterProgramId,
+      touched,
     });
   }, [
     open,
@@ -326,6 +337,7 @@ export function OnboardingWizard({
     bodyweightInput,
     bodyweightSource,
     starterProgramId,
+    touched,
   ]);
 
   // Open / close native <dialog> via showModal() with jsdom fallback
@@ -408,6 +420,7 @@ export function OnboardingWizard({
   const handleSelectUnits = useCallback(
     (nextSystem: UnitSystem, nextUnit: WeightUnit) => {
       userTouchedUnitsRef.current = true;
+      setTouched((prev) => (prev.units ? prev : { ...prev, units: true }));
       const prevUnit = unitsRef.current.weightUnit;
       setUnitSystem(nextSystem);
       setWeightUnit(nextUnit);
@@ -432,22 +445,30 @@ export function OnboardingWizard({
 
   const handleSelectGoalPreset = useCallback((nextPreset: GoalPresetId) => {
     userTouchedGoalRef.current = true;
+    setTouched((prev) => (prev.goalPreset ? prev : { ...prev, goalPreset: true }));
     setGoalPreset(nextPreset);
   }, []);
 
   const handleSelectWeeklyGoal = useCallback((days: number) => {
     userTouchedWeeklyRef.current = true;
+    setTouched((prev) =>
+      prev.weeklyWorkoutGoal ? prev : { ...prev, weeklyWorkoutGoal: true },
+    );
     setWeeklyWorkoutGoal(days);
   }, []);
 
   const handleChangeBodyweight = useCallback((value: string) => {
     userTouchedWeightRef.current = true;
+    setTouched((prev) => (prev.bodyweight ? prev : { ...prev, bodyweight: true }));
     setBodyweightInput(value);
     setBodyweightSource(value.trim() ? 'user' : null);
   }, []);
 
   const handleSelectStarterProgram = useCallback((programId: string | null) => {
     userTouchedStarterRef.current = true;
+    setTouched((prev) =>
+      prev.starterProgram ? prev : { ...prev, starterProgram: true },
+    );
     setStarterProgramId(programId);
   }, []);
 
@@ -564,6 +585,7 @@ export function OnboardingWizard({
                 unitSystem={unitSystem}
                 weightUnit={weightUnit}
                 sharedOpenCaloryHint={sharedOpenCaloryHint}
+                isRerun={isRerun}
                 onSelectUnits={handleSelectUnits}
                 onReturningUserSynced={handleReturningUserSynced}
                 onHintsRefreshed={refreshFromDbAndHints}

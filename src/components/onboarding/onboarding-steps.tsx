@@ -35,6 +35,7 @@ export interface Step1Props {
   unitSystem: UnitSystem;
   weightUnit: WeightUnit;
   sharedOpenCaloryHint: boolean;
+  isRerun: boolean;
   onSelectUnits: (unitSystem: UnitSystem, weightUnit: WeightUnit) => void;
   onReturningUserSynced: () => void;
   onHintsRefreshed: () => void;
@@ -43,6 +44,7 @@ export interface Step1Props {
 export function OnboardingStep1({
   unitSystem,
   sharedOpenCaloryHint,
+  isRerun,
   onSelectUnits,
   onReturningUserSynced,
   onHintsRefreshed,
@@ -71,7 +73,7 @@ export function OnboardingStep1({
         setModeNote('Offline right now — changes will sync when back online.');
       } else {
         setModeNote(null);
-        if (await hasReturningUserData()) {
+        if (!isRerun && (await hasReturningUserData())) {
           onReturningUserSynced();
           return;
         }
@@ -97,7 +99,7 @@ export function OnboardingStep1({
     } catch {
       // Allow user to proceed locally if sync transiently fails after unlock
     }
-    if (await hasReturningUserData()) {
+    if (!isRerun && (await hasReturningUserData())) {
       onReturningUserSynced();
       return;
     }
