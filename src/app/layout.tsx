@@ -4,9 +4,11 @@ import { ThemeProvider } from '@/components/theme/theme-provider';
 import { RuntimeConfigProvider } from '@/components/config/runtime-config-provider';
 import { PwaRegister } from '@/components/shell/pwa-register';
 import { VisualViewportSync } from '@/components/shell/visual-viewport-sync';
+import { AppBootGate } from '@/components/shell/app-boot-gate';
 import { AppShell } from '@/components/shell/app-shell';
 import { isServerLocalOnlyEnv } from '@/lib/config/local-only';
 import './globals.css';
+import './boot-splash.css';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -74,7 +76,9 @@ export default function RootLayout({
           <RuntimeConfigProvider serverLocalOnly={serverLocalOnly}>
             <PwaRegister />
             <VisualViewportSync />
-            <AppShell>{children}</AppShell>
+            <AppBootGate>
+              <AppShell>{children}</AppShell>
+            </AppBootGate>
           </RuntimeConfigProvider>
         </ThemeProvider>
       </body>
