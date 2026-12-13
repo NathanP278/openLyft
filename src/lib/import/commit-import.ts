@@ -23,14 +23,21 @@ import { isOpenGymJson, parseOpenGymJson } from './opengym';
 import { looksLikeSqlite } from './sqlite-reader';
 import { isStrongCsv, parseStrongCsv } from './strong';
 import {
+  buildColumnMappingRequest,
+  detectDelimiter,
+  parseWithColumnMapping,
+} from './column-mapper';
+import {
   computeWorkoutFingerprint,
   parseCsvNumber,
   parseCsvRows,
   parseFlexibleDate,
   round2,
+  type ColumnMapping,
   type ImportPreview,
   type ImportedExercise,
   type ImportedWorkout,
+  type ParseOrMapResult,
   type RawImportParseResult,
 } from './types';
 
@@ -97,56 +104,11 @@ function parseGenericCsv(text: string): RawImportParseResult {
   return { format: 'generic-csv', workouts, weights: [] };
 }
 
-export function detectAndParseImport(
-  input: { fileName: string; text?: string; bytes?: Uint8Array },
+function buildWorkoutPreview(
+  rawResult: RawImportParseResult,
   catalog: CatalogExercise[],
-  existingCustom: CustomExercise[] = [],
+  existingCustom: CustomExercise[],
 ): ImportPreview {
-  let rawResult: RawImportParseResult;
-
-  if (input.bytes && looksLikeSqlite(input.bytes)) {
-    rawResult = parseFitNotesSqlite(input.bytes);
-  } else {
-    const text =
-      input.text ??
-      (input.bytes ? new TextDecoder('utf-8').decode(input.bytes) : '');
-    const trimmed = text.trim();
-    if (!trimmed) {
-      throw new Error('Import input is empty.');
-    }
-
-    if (trimmed.startsWith('{')) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        throw new Error('Invalid JSON file.');
-      }
-      if (isOpenGymJson(parsed)) {
-        rawResult = parseOpenGymJson(parsed);
-      } else if (isGymManeJson(parsed)) {
-        rawResult = parseGymManeJson(parsed);
-      } else {
-        throw new Error('Unrecognized JSON backup format. For openLyft JSON backups, use Restore Backup.');
-      }
-    } else if (isHevyText(trimmed)) {
-      rawResult = parseHevyText(trimmed);
-    } else {
-      const rows = parseCsvRows(trimmed);
-      const headers = rows[0] ?? [];
-      if (isOpenLyftCsv(headers)) rawResult = parseOpenLyftCsv(trimmed);
-      else if (isHevyCsv(headers)) rawResult = parseHevyCsv(trimmed);
-      else if (isStrongCsv(headers)) rawResult = parseStrongCsv(trimmed, input.fileName);
-      else if (isAlphaProgressionCsv(headers)) rawResult = parseAlphaProgressionCsv(trimmed);
-      else if (isRepCountCsv(headers)) rawResult = parseRepCountCsv(trimmed);
-      else if (isStrengthLogCsv(headers)) rawResult = parseStrengthLogCsv(trimmed);
-      else if (isLyftaCsv(headers)) rawResult = parseLyftaCsv(trimmed);
-      else if (isJefitCsv(headers)) rawResult = parseJefitCsv(trimmed);
-      else if (isFitNotesCsv(headers)) rawResult = parseFitNotesCsv(trimmed);
-      else rawResult = parseGenericCsv(trimmed);
-    }
-  }
-
   const exerciseMatches = buildExerciseMatches(rawResult.workouts, catalog, existingCustom);
   const matchedCount = exerciseMatches.filter((m) => m.matchedExerciseId !== null).length;
   const unmatchedCount = exerciseMatches.length - matchedCount;
@@ -160,6 +122,147 @@ export function detectAndParseImport(
     unmatchedCount,
     warnings: rawResult.warnings ?? [],
   };
+}
+
+export function inspectImportInput(
+  input: { fileName: string; text?: string; bytes?: Uint8Array },
+  catalog: CatalogExercise[],
+  existingCustom: CustomExercise[] = [],
+  columnMapping?: ColumnMapping,
+): ParseOrMapResult {
+  if (input.bytes && looksLikeSqlite(input.bytes)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseFitNotesSqlite(input.bytes), catalog, existingCustom),
+    };
+  }
+
+  const text =
+    input.text ??
+    (input.bytes ? new TextDecoder('utf-8').decode(input.bytes) : '');
+  const trimmed = text.replace(/^\uFEFF/, '').trim();
+  if (!trimmed) {
+    throw new Error('Import input is empty.');
+  }
+
+  if (columnMapping) {
+    const delimiter = detectDelimiter(trimmed);
+    const rawResult = parseWithColumnMapping(trimmed, delimiter, columnMapping);
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(rawResult, catalog, existingCustom),
+    };
+  }
+
+  if (trimmed.startsWith('{')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error('Invalid JSON file.');
+    }
+    if (isOpenGymJson(parsed)) {
+      return {
+        kind: 'workout',
+        preview: buildWorkoutPreview(parseOpenGymJson(parsed), catalog, existingCustom),
+      };
+    }
+    if (isGymManeJson(parsed)) {
+      return {
+        kind: 'workout',
+        preview: buildWorkoutPreview(parseGymManeJson(parsed), catalog, existingCustom),
+      };
+    }
+    throw new Error('Unrecognized JSON backup format. For openLyft JSON backups, use Restore Backup.');
+  }
+
+  if (isHevyText(trimmed)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseHevyText(trimmed), catalog, existingCustom),
+    };
+  }
+
+  const rows = parseCsvRows(trimmed);
+  const headers = rows[0] ?? [];
+  if (isOpenLyftCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseOpenLyftCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isHevyCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseHevyCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isStrongCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseStrongCsv(trimmed, input.fileName), catalog, existingCustom),
+    };
+  }
+  if (isAlphaProgressionCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseAlphaProgressionCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isRepCountCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseRepCountCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isStrengthLogCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseStrengthLogCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isLyftaCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseLyftaCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isJefitCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseJefitCsv(trimmed), catalog, existingCustom),
+    };
+  }
+  if (isFitNotesCsv(headers)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseFitNotesCsv(trimmed), catalog, existingCustom),
+    };
+  }
+
+  if (rows.length >= 2 && headers.length >= 2) {
+    return {
+      kind: 'needs-column-mapping',
+      request: buildColumnMappingRequest(input.fileName, trimmed),
+    };
+  }
+
+  throw new Error('Could not detect a supported workout or routine import format.');
+}
+
+export function detectAndParseImport(
+  input: { fileName: string; text?: string; bytes?: Uint8Array },
+  catalog: CatalogExercise[],
+  existingCustom: CustomExercise[] = [],
+  columnMapping?: ColumnMapping,
+): ImportPreview {
+  const inspected = inspectImportInput(input, catalog, existingCustom, columnMapping);
+  if (inspected.kind === 'workout') return inspected.preview;
+  if (inspected.kind === 'needs-column-mapping') {
+    const rawResult = parseGenericCsv(inspected.request.rawText);
+    return buildWorkoutPreview(rawResult, catalog, existingCustom);
+  }
+  throw new Error('Input contains routines rather than logged workouts.');
 }
 
 function makeSlug(name: string): string {

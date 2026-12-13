@@ -97,6 +97,83 @@ export interface RawImportParseResult {
   warnings?: string[];
 }
 
+export interface ColumnMapping {
+  date: string;
+  exercise: string;
+  weight?: string;
+  reps?: string;
+  duration?: string;
+  distance?: string;
+  workoutName?: string;
+  startTime?: string;
+  endTime?: string;
+  setOrder?: string;
+  setType?: string;
+  weightUnit?: string;
+  defaultWeightUnit: 'kg' | 'lb';
+  rpe?: string;
+  rir?: string;
+  notes?: string;
+  supersetId?: string;
+  category?: string;
+}
+
+export interface ColumnMappingRequest {
+  kind: 'needs-column-mapping';
+  fileName: string;
+  rawText: string;
+  delimiter: ',' | ';' | '\t';
+  headers: string[];
+  sampleRows: string[][];
+  suggestedMapping: Partial<ColumnMapping>;
+  matchedPresetName?: string;
+}
+
+export interface ImportedRoutineFolder {
+  sourceId?: string;
+  name: string;
+  order?: number;
+}
+
+export interface ImportedRoutineSlot {
+  sourceName: string;
+  sourceId?: string;
+  sets: number;
+  warmupSets?: number;
+  repsMin?: number | null;
+  repsMax?: number | null;
+  targetWeightKg?: number | null;
+  targetDurationSec?: number | null;
+  targetRir?: number | null;
+  restSec?: number | null;
+  supersetGroupId?: string | null;
+  supersetMode?: 'superset' | 'giant' | 'circuit' | null;
+  note?: string | null;
+}
+
+export interface ImportedRoutine {
+  sourceId?: string;
+  name: string;
+  folderSourceId?: string | null;
+  folderName?: string | null;
+  order?: number;
+  note?: string | null;
+  slots: ImportedRoutineSlot[];
+}
+
+export interface RoutineImportPreview {
+  kind: 'routine-import';
+  format: 'openlyft-routines' | 'hevy-routine-text';
+  folders: ImportedRoutineFolder[];
+  routines: ImportedRoutine[];
+  exerciseMatches: ExerciseMatchCandidate[];
+}
+
+export type ParseOrMapResult =
+  | { kind: 'workout'; preview: ImportPreview }
+  | { kind: 'needs-column-mapping'; request: ColumnMappingRequest }
+  | { kind: 'routine'; preview: RoutineImportPreview };
+
 export const LB_TO_KG_FACTOR = 0.45359237;
 
 export function round2(n: number): number {

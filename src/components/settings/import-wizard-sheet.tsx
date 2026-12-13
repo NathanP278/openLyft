@@ -1,12 +1,20 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, FileUp, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Columns3, FileUp, Search, X } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
-import { commitImportPreview, detectAndParseImport } from '@/lib/import/commit-import';
-import type { ImportPreview } from '@/lib/import/types';
+import {
+  parseWithColumnMapping,
+  saveColumnPreset,
+} from '@/lib/import/column-mapper';
+import { commitImportPreview, inspectImportInput } from '@/lib/import/commit-import';
+import type {
+  ColumnMapping,
+  ColumnMappingRequest,
+  ImportPreview,
+} from '@/lib/import/types';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 
 export interface ImportWizardSheetProps {
@@ -14,11 +22,37 @@ export interface ImportWizardSheetProps {
   onClose: () => void;
 }
 
+const OPTIONAL_COLUMN_FIELDS: ReadonlyArray<{
+  key: keyof Omit<ColumnMapping, 'defaultWeightUnit'>;
+  label: string;
+}> = [
+  { key: 'workoutName', label: 'Workout Name' },
+  { key: 'duration', label: 'Duration / Seconds' },
+  { key: 'distance', label: 'Distance' },
+  { key: 'setOrder', label: 'Set Order / Index' },
+  { key: 'setType', label: 'Set Type (Warmup / Drop / Fail)' },
+  { key: 'weightUnit', label: 'Weight Unit Column' },
+  { key: 'rpe', label: 'RPE' },
+  { key: 'rir', label: 'RIR' },
+  { key: 'notes', label: 'Notes / Comment' },
+  { key: 'supersetId', label: 'Superset ID' },
+  { key: 'category', label: 'Category / Muscle Group' },
+];
+
 export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [customExercises, setCustomExercises] = useState<CustomExercise[]>([]);
   const [pasteText, setPasteText] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [columnRequest, setColumnRequest] = useState<ColumnMappingRequest | null>(null);
+  const [colMap, setColMap] = useState<ColumnMapping>({
+    date: '',
+    exercise: '',
+    defaultWeightUnit: 'kg',
+  });
+  const [showOptionalCols, setShowOptionalCols] = useState(false);
+  const [savePresetChecked, setSavePresetChecked] = useState(false);
+  const [presetName, setPresetName] = useState('');
   const [mappings, setMappings] = useState<Record<string, string | 'custom'>>({});
   const [explicitOverrides, setExplicitOverrides] = useState<Record<string, string | 'custom'>>({});
   const [exerciseFilter, setExerciseFilter] = useState('');
@@ -38,6 +72,56 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     return combined.filter((ex) => ex.name.toLowerCase().includes(q));
   }, [catalog, customExercises, exerciseFilter]);
 
+  const mappedSamplePreview = useMemo(() => {
+    if (!columnRequest) return [];
+    const hasCore =
+      Boolean(colMap.date) &&
+      Boolean(colMap.exercise) &&
+      Boolean(colMap.weight || colMap.reps || colMap.duration || colMap.distance);
+    if (!hasCore) return [];
+    try {
+      const sampleSnippet = [
+        columnRequest.headers.join(columnRequest.delimiter),
+        ...columnRequest.sampleRows
+          .slice(0, 3)
+          .map((row) =>
+            row
+              .map((cell) =>
+                cell.includes(columnRequest.delimiter) || cell.includes('"')
+                  ? `"${cell.replace(/"/g, '""')}"`
+                  : cell,
+              )
+              .join(columnRequest.delimiter),
+          ),
+      ].join('\n');
+      const parsed = parseWithColumnMapping(sampleSnippet, columnRequest.delimiter, colMap);
+      const rows: Array<{
+        date: string;
+        exercise: string;
+        weightKg: number | null;
+        reps: number | null;
+        type: string;
+      }> = [];
+      for (const w of parsed.workouts) {
+        for (const ex of w.exercises) {
+          for (const s of ex.sets) {
+            rows.push({
+              date: w.date,
+              exercise: ex.sourceName,
+              weightKg: s.weightKg ?? null,
+              reps: s.reps ?? null,
+              type: s.phase === 'warmup' ? 'warmup' : s.type,
+            });
+            if (rows.length >= 3) return rows;
+          }
+        }
+      }
+      return rows;
+    } catch {
+      return [];
+    }
+  }, [columnRequest, colMap]);
+
   if (!open) return null;
 
   async function loadAllExercises(): Promise<{ cat: CatalogExercise[]; customs: CustomExercise[] }> {
@@ -50,28 +134,107 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     return { cat, customs };
   }
 
+  function enterExercisePreview(nextPreview: ImportPreview) {
+    const initialMappings: Record<string, string | 'custom'> = {};
+    for (const m of nextPreview.exerciseMatches) {
+      initialMappings[m.sourceKey] = m.matchedExerciseId ?? 'custom';
+    }
+    setMappings(initialMappings);
+    setExplicitOverrides({});
+    setExerciseFilter('');
+    setColumnRequest(null);
+    setPreview(nextPreview);
+  }
+
   async function runParse(input: { fileName: string; text?: string; bytes?: Uint8Array }) {
     setBusy(true);
     setError(null);
     setSummary(null);
     try {
       const { cat, customs } = await loadAllExercises();
-      const nextPreview = detectAndParseImport(input, cat, customs);
-      const initialMappings: Record<string, string | 'custom'> = {};
-      for (const m of nextPreview.exerciseMatches) {
-        initialMappings[m.sourceKey] = m.matchedExerciseId ?? 'custom';
+      const inspected = inspectImportInput(input, cat, customs);
+      if (inspected.kind === 'needs-column-mapping') {
+        const req = inspected.request;
+        setColumnRequest(req);
+        setColMap({
+          date: req.suggestedMapping.date ?? '',
+          exercise: req.suggestedMapping.exercise ?? '',
+          weight: req.suggestedMapping.weight,
+          reps: req.suggestedMapping.reps,
+          duration: req.suggestedMapping.duration,
+          distance: req.suggestedMapping.distance,
+          workoutName: req.suggestedMapping.workoutName,
+          startTime: req.suggestedMapping.startTime,
+          endTime: req.suggestedMapping.endTime,
+          setOrder: req.suggestedMapping.setOrder,
+          setType: req.suggestedMapping.setType,
+          weightUnit: req.suggestedMapping.weightUnit,
+          defaultWeightUnit: req.suggestedMapping.defaultWeightUnit ?? 'kg',
+          rpe: req.suggestedMapping.rpe,
+          rir: req.suggestedMapping.rir,
+          notes: req.suggestedMapping.notes,
+          supersetId: req.suggestedMapping.supersetId,
+          category: req.suggestedMapping.category,
+        });
+        setShowOptionalCols(false);
+        setSavePresetChecked(false);
+        setPresetName(req.matchedPresetName ?? req.fileName.replace(/\.[^.]+$/, ''));
+        setPreview(null);
+        return;
       }
-      setMappings(initialMappings);
-      setExplicitOverrides({});
-      setExerciseFilter('');
-      setPreview(nextPreview);
+      if (inspected.kind === 'workout') {
+        enterExercisePreview(inspected.preview);
+        return;
+      }
+      setError('Routine import preview is not enabled yet.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not parse file.');
       setPreview(null);
+      setColumnRequest(null);
     } finally {
       setBusy(false);
     }
   }
+
+  async function handleConfirmColumnMapping() {
+    if (!columnRequest) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (savePresetChecked && presetName.trim()) {
+        saveColumnPreset(presetName.trim(), columnRequest.headers, colMap);
+      }
+      const { cat, customs } = await loadAllExercises();
+      const inspected = inspectImportInput(
+        { fileName: columnRequest.fileName, text: columnRequest.rawText },
+        cat,
+        customs,
+        colMap,
+      );
+      if (inspected.kind === 'workout') {
+        enterExercisePreview(inspected.preview);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid column mapping.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const updateColField = (
+    key: keyof Omit<ColumnMapping, 'defaultWeightUnit'>,
+    value: string,
+  ) => {
+    setColMap((prev) => ({
+      ...prev,
+      [key]: value || undefined,
+    }));
+  };
+
+  const canContinueColumnMapping =
+    Boolean(colMap.date) &&
+    Boolean(colMap.exercise) &&
+    Boolean(colMap.weight || colMap.reps || colMap.duration || colMap.distance);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -136,19 +299,19 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Supports Hevy CSV &amp; copied text, Strong CSV, FitNotes CSV &amp; binary{' '}
-          <code>.fitnotes</code> SQLite backups, openGym JSON, and GymMane JSON. Nothing is saved
-          until you review and confirm exercise mappings.
+          Supports Hevy, Strong, FitNotes (CSV &amp; <code>.fitnotes</code> SQLite), JEFIT,
+          RepCount, Alpha Progression, StrengthLog, Lyfta, openGym, GymMane, OpenLyft CSV, and any
+          custom CSV/TSV via column mapping. Nothing is saved until you confirm.
         </p>
 
-        {!preview ? (
+        {!preview && !columnRequest ? (
           <div className="space-y-3">
             <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub/40 transition-colors">
               <FileUp className="h-6 w-6 text-cobalt" aria-hidden="true" />
-              <span className="text-xs font-medium text-foreground">Choose CSV, JSON, or .fitnotes / .db file</span>
+              <span className="text-xs font-medium text-foreground">Choose CSV, TSV, JSON, or .fitnotes / .db file</span>
               <input
                 type="file"
-                accept=".csv,.json,.fitnotes,.db,.sqlite,.txt"
+                accept=".csv,.tsv,.json,.fitnotes,.db,.sqlite,.txt"
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -160,7 +323,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
                 aria-label="Paste workout text or CSV"
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
-                placeholder="Or paste a copied Hevy workout text or CSV snippet here…"
+                placeholder="Or paste a copied Hevy workout text, routine template, or CSV/TSV snippet here…"
                 className="liquid-input-well w-full rounded-xl p-3 text-xs text-foreground"
               />
               <button
@@ -173,7 +336,187 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
               </button>
             </div>
           </div>
-        ) : (
+        ) : columnRequest ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
+              <div className="font-semibold text-foreground inline-flex items-center gap-1.5">
+                <Columns3 className="h-3.5 w-3.5 text-cobalt" aria-hidden="true" />
+                <span>Map Columns ({columnRequest.fileName})</span>
+              </div>
+              <div className="text-muted-foreground">
+                Detected delimiter:{' '}
+                <code>{columnRequest.delimiter === '\t' ? 'TAB' : columnRequest.delimiter}</code> ·{' '}
+                {columnRequest.headers.length} columns
+              </div>
+              {columnRequest.matchedPresetName ? (
+                <div className="text-emerald font-medium">
+                  Auto-applied saved preset: {columnRequest.matchedPresetName}
+                </div>
+              ) : null}
+            </div>
+
+            <fieldset className="space-y-2.5">
+              <legend className="text-xs font-semibold text-foreground">Required Fields</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                {(
+                  [
+                    ['date', 'Date *'],
+                    ['exercise', 'Exercise *'],
+                    ['weight', 'Weight'],
+                    ['reps', 'Reps'],
+                  ] as const
+                ).map(([fieldKey, label]) => (
+                  <label key={fieldKey} className="space-y-1">
+                    <span className="text-muted-foreground">{label}</span>
+                    <select
+                      aria-label={`Column for ${label.replace(' *', '')}`}
+                      value={colMap[fieldKey] ?? ''}
+                      onChange={(e) => updateColField(fieldKey, e.target.value)}
+                      className="liquid-input-well w-full rounded-xl px-2.5 py-2 text-xs text-foreground"
+                    >
+                      <option value="">— Not mapped —</option>
+                      {columnRequest.headers.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                <span className="text-muted-foreground">Default weight unit</span>
+                <div role="group" aria-label="Default import weight unit" className="inline-flex rounded-full p-0.5 surface-glass-pill gap-1">
+                  {(['kg', 'lb'] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      aria-pressed={colMap.defaultWeightUnit === u}
+                      onClick={() => setColMap((prev) => ({ ...prev, defaultWeightUnit: u }))}
+                      className={`touch-target px-3 py-1 rounded-full text-xs font-semibold uppercase ${
+                        colMap.defaultWeightUnit === u ? 'liquid-pill-primary' : 'text-muted-foreground'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </fieldset>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                aria-expanded={showOptionalCols}
+                onClick={() => setShowOptionalCols((v) => !v)}
+                className="touch-target inline-flex items-center gap-1.5 text-xs font-medium text-cobalt hover:underline"
+              >
+                {showOptionalCols ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{showOptionalCols ? 'Hide optional columns' : 'Map optional columns (RPE, RIR, notes, set type…)'}</span>
+              </button>
+
+              {showOptionalCols ? (
+                <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+                  <legend className="sr-only">Optional Fields</legend>
+                  {OPTIONAL_COLUMN_FIELDS.map(({ key, label }) => (
+                    <label key={key} className="space-y-1">
+                      <span className="text-muted-foreground">{label}</span>
+                      <select
+                        aria-label={`Column for ${label}`}
+                        value={colMap[key] ?? ''}
+                        onChange={(e) => updateColField(key, e.target.value)}
+                        className="liquid-input-well w-full rounded-xl px-2.5 py-2 text-xs text-foreground"
+                      >
+                        <option value="">— Not mapped —</option>
+                        {columnRequest.headers.map((h) => (
+                          <option key={h} value={h}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
+            </div>
+
+            {mappedSamplePreview.length > 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Parsed Preview (first {mappedSamplePreview.length} rows)
+                </p>
+                <div className="overflow-x-auto rounded-xl border border-border/50">
+                  <table className="w-full text-left text-[11px] tabular-nums">
+                    <thead className="bg-surface-sub/60 text-muted-foreground">
+                      <tr>
+                        <th className="px-2.5 py-1.5">Date</th>
+                        <th className="px-2.5 py-1.5">Exercise</th>
+                        <th className="px-2.5 py-1.5">Weight (kg)</th>
+                        <th className="px-2.5 py-1.5">Reps</th>
+                        <th className="px-2.5 py-1.5">Type</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/40">
+                      {mappedSamplePreview.map((row, idx) => (
+                        <tr key={idx}>
+                          <td className="px-2.5 py-1.5 text-muted-foreground">{row.date}</td>
+                          <td className="px-2.5 py-1.5 font-medium text-foreground">{row.exercise}</td>
+                          <td className="px-2.5 py-1.5">{row.weightKg ?? '—'}</td>
+                          <td className="px-2.5 py-1.5">{row.reps ?? '—'}</td>
+                          <td className="px-2.5 py-1.5 capitalize text-muted-foreground">{row.type}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="rounded-2xl border border-border/50 bg-surface-sub/35 p-3 space-y-2 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={savePresetChecked}
+                  onChange={(e) => setSavePresetChecked(e.target.checked)}
+                />
+                <span className="font-medium text-foreground">Save mapping preset for future imports</span>
+              </label>
+              {savePresetChecked ? (
+                <input
+                  type="text"
+                  aria-label="Preset name"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="Preset name (e.g. My Gym App)"
+                  className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                />
+              ) : null}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setColumnRequest(null)}
+                className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={busy || !canContinueColumnMapping}
+                onClick={handleConfirmColumnMapping}
+                className="touch-target rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
+              >
+                Continue to Exercise Mapping
+              </button>
+            </div>
+          </div>
+        ) : preview ? (
           <div className="space-y-4">
             <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
               <div className="font-semibold text-foreground">Detected format: {preview.format}</div>
@@ -269,7 +612,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
               </button>
             </div>
           </div>
-        )}
+        ) : null}
 
         {error && <p className="text-xs text-destructive">{error}</p>}
         {summary && <p className="text-xs text-cobalt font-medium">{summary}</p>}
