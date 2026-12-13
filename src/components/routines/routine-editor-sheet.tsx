@@ -21,6 +21,7 @@ import {
   exportRoutinesJson,
 } from '@/lib/export/routine-export';
 import { loadExerciseCatalog, prefetchRoutineArt } from '@/lib/exercises/catalog-client';
+import { computeRoutineSlotCues } from '@/lib/routines/routine-coach';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
@@ -68,6 +69,12 @@ function RoutineEditorSheetInner({
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const workouts = useLiveQuery(
+    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
+    [],
+    [],
+  );
+  const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
   const unit = settings?.weightUnit ?? 'kg';
   const effortScale = settings?.effortScale ?? 'rir';
   const effectiveBodyMapSex = bodyMapSex ?? settings?.bodyMapSex ?? 'male';
@@ -124,6 +131,26 @@ function RoutineEditorSheetInner({
     }
     return out;
   }, [rankedMuscles]);
+
+  const coachCueBySlotId = useMemo(() => {
+    if (!(workouts?.length)) return new Map<string, ReturnType<typeof computeRoutineSlotCues>[number]>();
+    const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
+    const draftRoutine: Routine = {
+      id: initialRoutine?.id ?? 'draft',
+      name: name || 'Routine',
+      folderId: initialRoutine?.folderId ?? null,
+      order: 0,
+      slots,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    return new Map(
+      computeRoutineSlotCues(draftRoutine, workouts ?? [], cfgMap, catalogById, unit).map((c) => [
+        c.slotId,
+        c,
+      ]),
+    );
+  }, [initialRoutine?.id, initialRoutine?.folderId, name, slots, workouts, exerciseConfigs, catalogById, unit]);
 
   const totalWorkingSets = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0),
@@ -371,10 +398,25 @@ function RoutineEditorSheetInner({
                                 aria-hidden="true"
                               />
                             </button>
-                            <p className="text-xs text-muted-foreground tabular-nums">
-                              {slot.sets} sets
-                              {slot.repsMin ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps` : ''}
-                              {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
+                            <p className="text-xs text-muted-foreground tabular-nums flex flex-wrap items-center gap-1.5">
+                              <span>
+                                {slot.sets} sets
+                                {slot.repsMin ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps` : ''}
+                                {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
+                              </span>
+                              {coachCueBySlotId.get(slot.id) ? (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                    coachCueBySlotId.get(slot.id)?.kind === 'up_weight'
+                                      ? 'bg-emerald/15 text-emerald'
+                                      : coachCueBySlotId.get(slot.id)?.kind === 'adjust_reps'
+                                        ? 'bg-cobalt/15 text-cobalt'
+                                        : 'surface-glass-pill text-muted-foreground'
+                                  }`}
+                                >
+                                  {coachCueBySlotId.get(slot.id)?.label}
+                                </span>
+                              ) : null}
                             </p>
                           </div>
 

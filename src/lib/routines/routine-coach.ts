@@ -1,0 +1,138 @@
+import { nextPrescription } from '@/lib/training/progression';
+import { effectiveSetWeightAndReps } from '@/lib/training/effort';
+import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
+import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { formatWeight, type WeightUnit } from '@/lib/units';
+import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
+import type { Routine, WorkoutSession } from '@/types/workout';
+
+export type CoachCueKind = 'up_weight' | 'adjust_reps' | 'hold';
+
+export interface RoutineSlotCoachCue {
+  slotId: string;
+  exerciseId: string;
+  kind: CoachCueKind;
+  label: string;
+  targetWeightKg: number | null;
+  targetReps: number;
+}
+
+export interface RoutineGoalChip {
+  slug: MuscleSlug;
+  label: string;
+  routineSets: number;
+  weeklyTarget: number;
+}
+
+function findLatestWorkingSnapshot(
+  exerciseId: string,
+  sessions: WorkoutSession[],
+): { weightKg: number | null; minReps: number | null } {
+  const ordered = [...sessions].sort((a, b) => b.finishedAt - a.finishedAt);
+  for (const session of ordered) {
+    if (session.isDeload) continue;
+    const match = session.exercises.find((e) => e.exerciseId === exerciseId);
+    if (!match) continue;
+    let topWeight: number | null = null;
+    let minReps: number | null = null;
+    for (const s of match.sets) {
+      const eff = effectiveSetWeightAndReps(s, { dbLoad: match.dbLoadSnapshot });
+      if (!eff) continue;
+      if (topWeight === null || eff.weightKg > topWeight) topWeight = eff.weightKg;
+      if (minReps === null || eff.reps < minReps) minReps = eff.reps;
+    }
+    if (topWeight !== null || minReps !== null) {
+      return { weightKg: topWeight, minReps };
+    }
+  }
+  return { weightKg: null, minReps: null };
+}
+
+export function computeRoutineSlotCues(
+  routine: Routine,
+  sessions: WorkoutSession[],
+  configsById: Map<string, ExerciseConfig>,
+  catalogById: Map<string, CatalogExercise>,
+  unit: WeightUnit = 'kg',
+): RoutineSlotCoachCue[] {
+  return routine.slots.map((slot) => {
+    const savedConfig = configsById.get(slot.exerciseId);
+    const repsMin = Math.max(1, slot.repsMin ?? 8);
+    const repsMax = Math.max(repsMin, slot.repsMax ?? Math.max(repsMin, 12));
+
+    const effectiveConfig: ExerciseConfig = savedConfig?.progression
+      ? savedConfig
+      : {
+          ...(savedConfig ?? { id: slot.exerciseId, updatedAt: 0 }),
+          id: slot.exerciseId,
+          progression: {
+            policy: 'double',
+            stepKg: 2.5,
+            repsMin,
+            repsMax,
+          },
+          updatedAt: savedConfig?.updatedAt ?? 0,
+        };
+
+    const meta = catalogById.get(slot.exerciseId);
+    const prescription = nextPrescription(sessions, effectiveConfig, slot, null, {
+      equipment: meta?.equipment,
+      unit,
+    });
+    const prev = findLatestWorkingSnapshot(slot.exerciseId, sessions);
+
+    let kind: CoachCueKind = 'hold';
+    let label = 'Hold';
+
+    if (effectiveConfig.progression?.policy !== 'off') {
+      if (
+        prescription.weightKg != null &&
+        prev.weightKg != null &&
+        prescription.weightKg > prev.weightKg + 0.01
+      ) {
+        kind = 'up_weight';
+        label = `↗ Weight · ${formatWeight(prescription.weightKg, unit)}`;
+      } else if (prev.minReps != null && prescription.reps !== prev.minReps) {
+        kind = 'adjust_reps';
+        label =
+          prescription.reps < prev.minReps
+            ? `↘ Reps · ${prescription.reps}`
+            : `↗ Reps · ${prescription.reps}`;
+      } else if (
+        prescription.weightKg != null &&
+        prev.weightKg != null &&
+        prescription.weightKg < prev.weightKg - 0.01
+      ) {
+        kind = 'adjust_reps';
+        label = `↘ Deload · ${formatWeight(prescription.weightKg, unit)}`;
+      }
+    }
+
+    return {
+      slotId: slot.id,
+      exerciseId: slot.exerciseId,
+      kind,
+      label,
+      targetWeightKg: prescription.weightKg,
+      targetReps: prescription.reps,
+    };
+  });
+}
+
+export function computeRoutineGoalChips(
+  routine: Routine,
+  catalogById: Map<string, CatalogExercise>,
+  weeklyGoals: Partial<Record<MuscleSlug, number>> = {},
+): RoutineGoalChip[] {
+  const load = computeRoutineMuscleLoad(routine, catalogById);
+  return (Object.entries(load) as Array<[MuscleSlug, number]>)
+    .filter(([, sets]) => sets > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([slug, sets]) => ({
+      slug,
+      label: MUSCLE_METADATA[slug].label,
+      routineSets: Math.round(sets * 10) / 10,
+      weeklyTarget: weeklyGoals[slug] ?? MUSCLE_METADATA[slug].weeklyTargetSets,
+    }));
+}

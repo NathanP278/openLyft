@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
 import { RoutineList } from '@/components/routines/routine-list';
@@ -12,6 +13,7 @@ import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ScheduleSwitcher } from '@/components/routines/schedule-switcher';
 import { ImportWizardSheet } from '@/components/settings/import-wizard-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
+import type { CatalogExercise } from '@/types/exercise';
 import type { Routine } from '@/types/workout';
 
 export default function RoutinesPage() {
@@ -20,16 +22,40 @@ export default function RoutinesPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
+  const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadExerciseCatalog().then((items) => {
+      if (!cancelled) setCatalog(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
   const folders = useLiveQuery(() => db.routineFolders.orderBy('order').toArray(), [], []);
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const workouts = useLiveQuery(
     () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
     [],
     [],
   );
   const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const c of catalog) map.set(c.id, c);
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [catalog, customExercises]);
+
+  const configsById = useMemo(
+    () => new Map((exerciseConfigs ?? []).map((c) => [c.id, c])),
+    [exerciseConfigs],
+  );
 
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
 
@@ -88,6 +114,10 @@ export default function RoutinesPage() {
         routines={routines ?? []}
         folders={folders ?? []}
         weightUnit={effectiveSettings.weightUnit}
+        catalogById={catalogById}
+        sessions={workouts ?? []}
+        configsById={configsById}
+        weeklyGoals={effectiveSettings.muscleWeeklyGoals}
         onStartRoutine={(r) => void handleStartRoutine(r)}
         onEditRoutine={handleEditRoutine}
         onOpenImportWizard={() => setImportOpen(true)}

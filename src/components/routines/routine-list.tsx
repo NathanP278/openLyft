@@ -7,11 +7,15 @@ import {
   exportRoutineAsHevyText,
   exportRoutinesJson,
 } from '@/lib/export/routine-export';
+import {
+  computeRoutineGoalChips,
+  computeRoutineSlotCues,
+} from '@/lib/routines/routine-coach';
 import { STARTER_PROGRAMS, installStarterProgram } from '@/lib/routines/starters';
 import { useUiStore } from '@/stores/ui-store';
 import type { WeightUnit } from '@/lib/units';
-import type { CatalogExercise } from '@/types/exercise';
-import type { Routine, RoutineFolder } from '@/types/workout';
+import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
+import type { Routine, RoutineFolder, WorkoutSession } from '@/types/workout';
 
 async function copyTextWithFallback(text: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -47,6 +51,9 @@ export interface RoutineListProps {
   folders: RoutineFolder[];
   weightUnit?: WeightUnit;
   catalogById?: Map<string, CatalogExercise>;
+  sessions?: WorkoutSession[];
+  configsById?: Map<string, ExerciseConfig>;
+  weeklyGoals?: Partial<Record<MuscleSlug, number>>;
   onStartRoutine: (routine: Routine) => void;
   onEditRoutine: (routine: Routine) => void;
   onOpenImportWizard?: () => void;
@@ -57,6 +64,9 @@ export function RoutineList({
   folders,
   weightUnit = 'kg',
   catalogById = new Map(),
+  sessions = [],
+  configsById = new Map(),
+  weeklyGoals = {},
   onStartRoutine,
   onEditRoutine,
   onOpenImportWizard,
@@ -180,6 +190,16 @@ export function RoutineList({
             {routines.map((routine) => {
               const workingSets = routine.slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0);
               const folderLabel = routine.folderId ? folderNameById.get(routine.folderId) : null;
+              const cues =
+                sessions.length > 0
+                  ? computeRoutineSlotCues(routine, sessions, configsById, catalogById, weightUnit)
+                  : [];
+              const upWeightCount = cues.filter((c) => c.kind === 'up_weight').length;
+              const adjustRepsCount = cues.filter((c) => c.kind === 'adjust_reps').length;
+              const goalChips =
+                catalogById.size > 0
+                  ? computeRoutineGoalChips(routine, catalogById, weeklyGoals)
+                  : [];
               return (
                 <article
                   key={routine.id}
@@ -204,6 +224,28 @@ export function RoutineList({
                     <p className="text-xs text-muted-foreground line-clamp-2">
                       {routine.slots.map((s) => s.nameSnapshot).join(' · ') || 'Empty routine'}
                     </p>
+                    {(upWeightCount > 0 || adjustRepsCount > 0 || goalChips.length > 0) ? (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] tabular-nums">
+                        {upWeightCount > 0 ? (
+                          <span className="rounded-full bg-emerald/15 text-emerald px-2 py-0.5 font-semibold">
+                            ↗ Weight ({upWeightCount})
+                          </span>
+                        ) : null}
+                        {adjustRepsCount > 0 ? (
+                          <span className="rounded-full bg-cobalt/15 text-cobalt px-2 py-0.5 font-semibold">
+                            ↗ Reps ({adjustRepsCount})
+                          </span>
+                        ) : null}
+                        {goalChips.slice(0, 2).map((chip) => (
+                          <span
+                            key={chip.slug}
+                            className="surface-glass-pill px-2 py-0.5 rounded-full text-muted-foreground"
+                          >
+                            {chip.label} {chip.routineSets}/{chip.weeklyTarget}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1">
