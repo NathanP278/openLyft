@@ -128,7 +128,7 @@ export function startWorkoutFromRoutine(
       dbLoadSnapshot: cfg?.dbLoad ?? undefined,
       unitSnapshot: cfg?.unit ?? undefined,
       gymIdSnapshot: opts?.gymId ?? null,
-      note: slot.note ?? null,
+      note: null,
       sets,
     };
   });

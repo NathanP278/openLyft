@@ -218,10 +218,17 @@ export default function HomePage() {
 
   const handleRestToday = async () => {
     const previous = effectiveSettings;
+    const prevRest = await db.restDays.get(todayIso);
     const updated = rescheduleDay(effectiveSettings, todayIso, 'rest');
     await db.userSettings.put(updated);
+    await db.restDays.put({ date: todayIso, updatedAt: Date.now() });
     useUiStore.getState().showUndoToast('Marked today as a rest day', async () => {
       await db.userSettings.put({ ...previous, updatedAt: Date.now() });
+      if (prevRest) {
+        await db.restDays.put(prevRest);
+      } else {
+        await db.restDays.delete(todayIso);
+      }
     });
   };
 

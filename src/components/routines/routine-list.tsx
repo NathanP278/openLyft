@@ -196,6 +196,7 @@ export function RoutineList({
                   : [];
               const upWeightCount = cues.filter((c) => c.kind === 'up_weight').length;
               const adjustRepsCount = cues.filter((c) => c.kind === 'adjust_reps').length;
+              const deloadCount = cues.filter((c) => c.kind === 'deload').length;
               const goalChips =
                 catalogById.size > 0
                   ? computeRoutineGoalChips(routine, catalogById, weeklyGoals)
@@ -224,7 +225,7 @@ export function RoutineList({
                     <p className="text-xs text-muted-foreground line-clamp-2">
                       {routine.slots.map((s) => s.nameSnapshot).join(' · ') || 'Empty routine'}
                     </p>
-                    {(upWeightCount > 0 || adjustRepsCount > 0 || goalChips.length > 0) ? (
+                    {(upWeightCount > 0 || adjustRepsCount > 0 || deloadCount > 0 || goalChips.length > 0) ? (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] tabular-nums">
                         {upWeightCount > 0 ? (
                           <span className="rounded-full bg-emerald/15 text-emerald px-2 py-0.5 font-semibold">
@@ -234,6 +235,11 @@ export function RoutineList({
                         {adjustRepsCount > 0 ? (
                           <span className="rounded-full bg-cobalt/15 text-cobalt px-2 py-0.5 font-semibold">
                             ↗ Reps ({adjustRepsCount})
+                          </span>
+                        ) : null}
+                        {deloadCount > 0 ? (
+                          <span className="rounded-full bg-amber/15 text-amber px-2 py-0.5 font-semibold">
+                            ↘ Deload ({deloadCount})
                           </span>
                         ) : null}
                         {goalChips.slice(0, 2).map((chip) => (

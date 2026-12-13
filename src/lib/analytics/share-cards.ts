@@ -213,27 +213,61 @@ export async function renderShareCardPng(
     ctx.font = '600 32px system-ui, sans-serif';
     ctx.fillText(`${report.longestWeeklyStreak}-week consistency streak`, 80, 445);
 
-    // Draw 31-day grid representing monthly workout days
-    const activeDayNums = new Set(
-      report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
-    );
-    const cols = 7;
-    const cellW = 112;
-    const cellH = 88;
-    const gap = 18;
-    for (let day = 1; day <= 31; day++) {
-      const idx = day - 1;
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = 80 + col * (cellW + gap);
-      const y = 510 + row * (cellH + gap);
-      const active = activeDayNums.has(day);
-      drawRoundedRect(ctx, x, y, cellW, cellH, 20);
-      ctx.fillStyle = active ? '#6c8eff' : cardBg;
-      ctx.fill();
-      ctx.fillStyle = active ? '#ffffff' : fgMuted;
-      ctx.font = '700 28px system-ui, sans-serif';
-      ctx.fillText(String(day), x + 38, y + 54);
+    // Draw exact month day grid for YYYY-MM reports, or 12-month bar summary for Quarter/Year
+    const monthMatch = /^(\d{4})-(\d{2})$/.exec(report.periodKey);
+    if (monthMatch) {
+      const daysInMonth = new Date(
+        Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]), 0),
+      ).getUTCDate();
+      const activeDayNums = new Set(
+        report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
+      );
+      const cols = 7;
+      const cellW = 112;
+      const cellH = 88;
+      const gap = 18;
+      for (let day = 1; day <= daysInMonth; day++) {
+        const idx = day - 1;
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const x = 80 + col * (cellW + gap);
+        const y = 510 + row * (cellH + gap);
+        const active = activeDayNums.has(day);
+        drawRoundedRect(ctx, x, y, cellW, cellH, 20);
+        ctx.fillStyle = active ? '#6c8eff' : cardBg;
+        ctx.fill();
+        ctx.fillStyle = active ? '#ffffff' : fgMuted;
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText(String(day), x + 38, y + 54);
+      }
+    } else {
+      const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const countByMonth = new Map<number, number>();
+      for (const iso of report.activeDates) {
+        const mIdx = Number(iso.slice(5, 7)) - 1;
+        if (Number.isFinite(mIdx) && mIdx >= 0 && mIdx < 12) {
+          countByMonth.set(mIdx, (countByMonth.get(mIdx) ?? 0) + 1);
+        }
+      }
+      const cols = 4;
+      const cellW = 212;
+      const cellH = 128;
+      const gap = 24;
+      shortMonths.forEach((label, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const x = 80 + col * (cellW + gap);
+        const y = 510 + row * (cellH + gap);
+        const count = countByMonth.get(idx) ?? 0;
+        drawRoundedRect(ctx, x, y, cellW, cellH, 24);
+        ctx.fillStyle = count > 0 ? '#6c8eff' : cardBg;
+        ctx.fill();
+        ctx.fillStyle = count > 0 ? '#ffffff' : fgMuted;
+        ctx.font = '700 30px system-ui, sans-serif';
+        ctx.fillText(label, x + 28, y + 52);
+        ctx.font = '600 24px system-ui, sans-serif';
+        ctx.fillText(`${count}d`, x + 28, y + 96);
+      });
     }
   }
 

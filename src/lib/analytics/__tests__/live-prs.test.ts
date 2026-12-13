@@ -103,4 +103,17 @@ describe('detectLiveSetPrs', () => {
     };
     expect(detectLiveSetPrs(ACTIVE_EX, higherSet, priors, peakMap)).toHaveLength(3);
   });
+
+  it('does not fire PR when raw float delta rounds to the same 2-decimal value', () => {
+    const priors = [makePriorSession('p1', 80.0001, 5)];
+    const sameDisplaySet: WorkoutSet = {
+      id: 's_tiny',
+      phase: 'work',
+      type: 'normal',
+      weightKg: 80.0004,
+      reps: 5,
+      done: true,
+    };
+    expect(detectLiveSetPrs(ACTIVE_EX, sameDisplaySet, priors)).toEqual([]);
+  });
 });

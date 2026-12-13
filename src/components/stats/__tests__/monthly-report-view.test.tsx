@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MonthlyReportView } from '@/components/stats/monthly-report-view';
+import { ShareCardCarousel } from '@/components/stats/share-card-carousel';
+import { buildMonthlyReport, buildPeriodReport } from '@/lib/analytics/monthly-report';
 import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
 import { DEFAULT_KG_PLATE_PAIRS } from '@/lib/training/plates';
 import type { CatalogExercise, ExerciseConfig, GymProfile } from '@/types/exercise';
@@ -226,5 +228,29 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
       />,
     );
     expect(screen.getByTestId('exercise-context-strip').textContent).toContain('Pin #3');
+  });
+
+  it('renders exact month day count (28 for Feb 2026) and multi-month summary for Year reports in ShareCardCarousel Slide 3', () => {
+    const febSession: WorkoutSession = {
+      ...SESSIONS[0],
+      id: 'w_feb',
+      date: '2026-02-14',
+      startedAt: Date.parse('2026-02-14T10:00:00Z'),
+      finishedAt: Date.parse('2026-02-14T11:00:00Z'),
+    };
+    const febReport = buildMonthlyReport('2026-02', [febSession], CATALOG_MAP, 'kg');
+    const { rerender } = render(
+      <ShareCardCarousel open report={febReport} unit="kg" onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /workout days/i }));
+    expect(screen.getByText('28')).toBeInTheDocument();
+    expect(screen.queryByText('29')).toBeNull();
+    expect(screen.queryByText('31')).toBeNull();
+
+    const yearReport = buildPeriodReport('year', '2026', [febSession, SESSIONS[1]], CATALOG_MAP, 'kg');
+    rerender(<ShareCardCarousel open report={yearReport} unit="kg" onClose={vi.fn()} />);
+    expect(screen.getByText('Feb')).toBeInTheDocument();
+    expect(screen.getByText('Dec')).toBeInTheDocument();
+    expect(screen.queryByText('31')).toBeNull();
   });
 });

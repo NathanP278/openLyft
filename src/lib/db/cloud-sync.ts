@@ -23,9 +23,16 @@ export class SyncAuthError extends Error {
 }
 
 const SYNC_TABLE_LIST = [
-  'workouts', 'routines', 'routineFolders', 'customExercises', 'exerciseConfigs',
-  'gymProfiles', 'weightLogs', 'bodyMeasurements', 'userSettings', 'trainingDays',
+  'workouts', 'routines', 'routineFolders', 'customExercises', 'exerciseConfigs', 'exerciseNotes',
+  'gymProfiles', 'weightLogs', 'bodyMeasurements', 'userSettings', 'trainingDays', 'restDays',
 ] as const satisfies readonly SyncTableName[];
+
+function getSyncRowId(table: SyncTableName, row: Record<string, unknown> | undefined): string | null {
+  if (!row) return null;
+  if (table === 'exerciseNotes') return typeof row.exerciseId === 'string' && row.exerciseId.length > 0 ? row.exerciseId : null;
+  if (table === 'restDays') return typeof row.date === 'string' && row.date.length > 0 ? row.date : null;
+  return typeof row.id === 'string' && row.id.length > 0 ? row.id : null;
+}
 
 const SYNC_TABLES = new Set<CentralTableName>(SYNC_TABLE_LIST);
 const ALL_DEXIE_SYNC_TABLES = [...SYNC_TABLE_LIST, 'tombstones'] as const;
@@ -223,13 +230,10 @@ export function createCentralSyncMiddleware(getDb: () => OpenLyftDB): Middleware
                   const tombIds: string[] = [];
                   for (let idx = 0; idx < req.values.length; idx++) {
                     if (res.failures?.[idx]) continue;
-                    const rawVal = req.values[idx] as { id?: unknown } | undefined;
+                    const rawVal = req.values[idx] as Record<string, unknown> | undefined;
                     const recordId =
-                      rawVal && typeof rawVal.id === 'string' && rawVal.id.length > 0
-                        ? rawVal.id
-                        : res.results?.[idx] !== undefined
-                          ? String(res.results[idx])
-                          : null;
+                      getSyncRowId(typedTable, rawVal) ??
+                      (res.results?.[idx] !== undefined ? String(res.results[idx]) : null);
                     if (recordId) tombIds.push(`${typedTable}:${recordId}`);
                   }
                   if (tombIds.length > 0) {
@@ -322,7 +326,7 @@ async function mergeServerSnapshotLocally(
   incoming: Partial<CentralTablesPayload>
 ): Promise<void> {
   const cutoff = Date.now() - TOMBSTONE_TTL_MS;
-  type RowShape = { id: string; updatedAt?: number; createdAt?: number };
+  type RowShape = Record<string, unknown> & { updatedAt?: number; createdAt?: number };
   type SyncTableHandle = { toArray(): Promise<RowShape[]>; bulkPut(r: unknown[]): Promise<unknown>; bulkDelete(k: string[]): Promise<void>; };
   const handles = SYNC_TABLE_LIST.map((t) => dbInstance[t] as unknown as SyncTableHandle);
   const [localTombs, ...allLocalRows] = await Promise.all([dbInstance.tombstones.toArray(), ...handles.map((h) => h.toArray())]);
@@ -339,23 +343,27 @@ async function mergeServerSnapshotLocally(
     const localTsById = new Map<string, number>();
     const deleteIds: string[] = [];
     for (const row of allLocalRows[idx]) {
-      const key = `${t}:${row.id}`;
+      const rowId = getSyncRowId(t, row);
+      if (!rowId) continue;
+      const key = `${t}:${rowId}`;
       const tomb = mergedTombs.get(key);
       const ts = getRowTs(row);
-      if (tomb && ts < tomb.deletedAt) { deleteIds.push(row.id); continue; }
+      if (tomb && ts < tomb.deletedAt) { deleteIds.push(rowId); continue; }
       if (tomb && ts >= tomb.deletedAt) mergedTombs.delete(key);
-      localTsById.set(row.id, ts);
+      localTsById.set(rowId, ts);
     }
     const toPut: unknown[] = [];
-    for (const raw of (incoming[t] ?? []) as RowShape[]) {
-      const key = `${t}:${raw.id}`;
+    for (const raw of (incoming[t] ?? []) as unknown as RowShape[]) {
+      const rowId = getSyncRowId(t, raw);
+      if (!rowId) continue;
+      const key = `${t}:${rowId}`;
       const tomb = mergedTombs.get(key);
       const ts = getRowTs(raw);
       if (tomb && ts < tomb.deletedAt) continue;
       if (tomb && ts >= tomb.deletedAt) mergedTombs.delete(key);
-      const localTs = localTsById.get(raw.id);
+      const localTs = localTsById.get(rowId);
       if (localTs !== undefined && localTs >= ts) continue;
-      localTsById.set(raw.id, ts);
+      localTsById.set(rowId, ts);
       toPut.push(raw);
     }
     if (deleteIds.length > 0) writeOps.push(tbl.bulkDelete(deleteIds));

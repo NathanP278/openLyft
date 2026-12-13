@@ -6,7 +6,7 @@ import { formatWeight, type WeightUnit } from '@/lib/units';
 import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
 import type { Routine, WorkoutSession } from '@/types/workout';
 
-export type CoachCueKind = 'up_weight' | 'adjust_reps' | 'hold';
+export type CoachCueKind = 'up_weight' | 'adjust_reps' | 'deload' | 'hold';
 
 export interface RoutineSlotCoachCue {
   slotId: string;
@@ -36,7 +36,8 @@ function findLatestWorkingSnapshot(
     let topWeight: number | null = null;
     let minReps: number | null = null;
     for (const s of match.sets) {
-      const eff = effectiveSetWeightAndReps(s, { dbLoad: match.dbLoadSnapshot });
+      // Match nextPrescription's raw logged weight (un-doubled even for dbLoad='each')
+      const eff = effectiveSetWeightAndReps(s);
       if (!eff) continue;
       if (topWeight === null || eff.weightKg > topWeight) topWeight = eff.weightKg;
       if (minReps === null || eff.reps < minReps) minReps = eff.reps;
@@ -86,6 +87,17 @@ export function computeRoutineSlotCues(
 
     if (effectiveConfig.progression?.policy !== 'off') {
       if (
+        prescription.isDeload ||
+        (prescription.weightKg != null &&
+          prev.weightKg != null &&
+          prescription.weightKg < prev.weightKg - 0.01)
+      ) {
+        kind = 'deload';
+        label =
+          prescription.weightKg != null
+            ? `↘ Deload · ${formatWeight(prescription.weightKg, unit)}`
+            : '↘ Deload';
+      } else if (
         prescription.weightKg != null &&
         prev.weightKg != null &&
         prescription.weightKg > prev.weightKg + 0.01
@@ -98,13 +110,6 @@ export function computeRoutineSlotCues(
           prescription.reps < prev.minReps
             ? `↘ Reps · ${prescription.reps}`
             : `↗ Reps · ${prescription.reps}`;
-      } else if (
-        prescription.weightKg != null &&
-        prev.weightKg != null &&
-        prescription.weightKg < prev.weightKg - 0.01
-      ) {
-        kind = 'adjust_reps';
-        label = `↘ Deload · ${formatWeight(prescription.weightKg, unit)}`;
       }
     }
 

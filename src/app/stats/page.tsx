@@ -97,6 +97,15 @@ function StatsPageContent() {
 
   const todayIso = useMemo(() => getTodayIsoDate(new Date(effectiveNowMs)), [effectiveNowMs]);
 
+  const scheduledRestDates = useMemo(() => {
+    const out: string[] = [];
+    const overrides = effectiveSettings.dayOverrides ?? {};
+    for (const [dateIso, target] of Object.entries(overrides)) {
+      if (target === 'rest') out.push(dateIso);
+    }
+    return out;
+  }, [effectiveSettings.dayOverrides]);
+
   const startWithGuard = async (label: string, run: () => Promise<void>) => {
     const existing = await db.activeWorkout.get('current');
     if (existing) {
@@ -183,14 +192,13 @@ function StatsPageContent() {
 
   const handleStartBacklogWorkout = (dateIso: string) => {
     void startWithGuard(`Log workout (${dateIso})`, async () => {
-      const [y, m, d] = dateIso.split('-').map(Number);
-      const anchorMs = new Date(y, m - 1, d, 12, 0, 0).getTime();
-      const draft = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId);
+      const now = Date.now();
+      const draft = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId, now);
       await db.activeWorkout.put({
         ...draft,
         date: dateIso,
-        startedAt: anchorMs,
-        updatedAt: Date.now(),
+        startedAt: now,
+        updatedAt: now,
       });
       router.push('/workout');
     });
@@ -198,8 +206,18 @@ function StatsPageContent() {
 
   const handleToggleRestDay = async (dateIso: string) => {
     const existing = await db.restDays.get(dateIso);
-    if (existing) {
-      await db.restDays.delete(dateIso);
+    const hasOverrideRest = effectiveSettings.dayOverrides?.[dateIso] === 'rest';
+    if (existing || hasOverrideRest) {
+      if (existing) await db.restDays.delete(dateIso);
+      if (hasOverrideRest) {
+        const nextOverrides = { ...(effectiveSettings.dayOverrides ?? {}) };
+        delete nextOverrides[dateIso];
+        await db.userSettings.put({
+          ...effectiveSettings,
+          dayOverrides: nextOverrides,
+          updatedAt: Date.now(),
+        });
+      }
     } else {
       await db.restDays.put({ date: dateIso, updatedAt: Date.now() });
     }
@@ -288,6 +306,7 @@ function StatsPageContent() {
               <GymCalendarPanel
                 sessions={sessions ?? []}
                 restDays={restDays ?? []}
+                scheduledRestDates={scheduledRestDates}
                 referenceDateIso={todayIso}
                 onSelectSession={setSelectedSession}
                 onStartBacklogWorkout={handleStartBacklogWorkout}

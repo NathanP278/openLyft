@@ -417,4 +417,107 @@ describe('WorkoutStage & PocketLock integration', () => {
     const storedRoutine = await db.routines.get('rtn_push');
     expect(storedRoutine?.slots[0].sets).toBe(2);
   });
+
+  it('excludes reopened workout from prior PR baseline and suppresses Smart Superset Scrolling while KeypadSheet is open', async () => {
+    await cacheDb.exercises.bulkPut([
+      {
+        id: 'barbell-bench-press',
+        name: 'Barbell Bench Press',
+        aliases: [],
+        instructions: [],
+        primaryMuscle: 'chest',
+        secondaryMuscles: ['triceps'],
+        equipment: 'barbell',
+      },
+      {
+        id: 'barbell-row',
+        name: 'Barbell Row',
+        aliases: [],
+        instructions: [],
+        primaryMuscle: 'upper-back',
+        secondaryMuscles: ['lats'],
+        equipment: 'barbell',
+      },
+    ]);
+
+    // Only 1 session exists in db.workouts, and it is the session currently being reopened!
+    await db.workouts.clear();
+    await db.workouts.put({
+      id: 'w_only_session',
+      date: '2026-12-12',
+      startedAt: 1000,
+      finishedAt: 2000,
+      durationSec: 1000,
+      pausedSec: 0,
+      name: 'First Push',
+      exercises: [
+        {
+          id: 'wex_1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          supersetGroupId: 'ss_1',
+          supersetMode: 'superset',
+          sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+        },
+      ],
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-12',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'First Push',
+      reopenedFromWorkoutId: 'w_only_session',
+      exercises: [
+        {
+          id: 'wex_1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          supersetGroupId: 'ss_1',
+          supersetMode: 'superset',
+          sets: [
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 100, reps: 10, done: false },
+          ],
+        },
+        {
+          id: 'wex_2',
+          exerciseId: 'barbell-row',
+          nameSnapshot: 'Barbell Row',
+          supersetGroupId: 'ss_1',
+          supersetMode: 'superset',
+          sets: [
+            { id: 'r1', phase: 'work', type: 'normal', weightKg: 70, reps: 10, done: false },
+          ],
+        },
+      ],
+      updatedAt: Date.now(),
+    });
+
+    const scrollMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollMock;
+
+    render(<WorkoutStage />);
+    const benchCard = await screen.findByTestId('exercise-card-wex_1');
+
+    // Open KeypadSheet on weight input, then complete Set 1 while KeypadSheet is open
+    const weightBtn = benchCard.querySelector('button[aria-label*="weight" i]')!;
+    fireEvent.click(weightBtn);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+    const checkBtn1 = benchCard.querySelector('button[aria-label="Complete set 1"]')!;
+    fireEvent.click(checkBtn1);
+
+    await waitFor(async () => {
+      const d = await db.activeWorkout.get('current');
+      expect(d?.exercises[0].sets[0].done).toBe(true);
+    });
+
+    // Must NOT fire live PR banner (0 prior sessions excluding reopened workout)
+    expect(screen.queryByTestId('live-pr-banner')).toBeNull();
+    // Must NOT call scrollIntoView while KeypadSheet is open
+    expect(scrollMock).not.toHaveBeenCalled();
+  });
 });

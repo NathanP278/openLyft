@@ -216,7 +216,7 @@ export function swapActiveExercise(
       exerciseId: replacement.exerciseId,
       nameSnapshot: replacement.name,
       swappedFrom: original.exerciseId,
-      dbLoadSnapshot: replacement.dbLoadSnapshot ?? original.dbLoadSnapshot,
+      dbLoadSnapshot: replacement.dbLoadSnapshot,
       sets: original.sets.map((s) => resetSetWeights(s, false)),
     };
     return {

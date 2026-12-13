@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, SYNC_TABLE_NAMES } from '@/lib/db/openlyft-db';
 import { exportBackupJson } from '@/lib/db/backup';
+import { resetServerDbForTests, syncCentralTables } from '@/lib/db/server-db';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 
 describe('IndexedDB v2 schema & local-only progressPhotos', () => {
@@ -105,5 +106,24 @@ describe('IndexedDB v2 schema & local-only progressPhotos', () => {
     expect('progressPhotos' in parsed.tables).toBe(false);
     expect(parsed.tables.exerciseNotes).toHaveLength(1);
     expect(parsed.tables.restDays).toHaveLength(1);
+  });
+
+  it('includes exerciseNotes and restDays in SYNC_TABLE_NAMES and cloud sync round-trips while keeping progressPhotos local-only', async () => {
+    expect((SYNC_TABLE_NAMES as readonly string[]).includes('exerciseNotes')).toBe(true);
+    expect((SYNC_TABLE_NAMES as readonly string[]).includes('restDays')).toBe(true);
+    expect((SYNC_TABLE_NAMES as readonly string[]).includes('progressPhotos')).toBe(false);
+
+    resetServerDbForTests();
+    const res = await syncCentralTables(
+      {
+        exerciseNotes: [{ exerciseId: 'barbell-squat', note: 'Drive knees out', updatedAt: 5000 }],
+        restDays: [{ date: '2026-12-11', note: 'Walk', updatedAt: 5000 }],
+      },
+      'merge',
+    );
+    expect(res.tables.exerciseNotes).toHaveLength(1);
+    expect(res.tables.exerciseNotes[0].note).toBe('Drive knees out');
+    expect(res.tables.restDays).toHaveLength(1);
+    expect(res.tables.restDays[0].date).toBe('2026-12-11');
   });
 });

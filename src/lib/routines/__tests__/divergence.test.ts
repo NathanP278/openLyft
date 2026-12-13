@@ -122,4 +122,39 @@ describe('routine divergence detection & updater', () => {
     expect(updated.slots[0].repsMin).toBe(6);
     expect(updated.slots[0].repsMax).toBe(8);
   });
+
+  it('coalesces mid-workout swapped exercises (swappedFrom) into a single slot with combined working sets', () => {
+    const swapped = makeMatchingDraft();
+    swapped.exercises = [
+      {
+        id: 'e1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        supersetGroupId: null,
+        sets: [
+          { id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true },
+        ],
+      },
+      {
+        id: 'e1_sub',
+        exerciseId: 'dumbbell-bench-press',
+        nameSnapshot: 'Dumbbell Bench Press',
+        swappedFrom: 'barbell-bench-press',
+        supersetGroupId: null,
+        sets: [
+          { id: 's2', phase: 'work', type: 'normal', weightKg: 30, reps: 10, done: true },
+          { id: 's3', phase: 'work', type: 'normal', weightKg: 30, reps: 10, done: true },
+        ],
+      },
+      swapped.exercises[1],
+    ];
+
+    const updated = buildUpdatedRoutineFromDraft(BASE_ROUTINE, swapped, 5000);
+    expect(updated.slots).toHaveLength(2);
+    expect(updated.slots[0].exerciseId).toBe('dumbbell-bench-press');
+    expect(updated.slots[0].sets).toBe(3);
+    expect(updated.slots[0].repsMin).toBe(6);
+    expect(updated.slots[0].repsMax).toBe(8);
+    expect(updated.slots[1].exerciseId).toBe('tricep-pushdown');
+  });
 });

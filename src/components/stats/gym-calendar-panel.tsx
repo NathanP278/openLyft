@@ -37,6 +37,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 export interface GymCalendarPanelProps {
   sessions: WorkoutSession[];
   restDays: RestDayEntry[];
+  scheduledRestDates?: string[];
   referenceDateIso: string;
   onSelectSession: (session: WorkoutSession) => void;
   onStartBacklogWorkout: (dateIso: string) => void;
@@ -46,6 +47,7 @@ export interface GymCalendarPanelProps {
 export function GymCalendarPanel({
   sessions,
   restDays,
+  scheduledRestDates = [],
   referenceDateIso,
   onSelectSession,
   onStartBacklogWorkout,
@@ -57,14 +59,23 @@ export function GymCalendarPanel({
   const [viewMonth, setViewMonth] = useState<number>((refMonth || 1) - 1);
   const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
 
+  const effectiveRestDays = useMemo(() => {
+    const byDate = new Map<string, RestDayEntry>();
+    for (const r of restDays) byDate.set(r.date, r);
+    for (const date of scheduledRestDates) {
+      if (!byDate.has(date)) byDate.set(date, { date, updatedAt: 0 });
+    }
+    return Array.from(byDate.values());
+  }, [restDays, scheduledRestDates]);
+
   const streak = useMemo(
-    () => computeWeeklyStreak(sessions, restDays, referenceDateIso),
-    [sessions, restDays, referenceDateIso],
+    () => computeWeeklyStreak(sessions, effectiveRestDays, referenceDateIso),
+    [sessions, effectiveRestDays, referenceDateIso],
   );
 
   const monthCells = useMemo(
-    () => buildCalendarDays(viewYear, viewMonth, sessions, restDays, referenceDateIso),
-    [viewYear, viewMonth, sessions, restDays, referenceDateIso],
+    () => buildCalendarDays(viewYear, viewMonth, sessions, effectiveRestDays, referenceDateIso),
+    [viewYear, viewMonth, sessions, effectiveRestDays, referenceDateIso],
   );
 
   const sessionsByDate = useMemo(() => {
@@ -77,7 +88,10 @@ export function GymCalendarPanel({
     return map;
   }, [sessions]);
 
-  const restDateSet = useMemo(() => new Set(restDays.map((r) => r.date)), [restDays]);
+  const restDateSet = useMemo(
+    () => new Set(effectiveRestDays.map((r) => r.date)),
+    [effectiveRestDays],
+  );
 
   const multiYearList = useMemo(() => {
     const years = new Set<number>([refYear || 2026, (refYear || 2026) - 1]);

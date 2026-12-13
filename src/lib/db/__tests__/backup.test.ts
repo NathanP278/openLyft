@@ -266,11 +266,13 @@ describe('openLyftDB & backup envelope', () => {
       routineFolders: 1,
       customExercises: 1,
       exerciseConfigs: 1,
+      exerciseNotes: 0,
       gymProfiles: 1,
       weightLogs: 1,
       bodyMeasurements: 1,
       userSettings: 1,
       trainingDays: 1,
+      restDays: 0,
     });
     expect((await db.workouts.get('wo_1'))?.name).toBe('Upper Push');
     expect((await db.routines.get('rt_1'))?.name).toBe('Push A');

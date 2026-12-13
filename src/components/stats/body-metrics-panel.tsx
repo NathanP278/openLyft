@@ -74,6 +74,46 @@ export interface BodyMetricsPanelProps {
   unit: WeightUnit;
 }
 
+function isQuotaError(err: unknown): boolean {
+  const names = ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'];
+  if (err && typeof err === 'object') {
+    const rec = err as { name?: unknown; inner?: { name?: unknown } };
+    if (typeof rec.name === 'string' && names.includes(rec.name)) return true;
+    if (typeof rec.inner?.name === 'string' && names.includes(rec.inner.name)) return true;
+  }
+  return false;
+}
+
+function LocalPhotoImg({
+  blob,
+  alt,
+  className,
+}: {
+  blob: Blob;
+  alt: string;
+  className: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(blob);
+    const frameId = window.requestAnimationFrame(() => setUrl(objectUrl));
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [blob]);
+
+  if (!url) {
+    return <div role="img" aria-label={alt} className={`${className} bg-surface-sub`} />;
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt={alt} className={className} />
+  );
+}
+
 export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
   const [weightInput, setWeightInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
@@ -107,22 +147,6 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
     () => (allPhotos ?? []).filter((p) => p.pose === poseFilter),
     [allPhotos, poseFilter],
   );
-
-  const photoUrlMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of allPhotos ?? []) {
-      map.set(p.id, URL.createObjectURL(p.blob));
-    }
-    return map;
-  }, [allPhotos]);
-
-  useEffect(() => {
-    return () => {
-      for (const url of photoUrlMap.values()) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, [photoUrlMap]);
 
   const handleLogWeight = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,7 +210,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
       };
       await db.progressPhotos.put(record);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'QuotaExceededError') {
+      if (isQuotaError(err)) {
         setPhotoError('Local device storage quota exceeded. Delete older progress photos to free space.');
       } else {
         setPhotoError(err instanceof Error ? err.message : 'Failed to save progress photo.');
@@ -477,9 +501,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                   ))}
                 </select>
               </label>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photoUrlMap.get(effectiveBeforePhoto.id)}
+              <LocalPhotoImg
+                blob={effectiveBeforePhoto.blob}
                 alt={`Before ${poseFilter} progress photo (${effectiveBeforePhoto.date})`}
                 className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
               />
@@ -501,9 +524,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                   ))}
                 </select>
               </label>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photoUrlMap.get(effectiveAfterPhoto.id)}
+              <LocalPhotoImg
+                blob={effectiveAfterPhoto.blob}
                 alt={`After ${poseFilter} progress photo (${effectiveAfterPhoto.date})`}
                 className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
               />
@@ -523,9 +545,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 data-testid="progress-photo-card"
                 className="rounded-2xl overflow-hidden border border-border/50 bg-surface-sub/40"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photoUrlMap.get(photo.id)}
+                <LocalPhotoImg
+                  blob={photo.blob}
                   alt={`${photo.pose} progress photo (${photo.date})`}
                   className="w-full aspect-[3/4] object-cover"
                 />

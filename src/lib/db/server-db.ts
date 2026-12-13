@@ -1,12 +1,12 @@
 import { createClient, type Client, type InStatement } from '@libsql/client';
 import {
   BodyMeasurementEntrySchema, CentralTablesSyncSchema, CustomExerciseSchema,
-  ExerciseConfigSchema, GymProfileSchema, RoutineFolderSchema, RoutineSchema,
-  SyncTombstoneSchema, TrainingDaySchema, UserSettingsSchema,
-  WeightLogEntrySchema, WorkoutSessionSchema,
+  ExerciseConfigSchema, ExercisePinnedNoteSchema, GymProfileSchema, RestDayEntrySchema,
+  RoutineFolderSchema, RoutineSchema, SyncTombstoneSchema, TrainingDaySchema,
+  UserSettingsSchema, WeightLogEntrySchema, WorkoutSessionSchema,
 } from './backup';
 import { SYNC_TABLE_NAMES } from './openlyft-db';
-import type { Routine, RoutineFolder, TrainingDaySummary, WorkoutSession } from '@/types/workout';
+import type { ExercisePinnedNote, RestDayEntry, Routine, RoutineFolder, TrainingDaySummary, WorkoutSession } from '@/types/workout';
 import type { CustomExercise, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { BodyMeasurementEntry, UserSettings } from '@/types/settings';
 import type { OpenSuiteHints, SyncTableName, SyncTombstone, WeightLogEntry } from '@/types/suite';
@@ -22,11 +22,13 @@ export interface CentralTablesPayload {
   routineFolders: RoutineFolder[];
   customExercises: CustomExercise[];
   exerciseConfigs: ExerciseConfig[];
+  exerciseNotes: ExercisePinnedNote[];
   gymProfiles: GymProfile[];
   weightLogs: WeightLogEntry[];
   bodyMeasurements: BodyMeasurementEntry[];
   userSettings: UserSettings[];
   trainingDays: TrainingDaySummary[];
+  restDays: RestDayEntry[];
   tombstones: SyncTombstone[];
 }
 export type CentralTableCounts = Record<CentralTableName, number> & { tombstones?: number };
@@ -45,11 +47,13 @@ const SQL_TABLE_MAP: Record<CentralTableName, string> = {
   routineFolders: 'ol_routine_folders',
   customExercises: 'ol_custom_exercises',
   exerciseConfigs: 'ol_exercise_configs',
+  exerciseNotes: 'ol_exercise_notes',
   gymProfiles: 'ol_gym_profiles',
   weightLogs: 'weight_logs',
   bodyMeasurements: 'ol_body_measurements',
   userSettings: 'ol_user_settings',
   trainingDays: 'training_days',
+  restDays: 'ol_rest_days',
 };
 
 const DATA_TABLE_NAMES: readonly CentralTableName[] = SYNC_TABLE_NAMES;
@@ -59,10 +63,12 @@ export const OPENLYFT_PRIVATE_TABLES = [
   'routineFolders',
   'customExercises',
   'exerciseConfigs',
+  'exerciseNotes',
   'gymProfiles',
   'bodyMeasurements',
   'userSettings',
   'trainingDays',
+  'restDays',
 ] as const satisfies readonly Exclude<CentralTableName, 'weightLogs'>[];
 const PRIVATE_TOMBSTONE_PLACEHOLDERS = OPENLYFT_PRIVATE_TABLES.map(() => '?').join(', ');
 const SQL_IN_CHUNK_SIZE = 400;
@@ -88,9 +94,11 @@ CREATE TABLE IF NOT EXISTS ol_routines (id TEXT PRIMARY KEY, folder_id TEXT, sor
 CREATE TABLE IF NOT EXISTS ol_routine_folders (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_custom_exercises (id TEXT PRIMARY KEY, name TEXT NOT NULL, primary_muscle TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_exercise_configs (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ol_exercise_notes (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_gym_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_body_measurements (id TEXT PRIMARY KEY, date TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_user_settings (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ol_rest_days (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_push_subscriptions (device_id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ol_server_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
 `;
@@ -264,6 +272,10 @@ function buildPreparedPut(
       const i = ExerciseConfigSchema.parse(rawItem);
       return { id: i.id, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO ol_exercise_configs (id, updated_at, data) VALUES (?, ?, ?)', args: [i.id, i.updatedAt, JSON.stringify(i)] } };
     }
+    case 'exerciseNotes': {
+      const i = ExercisePinnedNoteSchema.parse(rawItem);
+      return { id: i.exerciseId, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO ol_exercise_notes (id, updated_at, data) VALUES (?, ?, ?)', args: [i.exerciseId, i.updatedAt, JSON.stringify(i)] } };
+    }
     case 'gymProfiles': {
       const i = GymProfileSchema.parse(rawItem);
       return { id: i.id, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO ol_gym_profiles (id, name, updated_at, data) VALUES (?, ?, ?, ?)', args: [i.id, i.name, i.updatedAt, JSON.stringify(i)] } };
@@ -286,6 +298,10 @@ function buildPreparedPut(
     case 'trainingDays': {
       const i = TrainingDaySchema.parse(rawItem);
       return { id: i.id, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO training_days (id, date, session_count, duration_sec, working_sets, volume_kg, updated_at, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', args: [i.id, i.date, i.sessionCount, i.durationSec, i.workingSets, i.volumeKg, i.updatedAt, JSON.stringify(i)] } };
+    }
+    case 'restDays': {
+      const i = RestDayEntrySchema.parse(rawItem);
+      return { id: i.date, ts: getRecordTimestamp(i), stmt: { sql: 'INSERT OR REPLACE INTO ol_rest_days (id, updated_at, data) VALUES (?, ?, ?)', args: [i.date, i.updatedAt, JSON.stringify(i)] } };
     }
   }
 }
@@ -319,8 +335,8 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
   const cutoff = Date.now() - TOMBSTONE_RETENTION_MS;
 
   const [
-    workoutsRes, routinesRes, routineFoldersRes, customExercisesRes, exerciseConfigsRes,
-    gymProfilesRes, weightLogsRes, bodyMeasurementsRes, userSettingsRes, trainingDaysRes,
+    workoutsRes, routinesRes, routineFoldersRes, customExercisesRes, exerciseConfigsRes, exerciseNotesRes,
+    gymProfilesRes, weightLogsRes, bodyMeasurementsRes, userSettingsRes, trainingDaysRes, restDaysRes,
     sharedTombstonesRes, privateTombstonesRes,
   ] = await Promise.all([
     client.execute('SELECT data FROM ol_workouts ORDER BY date DESC, started_at DESC'),
@@ -328,11 +344,13 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
     client.execute('SELECT data FROM ol_routine_folders ORDER BY sort_order ASC'),
     client.execute('SELECT data FROM ol_custom_exercises ORDER BY name ASC'),
     client.execute('SELECT data FROM ol_exercise_configs ORDER BY updated_at DESC'),
+    client.execute('SELECT data FROM ol_exercise_notes ORDER BY updated_at DESC'),
     client.execute('SELECT data FROM ol_gym_profiles ORDER BY name ASC'),
     client.execute('SELECT data FROM weight_logs ORDER BY date DESC, recorded_at DESC, created_at DESC'),
     client.execute('SELECT data FROM ol_body_measurements ORDER BY date DESC, updated_at DESC'),
     client.execute('SELECT data FROM ol_user_settings ORDER BY updated_at DESC'),
     client.execute('SELECT data FROM training_days ORDER BY date DESC'),
+    client.execute('SELECT data FROM ol_rest_days ORDER BY id DESC'),
     client.execute({
       sql: "SELECT id, table_name, record_id, deleted_at FROM tombstones WHERE deleted_at >= ? AND table_name = 'weightLogs' ORDER BY deleted_at DESC",
       args: [cutoff],
@@ -348,11 +366,13 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
   const routineFolders = parseJsonRows(routineFoldersRes.rows as Array<Record<string, unknown>>, RoutineFolderSchema) as RoutineFolder[];
   const customExercises = parseJsonRows(customExercisesRes.rows as Array<Record<string, unknown>>, CustomExerciseSchema) as CustomExercise[];
   const exerciseConfigs = parseJsonRows(exerciseConfigsRes.rows as Array<Record<string, unknown>>, ExerciseConfigSchema) as ExerciseConfig[];
+  const exerciseNotes = parseJsonRows(exerciseNotesRes.rows as Array<Record<string, unknown>>, ExercisePinnedNoteSchema) as ExercisePinnedNote[];
   const gymProfiles = parseJsonRows(gymProfilesRes.rows as Array<Record<string, unknown>>, GymProfileSchema) as GymProfile[];
   const weightLogs = parseJsonRows(weightLogsRes.rows as Array<Record<string, unknown>>, WeightLogEntrySchema) as WeightLogEntry[];
   const bodyMeasurements = parseJsonRows(bodyMeasurementsRes.rows as Array<Record<string, unknown>>, BodyMeasurementEntrySchema) as BodyMeasurementEntry[];
   const userSettings = parseJsonRows(userSettingsRes.rows as Array<Record<string, unknown>>, UserSettingsSchema) as UserSettings[];
   const trainingDays = parseJsonRows(trainingDaysRes.rows as Array<Record<string, unknown>>, TrainingDaySchema) as TrainingDaySummary[];
+  const restDays = parseJsonRows(restDaysRes.rows as Array<Record<string, unknown>>, RestDayEntrySchema) as RestDayEntry[];
 
   const tombstones: SyncTombstone[] = [];
   for (const r of [
@@ -367,15 +387,15 @@ export async function readAllCentralTables(): Promise<AllCentralTablesResult> {
 
   return {
     tables: {
-      workouts, routines, routineFolders, customExercises, exerciseConfigs,
-      gymProfiles, weightLogs, bodyMeasurements, userSettings, trainingDays, tombstones,
+      workouts, routines, routineFolders, customExercises, exerciseConfigs, exerciseNotes,
+      gymProfiles, weightLogs, bodyMeasurements, userSettings, trainingDays, restDays, tombstones,
     },
     counts: {
       workouts: workouts.length, routines: routines.length, routineFolders: routineFolders.length,
       customExercises: customExercises.length, exerciseConfigs: exerciseConfigs.length,
-      gymProfiles: gymProfiles.length, weightLogs: weightLogs.length,
+      exerciseNotes: exerciseNotes.length, gymProfiles: gymProfiles.length, weightLogs: weightLogs.length,
       bodyMeasurements: bodyMeasurements.length, userSettings: userSettings.length,
-      trainingDays: trainingDays.length, tombstones: tombstones.length,
+      trainingDays: trainingDays.length, restDays: restDays.length, tombstones: tombstones.length,
     },
   };
 }
@@ -510,30 +530,38 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
       DATA_TABLE_NAMES.map((t) => [t, new Map<string, number>()])
     ) as Record<CentralTableName, Map<string, number>>;
 
+    const getCentralRowId = (table: CentralTableName, row: Record<string, unknown>): string => {
+      if (table === 'exerciseNotes') return String(row.exerciseId ?? '');
+      if (table === 'restDays') return String(row.date ?? '');
+      return String(row.id ?? '');
+    };
+
     for (const t of DATA_TABLE_NAMES) {
       for (const row of existing.tables[t]) {
-        const key = `${t}:${row.id}`;
+        const rowId = getCentralRowId(t, row as unknown as Record<string, unknown>);
+        const key = `${t}:${rowId}`;
         const tomb = mergedTombstones.get(key);
         const ts = getRecordTimestamp(row);
         if (tomb && ts < tomb.deletedAt) {
-          stmts.push({ sql: `DELETE FROM ${SQL_TABLE_MAP[t]} WHERE id = ?`, args: [row.id] });
+          stmts.push({ sql: `DELETE FROM ${SQL_TABLE_MAP[t]} WHERE id = ?`, args: [rowId] });
           continue;
         }
         if (tomb && ts >= tomb.deletedAt) mergedTombstones.delete(key);
-        survivingUpdatedAt[t].set(row.id, ts);
+        survivingUpdatedAt[t].set(rowId, ts);
       }
     }
 
     for (const t of DATA_TABLE_NAMES) {
       for (const row of tables[t]) {
-        const key = `${t}:${row.id}`;
+        const rowId = getCentralRowId(t, row as unknown as Record<string, unknown>);
+        const key = `${t}:${rowId}`;
         const tomb = mergedTombstones.get(key);
         const ts = getRecordTimestamp(row);
         if (tomb && ts < tomb.deletedAt) continue;
         if (tomb && ts >= tomb.deletedAt) mergedTombstones.delete(key);
-        const prev = survivingUpdatedAt[t].get(row.id);
+        const prev = survivingUpdatedAt[t].get(rowId);
         if (prev !== undefined && (t === 'userSettings' ? ts <= prev : ts < prev)) continue;
-        survivingUpdatedAt[t].set(row.id, ts);
+        survivingUpdatedAt[t].set(rowId, ts);
         stmts.push(buildPreparedPut(t, row, allowOpenLyftWeightSource).stmt);
       }
     }

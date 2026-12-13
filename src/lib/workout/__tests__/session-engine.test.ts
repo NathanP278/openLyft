@@ -473,4 +473,64 @@ describe('active workout session engine & training-day materializer', () => {
     expect(saved.pausedSec).toBe(120);
     expect(saved.durationSec).toBe(1680);
   });
+
+  it('anchors back-logged finishedAt/startedAt to draft.date with realistic durationSec, clears dbLoadSnapshot on swap, and avoids duplicating slot.note', async () => {
+    const routine = makeBenchRoutine();
+    routine.slots[0].note = 'Pinned routine cue';
+    const routineDraft = startWorkoutFromRoutine(routine, { now: 1_000_000 });
+    expect(routineDraft.exercises[0].note).toBeNull();
+
+    // Swapping an 'each' dumbbell exercise for a barbell exercise (dbLoadSnapshot: undefined) clears dbLoadSnapshot
+    const dbDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-12',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Push',
+      updatedAt: 1000,
+      exercises: [
+        {
+          id: 'e_db',
+          exerciseId: 'dumbbell-bench-press',
+          nameSnapshot: 'DB Bench',
+          dbLoadSnapshot: 'each',
+          sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 25, reps: 10, done: false }],
+        },
+      ],
+    };
+    const swappedBarbell = swapActiveExercise(dbDraft, 0, {
+      exerciseId: 'barbell-bench-press',
+      name: 'Barbell Bench Press',
+      dbLoadSnapshot: undefined,
+    });
+    expect(swappedBarbell.exercises[0].dbLoadSnapshot).toBeUndefined();
+
+    // Back-logged workout for 2026-11-01 logged on 2026-12-12
+    const startedNow = new Date(2026, 11, 12, 14, 0, 0).getTime();
+    const finishedNow = startedNow + 2700_000; // 45 min active logging
+    const backlogDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-11-01',
+      startedAt: startedNow,
+      pausedSec: 0,
+      name: 'Backlog Push',
+      updatedAt: startedNow,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Bench',
+          sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true, completedAt: finishedNow }],
+        },
+      ],
+    };
+    const saved = await finishActiveWorkout(backlogDraft, { finishedAt: finishedNow });
+    expect(saved.date).toBe('2026-11-01');
+    expect(saved.durationSec).toBe(2700);
+    const finDate = new Date(saved.finishedAt);
+    expect(finDate.getFullYear()).toBe(2026);
+    expect(finDate.getMonth()).toBe(10); // November (0-indexed)
+    expect(finDate.getDate()).toBe(1);
+    expect(saved.finishedAt - saved.startedAt).toBe(2700_000);
+  });
 });

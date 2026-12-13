@@ -219,13 +219,42 @@ function stripTransientSetFields(set: WorkoutSet): WorkoutSet {
   return clean;
 }
 
+function toLocalDateIso(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export async function finishActiveWorkout(
   draft: ActiveWorkoutDraft,
   opts?: { finishedAt?: number; note?: string | null; name?: string; rating?: number },
 ): Promise<WorkoutSession> {
   const now = Date.now();
-  const finishedAt = opts?.finishedAt ?? now;
-  const { durationSec, totalPausedSec } = computeActiveDurationSec(draft, finishedAt);
+  const rawFinishedAt = opts?.finishedAt ?? now;
+  const { durationSec, totalPausedSec } = computeActiveDurationSec(draft, rawFinishedAt);
+
+  // If this is a back-logged workout (draft.date differs from rawFinishedAt's local date
+  // and it wasn't reopened from an existing session on that date), anchor startedAt & finishedAt
+  // onto draft.date while preserving realistic durationSec so downstream finishedAt filters sort accurately.
+  let finalStartedAt = draft.startedAt;
+  let finalFinishedAt = rawFinishedAt;
+  if (!draft.reopenedFromWorkoutId && draft.date !== toLocalDateIso(rawFinishedAt)) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      const clampedDurationSec = Math.min(Math.max(durationSec, 60), 8 * 3600);
+      finalStartedAt = new Date(y, m - 1, d, 12, 0, 0).getTime();
+      finalFinishedAt = finalStartedAt + clampedDurationSec * 1000;
+    }
+  }
+  const finalDurationSec =
+    finalFinishedAt === rawFinishedAt
+      ? durationSec
+      : Math.max(0, Math.round((finalFinishedAt - finalStartedAt) / 1000));
 
   const existingSession = draft.reopenedFromWorkoutId
     ? await db.workouts.get(draft.reopenedFromWorkoutId)
@@ -234,9 +263,9 @@ export async function finishActiveWorkout(
   const session: WorkoutSession = {
     id: existingSession?.id ?? draft.reopenedFromWorkoutId ?? generateId('wrk'),
     date: draft.date,
-    startedAt: draft.startedAt,
-    finishedAt,
-    durationSec,
+    startedAt: finalStartedAt,
+    finishedAt: finalFinishedAt,
+    durationSec: finalDurationSec,
     pausedSec: totalPausedSec,
     name: opts?.name ?? draft.name,
     routineId: draft.routineId ?? null,

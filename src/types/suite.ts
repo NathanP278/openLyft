@@ -17,11 +17,13 @@ export type SyncTableName =
   | 'routineFolders'
   | 'customExercises'
   | 'exerciseConfigs'
+  | 'exerciseNotes'
   | 'gymProfiles'
   | 'weightLogs'
   | 'bodyMeasurements'
   | 'userSettings'
-  | 'trainingDays';
+  | 'trainingDays'
+  | 'restDays';
 
 export interface SyncTombstone {
   id: string; // `${tableName}:${recordId}`

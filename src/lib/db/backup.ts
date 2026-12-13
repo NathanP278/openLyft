@@ -330,11 +330,13 @@ const SYNC_TABLES_SHAPE = {
   routineFolders: z.array(RoutineFolderSchema).default([]),
   customExercises: z.array(CustomExerciseSchema).default([]),
   exerciseConfigs: z.array(ExerciseConfigSchema).default([]),
+  exerciseNotes: z.array(ExercisePinnedNoteSchema).default([]),
   gymProfiles: z.array(GymProfileSchema).default([]),
   weightLogs: z.array(WeightLogEntrySchema).default([]),
   bodyMeasurements: z.array(BodyMeasurementEntrySchema).default([]),
   userSettings: z.array(UserSettingsSchema).default([]),
   trainingDays: z.array(TrainingDaySchema).default([]),
+  restDays: z.array(RestDayEntrySchema).default([]),
 };
 
 export const CentralTablesSyncSchema = z.object({
@@ -347,8 +349,6 @@ export const OpenLyftBackupSchema = z.object({
   exportedAt: z.number(),
   tables: z.object({
     ...SYNC_TABLES_SHAPE,
-    exerciseNotes: z.array(ExercisePinnedNoteSchema).optional().default([]),
-    restDays: z.array(RestDayEntrySchema).optional().default([]),
   }),
 });
 
@@ -358,7 +358,13 @@ export interface ImportBackupResult {
   counts: Record<SyncTableName, number>;
 }
 
-async function applyTable<T extends { id: string; updatedAt: number }>(
+function getRowPrimaryKey(tableName: SyncTableName, row: Record<string, unknown>): string {
+  if (tableName === 'exerciseNotes') return String(row.exerciseId ?? '');
+  if (tableName === 'restDays') return String(row.date ?? '');
+  return String(row.id ?? '');
+}
+
+async function applyTable<T extends { updatedAt: number }>(
   tableName: SyncTableName,
   table: Table<T, string>,
   rows: T[],
@@ -366,8 +372,9 @@ async function applyTable<T extends { id: string; updatedAt: number }>(
 ): Promise<number> {
   const byId = new Map<string, T>();
   for (const row of rows) {
-    const prev = byId.get(row.id);
-    if (!prev || row.updatedAt >= prev.updatedAt) byId.set(row.id, row);
+    const pk = getRowPrimaryKey(tableName, row as unknown as Record<string, unknown>);
+    const prev = byId.get(pk);
+    if (!prev || row.updatedAt >= prev.updatedAt) byId.set(pk, row);
   }
   const deduped = Array.from(byId.values());
   if (deduped.length === 0) return 0;
@@ -375,35 +382,32 @@ async function applyTable<T extends { id: string; updatedAt: number }>(
     await table.bulkPut(deduped);
     return deduped.length;
   }
-  const existing = await table.bulkGet(deduped.map((r) => r.id));
+  const pks = deduped.map((r) => getRowPrimaryKey(tableName, r as unknown as Record<string, unknown>));
+  const existing = await table.bulkGet(pks);
   const toPut: T[] = [];
+  const toPutPks: string[] = [];
   for (let i = 0; i < deduped.length; i++) {
     const current = existing[i];
-    if (!current || deduped[i].updatedAt >= current.updatedAt) toPut.push(deduped[i]);
+    if (!current || deduped[i].updatedAt >= current.updatedAt) {
+      toPut.push(deduped[i]);
+      toPutPks.push(pks[i]);
+    }
   }
   if (toPut.length > 0) {
     await table.bulkPut(toPut);
-    await db.tombstones.bulkDelete(toPut.map((r) => `${tableName}:${r.id}`));
+    await db.tombstones.bulkDelete(toPutPks.map((pk) => `${tableName}:${pk}`));
   }
   return toPut.length;
 }
 
 export async function exportBackupJson(): Promise<string> {
   const syncTables = SYNC_TABLE_NAMES.map((k) => db[k]);
-  const allReadTables = [...syncTables, db.exerciseNotes, db.restDays];
-  const [syncRows, exerciseNotes, restDays] = await db.transaction('r', allReadTables, async () => {
-    const base = await Promise.all(syncTables.map((t) => t.toArray()));
-    const notes = await db.exerciseNotes.toArray();
-    const rests = await db.restDays.toArray();
-    return [base, notes, rests] as const;
-  });
-  const tables = {
-    ...(Object.fromEntries(
-      SYNC_TABLE_NAMES.map((k, idx) => [k, syncRows[idx]]),
-    ) as Record<SyncTableName, unknown[]>),
-    exerciseNotes,
-    restDays,
-  } as OpenLyftBackup['tables'];
+  const syncRows = await db.transaction('r', syncTables, async () =>
+    Promise.all(syncTables.map((t) => t.toArray())),
+  );
+  const tables = Object.fromEntries(
+    SYNC_TABLE_NAMES.map((k, idx) => [k, syncRows[idx]]),
+  ) as unknown as OpenLyftBackup['tables'];
   const payload: OpenLyftBackup = { version: 1, exportedAt: Date.now(), tables };
   return JSON.stringify(payload, null, 2);
 }
@@ -426,8 +430,6 @@ export async function importBackupJson(
   const allTables = [
     ...SYNC_TABLE_NAMES.map((k) => db[k]),
     db.tombstones,
-    db.exerciseNotes,
-    db.restDays,
   ];
 
   await runWithoutCentralSyncEcho(() =>
@@ -437,32 +439,10 @@ export async function importBackupJson(
         SYNC_TABLE_NAMES
           .filter((name) => t[name].length > 0)
           .map(async (name) => {
-            const tbl = db[name] as unknown as Table<{ id: string; updatedAt: number }, string>;
-            counts[name] = await applyTable(name, tbl, t[name] as Array<{ id: string; updatedAt: number }>, mode);
+            const tbl = db[name] as unknown as Table<{ updatedAt: number }, string>;
+            counts[name] = await applyTable(name, tbl, t[name] as Array<{ updatedAt: number }>, mode);
           })
       );
-      if (t.exerciseNotes.length > 0) {
-        if (mode === 'replace') {
-          await db.exerciseNotes.bulkPut(t.exerciseNotes);
-        } else {
-          const existingNotes = await db.exerciseNotes.bulkGet(t.exerciseNotes.map((n) => n.exerciseId));
-          const toPutNotes = t.exerciseNotes.filter(
-            (n, i) => !existingNotes[i] || n.updatedAt >= existingNotes[i]!.updatedAt,
-          );
-          if (toPutNotes.length > 0) await db.exerciseNotes.bulkPut(toPutNotes);
-        }
-      }
-      if (t.restDays.length > 0) {
-        if (mode === 'replace') {
-          await db.restDays.bulkPut(t.restDays);
-        } else {
-          const existingRests = await db.restDays.bulkGet(t.restDays.map((r) => r.date));
-          const toPutRests = t.restDays.filter(
-            (r, i) => !existingRests[i] || r.updatedAt >= existingRests[i]!.updatedAt,
-          );
-          if (toPutRests.length > 0) await db.restDays.bulkPut(toPutRests);
-        }
-      }
     })
   );
 

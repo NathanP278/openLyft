@@ -29,11 +29,13 @@ export const SYNC_TABLE_NAMES = [
   'routineFolders',
   'customExercises',
   'exerciseConfigs',
+  'exerciseNotes',
   'gymProfiles',
   'weightLogs',
   'bodyMeasurements',
   'userSettings',
   'trainingDays',
+  'restDays',
 ] as const satisfies readonly SyncTableName[];
 
 export interface CatalogMetaRecord {

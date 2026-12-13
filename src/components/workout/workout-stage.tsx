@@ -190,9 +190,14 @@ export function WorkoutStage() {
     [combinedCatalog],
   );
 
+  const priorWorkouts = useMemo(
+    () => (workouts ?? []).filter((w) => w.id !== draft?.reopenedFromWorkoutId),
+    [workouts, draft?.reopenedFromWorkoutId],
+  );
+
   const prevHintsByExerciseId = useMemo(
-    () => buildPrevHintsMap(workouts ?? []),
-    [workouts],
+    () => buildPrevHintsMap(priorWorkouts),
+    [priorWorkouts],
   );
 
   const persistDraft = async (next: ActiveWorkoutDraft) => {
@@ -241,11 +246,11 @@ export function WorkoutStage() {
     const justCompleted = Boolean(updatedSet?.done && !wasDone);
 
     if (justCompleted && updatedEx && updatedSet) {
-      // Live PR detection against uncapped prior sessions
+      // Live PR detection against uncapped prior sessions (excluding reopened self)
       const hits = detectLiveSetPrs(
         updatedEx,
         updatedSet,
-        workouts ?? [],
+        priorWorkouts,
         sessionPeakPrRef.current,
       );
       if (hits.length > 0) {
@@ -336,6 +341,23 @@ export function WorkoutStage() {
                     if (s.done || s.phase === 'warmup') return s;
                     const h = hints[sIdx];
                     if (!h) return s;
+                    if (s.sides) {
+                      return {
+                        ...s,
+                        sides: {
+                          L: {
+                            ...s.sides.L,
+                            weightKg: s.sides.L.weightKg ?? h.weightKg ?? null,
+                            reps: s.sides.L.reps ?? h.reps ?? null,
+                          },
+                          R: {
+                            ...s.sides.R,
+                            weightKg: s.sides.R.weightKg ?? h.weightKg ?? null,
+                            reps: s.sides.R.reps ?? h.reps ?? null,
+                          },
+                        },
+                      };
+                    }
                     return {
                       ...s,
                       weightKg: s.weightKg ?? h.weightKg ?? null,
@@ -446,6 +468,9 @@ export function WorkoutStage() {
     const snapshot = latestDraftRef.current ?? draft ?? null;
     skipTimer();
     latestDraftRef.current = null;
+    sessionPeakPrRef.current.clear();
+    setSessionPrCount(0);
+    setLivePrToast(null);
     await db.activeWorkout.delete('current');
     if (snapshot) {
       useUiStore.getState().showUndoToast(`Discarded "${snapshot.name}"`, async () => {

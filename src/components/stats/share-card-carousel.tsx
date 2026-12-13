@@ -50,9 +50,23 @@ export function ShareCardCarousel({
 
   if (!open) return null;
 
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(report.periodKey);
+  const daysInMonth = monthMatch
+    ? new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]), 0)).getUTCDate()
+    : null;
+
   const activeDayNums = new Set(
     report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
   );
+
+  const activeCountByMonth = new Map<number, number>();
+  for (const iso of report.activeDates) {
+    const mIdx = Number(iso.slice(5, 7)) - 1;
+    if (Number.isFinite(mIdx) && mIdx >= 0 && mIdx < 12) {
+      activeCountByMonth.set(mIdx, (activeCountByMonth.get(mIdx) ?? 0) + 1);
+    }
+  }
+  const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
   const handleExport = async (useNativeShare: boolean) => {
     setExporting(true);
@@ -204,20 +218,39 @@ export function ShareCardCarousel({
                   {report.longestWeeklyStreak}w streak
                 </p>
               </div>
-              <div className="grid grid-cols-7 gap-1">
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-                  <span
-                    key={day}
-                    className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
-                      activeDayNums.has(day)
-                        ? 'bg-cobalt text-white'
-                        : 'bg-white/10 opacity-50'
-                    }`}
-                  >
-                    {day}
-                  </span>
-                ))}
-              </div>
+              {daysInMonth !== null ? (
+                <div className="grid grid-cols-7 gap-1">
+                  {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => (
+                    <span
+                      key={day}
+                      className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
+                        activeDayNums.has(day)
+                          ? 'bg-cobalt text-white'
+                          : 'bg-white/10 opacity-50'
+                      }`}
+                    >
+                      {day}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {SHORT_MONTHS.map((label, idx) => {
+                    const count = activeCountByMonth.get(idx) ?? 0;
+                    return (
+                      <div
+                        key={label}
+                        className={`rounded-lg px-2 py-1 text-[10px] flex items-center justify-between ${
+                          count > 0 ? 'bg-cobalt text-white font-semibold' : 'bg-white/10 opacity-55'
+                        }`}
+                      >
+                        <span>{label}</span>
+                        <span>{count}d</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

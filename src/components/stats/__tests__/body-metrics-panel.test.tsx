@@ -108,4 +108,37 @@ describe('BodyMetricsPanel (14-point measurements & local Progress Photos)', () 
     expect(screen.getByLabelText(/before photo/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/after photo/i)).toBeInTheDocument();
   });
+
+  it('keeps active blob URLs unrevoked under React.StrictMode and handles Dexie-style QuotaExceededError', async () => {
+    let urlCounter = 0;
+    const revoked = new Set<string>();
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:strict-${++urlCounter}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u) => {
+      revoked.add(String(u));
+    });
+
+    await db.progressPhotos.put({
+      id: 'pp_strict',
+      date: '2026-12-12',
+      pose: 'front',
+      blob: new Blob(['strict-bytes'], { type: 'image/webp' }),
+      mimeType: 'image/webp',
+      width: 400,
+      height: 600,
+      createdAt: 1000,
+    });
+
+    render(
+      <React.StrictMode>
+        <BodyMetricsPanel unit="kg" />
+      </React.StrictMode>,
+    );
+
+    const img = await screen.findByAltText(/front progress photo/i);
+    await waitFor(() => {
+      const src = img.getAttribute('src') ?? '';
+      expect(src).toMatch(/^blob:strict-/);
+      expect(revoked.has(src)).toBe(false);
+    });
+  });
 });

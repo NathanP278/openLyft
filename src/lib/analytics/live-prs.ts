@@ -66,29 +66,34 @@ export function detectLiveSetPrs(
 
   const candidates: Array<{ kind: LivePrKind; valueKg: number; previousBestKg: number }> = [];
 
-  if (prior.bestWeightKg > 0 && stats.weightKg > prior.bestWeightKg) {
+  const candWeightKg = round2(stats.weightKg);
+  const priorWeightKg = round2(prior.bestWeightKg);
+  if (priorWeightKg > 0 && candWeightKg > priorWeightKg) {
     candidates.push({
       kind: 'weight',
-      valueKg: round2(stats.weightKg),
-      previousBestKg: round2(prior.bestWeightKg),
+      valueKg: candWeightKg,
+      previousBestKg: priorWeightKg,
     });
   }
 
   const e1rm = estimate1RM(stats.weightKg, stats.reps, stats.rir);
-  if (e1rm !== null && prior.bestE1rmKg > 0 && e1rm > prior.bestE1rmKg) {
+  const candE1rmKg = e1rm !== null ? round2(e1rm) : null;
+  const priorE1rmKg = round2(prior.bestE1rmKg);
+  if (candE1rmKg !== null && priorE1rmKg > 0 && candE1rmKg > priorE1rmKg) {
     candidates.push({
       kind: 'e1rm',
-      valueKg: round2(e1rm),
-      previousBestKg: round2(prior.bestE1rmKg),
+      valueKg: candE1rmKg,
+      previousBestKg: priorE1rmKg,
     });
   }
 
   const setVolume = round2(stats.weightKg * stats.reps);
-  if (prior.bestVolumeKg > 0 && setVolume > prior.bestVolumeKg) {
+  const priorVolumeKg = round2(prior.bestVolumeKg);
+  if (priorVolumeKg > 0 && setVolume > priorVolumeKg) {
     candidates.push({
       kind: 'volume',
       valueKg: setVolume,
-      previousBestKg: round2(prior.bestVolumeKg),
+      previousBestKg: priorVolumeKg,
     });
   }
 

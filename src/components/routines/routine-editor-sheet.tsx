@@ -411,7 +411,9 @@ function RoutineEditorSheetInner({
                                       ? 'bg-emerald/15 text-emerald'
                                       : coachCueBySlotId.get(slot.id)?.kind === 'adjust_reps'
                                         ? 'bg-cobalt/15 text-cobalt'
-                                        : 'surface-glass-pill text-muted-foreground'
+                                        : coachCueBySlotId.get(slot.id)?.kind === 'deload'
+                                          ? 'bg-amber/15 text-amber'
+                                          : 'surface-glass-pill text-muted-foreground'
                                   }`}
                                 >
                                   {coachCueBySlotId.get(slot.id)?.label}

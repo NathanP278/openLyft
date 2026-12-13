@@ -43,7 +43,7 @@ export function FinishSheet(props: FinishSheetProps) {
     <AnimatePresence>
       {props.open ? (
         <FinishSheetInner
-          key={`${props.draft.updatedAt}-${props.openedAt}`}
+          key={props.openedAt}
           {...props}
         />
       ) : null}

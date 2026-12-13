@@ -134,4 +134,22 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     expect(onRepeat).toHaveBeenCalledWith(PR_SESSION);
     expect(onSaveAsRoutine).toHaveBeenCalledWith(PR_SESSION);
   });
+
+  it('surfaces scheduled rest days (e.g., Rest Today dayOverrides) in GymCalendarPanel rest badges and counts', () => {
+    render(
+      <GymCalendarPanel
+        sessions={[PRIOR_SESSION]}
+        restDays={[]}
+        scheduledRestDates={['2026-12-11']}
+        referenceDateIso="2026-12-12"
+        onSelectSession={vi.fn()}
+        onStartBacklogWorkout={vi.fn()}
+        onToggleRestDay={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/1 rest day/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /2026-12-11/i }));
+    expect(screen.getByRole('button', { name: /remove rest day/i })).toBeInTheDocument();
+  });
 });
