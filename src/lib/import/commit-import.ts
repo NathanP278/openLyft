@@ -13,6 +13,7 @@ import { isStrengthLogCsv, parseStrengthLogCsv } from './adapters/strengthlog';
 import {
   buildExerciseMatches,
   buildSourceKey,
+  invertEquipmentName,
   normalizeExerciseKey,
   saveRememberedMappings,
 } from './exercise-matcher';
@@ -34,8 +35,10 @@ import {
   parseFlexibleDate,
   round2,
   type ColumnMapping,
+  type ImportFormat,
   type ImportPreview,
   type ImportedExercise,
+  type ImportedSet,
   type ImportedWorkout,
   type ParseOrMapResult,
   type RawImportParseResult,
@@ -288,6 +291,193 @@ function existingSessionFingerprint(session: WorkoutSession): string {
   );
 }
 
+interface FlatDedupTuple {
+  exerciseId?: string;
+  normName: string;
+  invertedName: string;
+  weightKg: number;
+  reps: number;
+  durationSec: number;
+}
+
+function flattenWorkoutSessionTuples(session: WorkoutSession): FlatDedupTuple[] {
+  const out: FlatDedupTuple[] = [];
+  for (const ex of session.exercises ?? []) {
+    const normName = normalizeExerciseKey(ex.nameSnapshot);
+    const invertedName = invertEquipmentName(ex.nameSnapshot);
+    for (const s of ex.sets ?? []) {
+      if (s.sides) {
+        for (const sideKey of ['L', 'R'] as const) {
+          const side = s.sides[sideKey];
+          if (!side?.done) continue;
+          out.push({
+            exerciseId: ex.exerciseId,
+            normName,
+            invertedName,
+            weightKg: side.weightKg ?? s.weightKg ?? 0,
+            reps: side.reps ?? 0,
+            durationSec: side.durationSec ?? 0,
+          });
+        }
+        continue;
+      }
+      if (!s.done) continue;
+      const reps =
+        s.reps ??
+        (s.clusters && s.clusters.length > 0
+          ? s.clusters.reduce((acc, c) => acc + (c.reps ?? 0), 0)
+          : 0);
+      out.push({
+        exerciseId: ex.exerciseId,
+        normName,
+        invertedName,
+        weightKg: s.weightKg ?? 0,
+        reps,
+        durationSec: s.durationSec ?? 0,
+      });
+      for (const drop of s.drops ?? []) {
+        out.push({
+          exerciseId: ex.exerciseId,
+          normName,
+          invertedName,
+          weightKg: drop.weightKg ?? 0,
+          reps: drop.reps ?? 0,
+          durationSec: 0,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function flattenImportedWorkoutTuples(
+  incoming: ImportedWorkout,
+  resolvedExercises?: Array<{ exerciseId: string; displayName: string; sets: ImportedSet[] }>,
+): FlatDedupTuple[] {
+  const out: FlatDedupTuple[] = [];
+  const sourceList = resolvedExercises
+    ? resolvedExercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        name: ex.displayName,
+        sets: ex.sets,
+      }))
+    : incoming.exercises.map((ex) => ({
+        exerciseId: ex.sourceId,
+        name: ex.sourceName,
+        sets: ex.sets,
+      }));
+
+  for (const ex of sourceList) {
+    const normName = normalizeExerciseKey(ex.name);
+    const invertedName = invertEquipmentName(ex.name);
+    for (const s of ex.sets) {
+      if (s.sides) {
+        for (const sideKey of ['L', 'R'] as const) {
+          const side = s.sides[sideKey];
+          if (!side?.done) continue;
+          out.push({
+            exerciseId: ex.exerciseId,
+            normName,
+            invertedName,
+            weightKg: side.weightKg ?? s.weightKg ?? 0,
+            reps: side.reps ?? 0,
+            durationSec: side.durationSec ?? 0,
+          });
+        }
+        continue;
+      }
+      out.push({
+        exerciseId: ex.exerciseId,
+        normName,
+        invertedName,
+        weightKg: s.weightKg ?? 0,
+        reps: s.reps ?? 0,
+        durationSec: s.durationSec ?? 0,
+      });
+      for (const drop of s.drops ?? []) {
+        out.push({
+          exerciseId: ex.exerciseId,
+          normName,
+          invertedName,
+          weightKg: drop.weightKg ?? 0,
+          reps: drop.reps ?? 0,
+          durationSec: 0,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function tuplesMatch(a: FlatDedupTuple, b: FlatDedupTuple): boolean {
+  const sameExercise =
+    (Boolean(a.exerciseId) && Boolean(b.exerciseId) && a.exerciseId === b.exerciseId) ||
+    (a.normName.length > 0 && a.normName === b.normName) ||
+    (a.invertedName.length > 0 && a.invertedName === b.invertedName) ||
+    (a.normName.length > 0 && a.normName === b.invertedName) ||
+    (a.invertedName.length > 0 && a.invertedName === b.normName);
+  if (!sameExercise) return false;
+  if (a.reps !== b.reps) return false;
+  if (Math.abs(a.weightKg - b.weightKg) > 0.05) return false;
+  if (Math.abs(a.durationSec - b.durationSec) > 1) return false;
+  return true;
+}
+
+function multisetCovered(needles: FlatDedupTuple[], haystack: FlatDedupTuple[]): boolean {
+  if (needles.length === 0 || needles.length > haystack.length) return false;
+  const used = new Array<boolean>(haystack.length).fill(false);
+  for (const needle of needles) {
+    const idx = haystack.findIndex((cand, i) => !used[i] && tuplesMatch(needle, cand));
+    if (idx < 0) return false;
+    used[idx] = true;
+  }
+  return true;
+}
+
+export function isDuplicateImportedWorkout(
+  incoming: ImportedWorkout,
+  existingSessions: WorkoutSession[],
+  format: ImportFormat,
+  resolvedExercises?: Array<{ exerciseId: string; displayName: string; sets: ImportedSet[] }>,
+): boolean {
+  const sameDay = existingSessions.filter((w) => w.date === incoming.date);
+  if (sameDay.length === 0) return false;
+
+  for (const ex of sameDay) {
+    if (existingSessionFingerprint(ex) === incoming.fingerprint) return true;
+    if (ex.id.startsWith('imp_') && ex.id.slice(4) === incoming.fingerprint) return true;
+  }
+
+  const incomingTuples = flattenImportedWorkoutTuples(incoming, resolvedExercises);
+
+  if (format === 'fitnotes-csv' || format === 'fitnotes-sqlite') {
+    const dayPool = sameDay.flatMap((ex) => flattenWorkoutSessionTuples(ex));
+    if (multisetCovered(incomingTuples, dayPool)) return true;
+  }
+
+  for (const ex of sameDay) {
+    const exTuples = flattenWorkoutSessionTuples(ex);
+    if (
+      incomingTuples.length > 0 &&
+      incomingTuples.length === exTuples.length &&
+      multisetCovered(incomingTuples, exTuples)
+    ) {
+      return true;
+    }
+
+    if (
+      incoming.startedAt > 0 &&
+      incoming.durationSec > 0 &&
+      Math.abs(ex.startedAt - incoming.startedAt) <= 60_000 &&
+      ex.exercises.length === incoming.exercises.length
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export async function commitImportPreview(
   preview: ImportPreview,
   userMappings: Record<string, string | 'custom'>,
@@ -389,28 +579,33 @@ export async function commitImportPreview(
   let skippedDuplicates = 0;
 
   for (const iw of preview.workouts) {
-    const sameDay = existingByDate.get(iw.date) ?? [];
-    const isDupByFingerprint = existingFingerprints.has(iw.fingerprint);
-    const isDupByTimestamp =
-      iw.startedAt > 0 &&
-      iw.durationSec > 0 &&
-      sameDay.some(
-        (ex) =>
-          Math.abs(ex.startedAt - iw.startedAt) <= 60_000 &&
-          ex.exercises.length === iw.exercises.length,
-      );
+    const resolvedExercises = iw.exercises.map((ie) => {
+      const sourceKey = buildSourceKey(ie.sourceName, ie.sourceId);
+      const resolved = resolvedMap.get(sourceKey) ?? {
+        exerciseId:
+          matchBySourceKey.get(sourceKey)?.matchedExerciseId ?? `custom-${makeSlug(ie.sourceName)}`,
+        displayName: ie.sourceName,
+      };
+      return {
+        source: ie,
+        exerciseId: resolved.exerciseId,
+        displayName: resolved.displayName,
+        sets: ie.sets,
+      };
+    });
 
-    if (isDupByFingerprint || isDupByTimestamp) {
+    const sameDay = existingByDate.get(iw.date) ?? [];
+    const isDup =
+      existingFingerprints.has(iw.fingerprint) ||
+      isDuplicateImportedWorkout(iw, sameDay, preview.format, resolvedExercises);
+
+    if (isDup) {
       skippedDuplicates += 1;
       continue;
     }
 
-    const workoutExercises: WorkoutExercise[] = iw.exercises.map((ie, exIdx) => {
-      const sourceKey = buildSourceKey(ie.sourceName, ie.sourceId);
-      const resolved = resolvedMap.get(sourceKey) ?? {
-        exerciseId: matchBySourceKey.get(sourceKey)?.matchedExerciseId ?? `custom-${makeSlug(ie.sourceName)}`,
-        displayName: ie.sourceName,
-      };
+    const workoutExercises: WorkoutExercise[] = resolvedExercises.map((re, exIdx) => {
+      const ie = re.source;
       const sets: WorkoutSet[] = ie.sets.map((s, sIdx) => ({
         id: `impset_${iw.fingerprint}_${exIdx}_${sIdx}`,
         phase: s.phase,
@@ -429,8 +624,8 @@ export async function commitImportPreview(
       }));
       return {
         id: `impex_${iw.fingerprint}_${exIdx}`,
-        exerciseId: resolved.exerciseId,
-        nameSnapshot: resolved.displayName,
+        exerciseId: re.exerciseId,
+        nameSnapshot: re.displayName,
         supersetGroupId: ie.supersetGroupId ?? null,
         supersetMode: ie.supersetGroupId ? 'superset' : null,
         note: ie.note ?? null,
@@ -453,6 +648,8 @@ export async function commitImportPreview(
     };
     sessionsToInsert.push(session);
     existingFingerprints.add(iw.fingerprint);
+    sameDay.push(session);
+    existingByDate.set(iw.date, sameDay);
     affectedDates.add(iw.date);
   }
 
