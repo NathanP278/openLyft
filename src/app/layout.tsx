@@ -25,7 +25,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'openLyft — Offline-First Strength & Hypertrophy Tracker',
   description:
-    '100% free, offline-first strength and hypertrophy training PWA with Liquid Glass precision, 21-muscle recovery maps, and progressive disclosure.',
+    '100% free, offline-first strength and hypertrophy training PWA with 21-muscle recovery maps, structured routines, and progressive disclosure.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -53,8 +53,8 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#1e2229' },
-    { media: '(prefers-color-scheme: light)', color: '#f2f4f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#09090b' },
+    { media: '(prefers-color-scheme: light)', color: '#f6f7f9' },
   ],
 };
 

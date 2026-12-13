@@ -102,9 +102,7 @@ function subscribeThemeStore(storageKey: string, onChange: () => void): () => vo
   };
 }
 
-let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
-
-function applyThemeClass(resolved: ResolvedTheme, animate = false) {
+function applyThemeClass(resolved: ResolvedTheme, disableTransitions = false) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const currentIsLight = root.classList.contains('light');
@@ -113,21 +111,29 @@ function applyThemeClass(resolved: ResolvedTheme, animate = false) {
     (resolved === 'light' && !currentIsLight) ||
     (resolved === 'dark' && !currentIsDark);
 
-  if (animate && changed) {
-    root.classList.add('theme-transitioning');
-    if (themeTransitionTimer) {
-      clearTimeout(themeTransitionTimer);
-    }
-    themeTransitionTimer = setTimeout(() => {
-      root.classList.remove('theme-transitioning');
-      themeTransitionTimer = null;
-    }, 460);
+  if (disableTransitions && changed) {
+    root.classList.add('theme-instant');
   }
 
   root.classList.remove('light', 'dark');
   root.classList.add(resolved);
 
-  const themeColor = resolved === 'light' ? '#f2f4f8' : '#1e2229';
+  if (disableTransitions && changed) {
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      void window.getComputedStyle(root).color;
+    }
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          root.classList.remove('theme-instant');
+        });
+      });
+    } else {
+      root.classList.remove('theme-instant');
+    }
+  }
+
+  const themeColor = resolved === 'light' ? '#f6f7f9' : '#09090b';
   const existing = document.querySelectorAll('meta[name="theme-color"]');
   if (existing.length > 0) {
     existing.forEach((meta) => {

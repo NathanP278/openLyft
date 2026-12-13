@@ -31,7 +31,7 @@ export function GlassSwitch({
       className={`touch-target relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 disabled:opacity-45 ${
         checked
           ? 'bg-cobalt border-cobalt/80'
-          : 'bg-surface-sub border-border-focus/60'
+          : 'bg-surface-elevated border-border-focus/60'
       }`}
     >
       <span

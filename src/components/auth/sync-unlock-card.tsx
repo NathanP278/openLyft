@@ -93,8 +93,8 @@ export function SyncUnlockCard({
             disabled={submitting}
             className={
               compact
-                ? 'liquid-input-well w-full rounded-xl pl-8 pr-3 py-2 text-xs text-foreground'
-                : 'liquid-input-well w-full rounded-2xl pl-9 pr-3.5 py-2.5 text-sm text-foreground'
+                ? 'liquid-input-well w-full rounded-lg pl-8 pr-3 py-2 text-xs text-foreground'
+                : 'liquid-input-well w-full rounded-lg pl-9 pr-3.5 py-2.5 text-sm text-foreground'
             }
           />
         </div>
@@ -104,8 +104,8 @@ export function SyncUnlockCard({
           disabled={submitting}
           className={
             compact
-              ? 'touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-semibold text-foreground shrink-0 disabled:opacity-50'
-              : 'touch-target w-full rounded-full liquid-pill-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50'
+              ? 'touch-target rounded-lg liquid-pill-glass px-4 py-2 text-xs font-semibold text-foreground shrink-0 disabled:opacity-50'
+              : 'touch-target w-full rounded-lg liquid-pill-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-50'
           }
         >
           {submitting ? 'Unlocking…' : 'Unlock'}

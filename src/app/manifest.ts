@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Offline-first strength & hypertrophy training PWA with progressive disclosure',
     start_url: '/',
     display: 'standalone',
-    background_color: '#1e2229',
-    theme_color: '#1e2229',
+    background_color: '#09090b',
+    theme_color: '#09090b',
     icons: [
       {
         src: '/icons/icon-192.png',
