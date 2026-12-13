@@ -6,7 +6,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Flame,
   Plus,
+  StickyNote,
+  Timer,
   Trash2,
 } from 'lucide-react';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
@@ -25,6 +28,14 @@ export interface ExerciseCardProps {
   showIntensifiers: boolean;
   /** Plan 03 plugs stateless progression target + DP plate delta / pin stack readout here */
   contextStrip?: React.ReactNode;
+  restTimerSec?: number | null;
+  pinnedExerciseNote?: string;
+  routineSlotNote?: string | null;
+  warmupHint?: string | null;
+  onToggleRestTimer?: () => void;
+  onSavePinnedExerciseNote?: (note: string) => void;
+  onChangeSessionNote?: (note: string) => void;
+  onAddWarmups?: () => void;
   onCopyPrev: (setIdx: number) => void;
   onEditField: (setIdx: number, field: 'weightKg' | 'reps' | 'rir', side?: 'L' | 'R') => void;
   onToggleDone: (setIdx: number, side?: 'L' | 'R') => void;
@@ -56,6 +67,26 @@ function buildCollapsedSummary(exercise: WorkoutExercise, unit: WeightUnit): str
   return `${workSets.length}${repsPart}${weightPart} ✓`;
 }
 
+const SUPERSET_BAR_COLORS = ['bg-cobalt', 'bg-violet', 'bg-emerald', 'bg-amber'] as const;
+
+function supersetBarClass(groupId: string | null | undefined): string | null {
+  if (!groupId) return null;
+  let hash = 0;
+  for (let i = 0; i < groupId.length; i++) {
+    hash = (hash * 31 + groupId.charCodeAt(i)) >>> 0;
+  }
+  return SUPERSET_BAR_COLORS[hash % SUPERSET_BAR_COLORS.length];
+}
+
+function formatRestChip(sec: number | null | undefined): string {
+  if (sec == null || sec <= 0) return 'Off';
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m > 0 && s > 0) return `${m}min ${s}s`;
+  if (m > 0) return `${m}min`;
+  return `${s}s`;
+}
+
 export function ExerciseCard({
   exercise,
   artSlug,
@@ -65,6 +96,14 @@ export function ExerciseCard({
   effortScale,
   showIntensifiers,
   contextStrip,
+  restTimerSec,
+  pinnedExerciseNote = '',
+  routineSlotNote = null,
+  warmupHint = null,
+  onToggleRestTimer,
+  onSavePinnedExerciseNote,
+  onChangeSessionNote,
+  onAddWarmups,
   onCopyPrev,
   onEditField,
   onToggleDone,
@@ -80,8 +119,15 @@ export function ExerciseCard({
   const allDone =
     exercise.sets.length > 0 && exercise.sets.every((s) => s.done);
   const [manualToggle, setManualToggle] = useState<boolean | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [pinnedDraft, setPinnedDraft] = useState<string | null>(null);
+  const [sessionDraft, setSessionDraft] = useState<string | null>(null);
 
   const isCollapsed = manualToggle !== null ? manualToggle : allDone;
+  const supersetBar = supersetBarClass(exercise.supersetGroupId);
+  const hasAnyNote = Boolean(
+    pinnedExerciseNote.trim() || routineSlotNote?.trim() || exercise.note?.trim(),
+  );
 
   if (isCollapsed) {
     return (
@@ -122,8 +168,15 @@ export function ExerciseCard({
     <section
       data-testid={`exercise-card-${exercise.id}`}
       data-collapsed="false"
-      className="surface-glass-card rounded-3xl p-4 space-y-3"
+      className="relative surface-glass-card rounded-3xl p-4 space-y-3 overflow-hidden"
     >
+      {supersetBar ? (
+        <span
+          aria-hidden="true"
+          data-superset-bar={exercise.supersetGroupId ?? undefined}
+          className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${supersetBar}`}
+        />
+      ) : null}
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         {onInspectExercise ? (
@@ -187,6 +240,99 @@ export function ExerciseCard({
         </div>
       </div>
 
+      {/* Inline Rest Timer Chip + 3-Level Notes Toggle */}
+      {(onToggleRestTimer || onSavePinnedExerciseNote || onChangeSessionNote) ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleRestTimer ? (
+              <button
+                type="button"
+                onClick={onToggleRestTimer}
+                aria-label={`Rest Timer for ${exercise.nameSnapshot}: ${formatRestChip(restTimerSec)}`}
+                className={`touch-target inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                  restTimerSec && restTimerSec > 0
+                    ? 'surface-glass-pill text-cobalt'
+                    : 'surface-glass-pill text-muted-foreground'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Rest Timer: {formatRestChip(restTimerSec)}</span>
+              </button>
+            ) : null}
+
+            {(onSavePinnedExerciseNote || onChangeSessionNote) ? (
+              <button
+                type="button"
+                onClick={() => setNotesOpen((v) => !v)}
+                aria-expanded={notesOpen}
+                className="touch-target inline-flex items-center gap-1.5 rounded-full surface-glass-pill px-3 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                <StickyNote className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
+                <span>Notes</span>
+                {hasAnyNote ? (
+                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber" />
+                ) : null}
+              </button>
+            ) : null}
+          </div>
+
+          {notesOpen ? (
+            <div className="rounded-2xl bg-surface-sub/45 border border-border/50 p-3 space-y-2.5 text-xs">
+              {onSavePinnedExerciseNote ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-foreground">
+                    Pinned Exercise Note (persists across workouts)
+                  </span>
+                  <input
+                    type="text"
+                    value={pinnedDraft ?? pinnedExerciseNote}
+                    onChange={(e) => setPinnedDraft(e.target.value)}
+                    onBlur={() => {
+                      if (pinnedDraft !== null) {
+                        onSavePinnedExerciseNote(pinnedDraft);
+                        setPinnedDraft(null);
+                      }
+                    }}
+                    placeholder="Seat height, cue, grip width…"
+                    className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                  />
+                </label>
+              ) : null}
+
+              {routineSlotNote ? (
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Pinned Routine Note
+                  </span>
+                  <p className="text-xs text-foreground/90">{routineSlotNote}</p>
+                </div>
+              ) : null}
+
+              {onChangeSessionNote ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Session Note (today only)
+                  </span>
+                  <input
+                    type="text"
+                    value={sessionDraft ?? (exercise.note ?? '')}
+                    onChange={(e) => setSessionDraft(e.target.value)}
+                    onBlur={() => {
+                      if (sessionDraft !== null) {
+                        onChangeSessionNote(sessionDraft);
+                        setSessionDraft(null);
+                      }
+                    }}
+                    placeholder="How did this exercise feel today?"
+                    className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Plan 03 Context Strip Slot */}
       {contextStrip ? <div>{contextStrip}</div> : null}
 
@@ -233,15 +379,32 @@ export function ExerciseCard({
         ))}
       </div>
 
-      {/* Add Set CTA */}
-      <button
-        type="button"
-        onClick={onAddSet}
-        className="touch-target w-full py-2 rounded-2xl liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
-      >
-        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Add Set</span>
-      </button>
+      {/* Add Set + One-Tap Add Warm-Up Sets */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onAddSet}
+            className="touch-target flex-1 py-2 rounded-2xl liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Add Set</span>
+          </button>
+          {onAddWarmups ? (
+            <button
+              type="button"
+              onClick={onAddWarmups}
+              className="touch-target px-3.5 py-2 rounded-2xl liquid-pill-glass text-xs font-medium text-amber inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add Warm-Up Sets</span>
+            </button>
+          ) : null}
+        </div>
+        {warmupHint ? (
+          <p className="text-[11px] text-amber px-1">{warmupHint}</p>
+        ) : null}
+      </div>
     </section>
   );
 }

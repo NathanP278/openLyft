@@ -291,4 +291,130 @@ describe('WorkoutStage & PocketLock integration', () => {
     const chestRowReopened = screen.getByRole('button', { name: /chest.*1/i });
     expect(chestRowReopened).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('marks completed rows with data-completed="true", fires live PR banner, respects Smart Superset Scrolling & keypad suppression, and prompts Update Routine vs Keep Original on divergence', async () => {
+    await db.routines.put({
+      id: 'rtn_push',
+      name: 'Push Day',
+      folderId: null,
+      order: 0,
+      slots: [
+        {
+          id: 'slot_1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: 2,
+          repsMin: 8,
+          repsMax: 10,
+          restSec: 90,
+          supersetGroupId: 'ss_1',
+        },
+        {
+          id: 'slot_2',
+          exerciseId: 'barbell-row',
+          nameSnapshot: 'Barbell Row',
+          sets: 2,
+          repsMin: 8,
+          repsMax: 10,
+          restSec: 90,
+          supersetGroupId: 'ss_1',
+        },
+      ],
+      createdAt: 100,
+      updatedAt: 100,
+    });
+
+    await cacheDb.exercises.put({
+      id: 'barbell-row',
+      name: 'Barbell Row',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'upper-back',
+      secondaryMuscles: ['lats'],
+      equipment: 'barbell',
+    });
+
+    const supersetDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-12',
+      startedAt: Date.now() - 60_000,
+      pausedSec: 0,
+      name: 'Push Day',
+      routineId: 'rtn_push',
+      exercises: [
+        {
+          id: 'wex_1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          supersetGroupId: 'ss_1',
+          supersetMode: 'superset',
+          sets: [
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 100, reps: 10, done: false },
+            { id: 's2', phase: 'work', type: 'normal', weightKg: 100, reps: 10, done: false },
+            { id: 's3', phase: 'work', type: 'normal', weightKg: 100, reps: 10, done: false },
+          ],
+        },
+        {
+          id: 'wex_2',
+          exerciseId: 'barbell-row',
+          nameSnapshot: 'Barbell Row',
+          supersetGroupId: 'ss_1',
+          supersetMode: 'superset',
+          sets: [
+            { id: 'r1', phase: 'work', type: 'normal', weightKg: 70, reps: 10, done: false },
+            { id: 'r2', phase: 'work', type: 'normal', weightKg: 70, reps: 10, done: false },
+          ],
+        },
+      ],
+      updatedAt: Date.now(),
+    };
+    await db.activeWorkout.put(supersetDraft);
+
+    const scrollMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollMock;
+
+    const { container } = render(<WorkoutStage />);
+
+    // Complete Set 1 of Bench Press (100x10 beats prior 82.5x8 -> fires PR banner AND scrolls to superset partner wex_2)
+    const benchCard = await screen.findByTestId('exercise-card-wex_1');
+    const checkBtn1 = benchCard.querySelector('button[aria-label="Complete set 1"]')!;
+    fireEvent.click(checkBtn1);
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-completed="true"]')).not.toBeNull();
+      expect(screen.getByTestId('live-pr-banner')).toBeInTheDocument();
+      expect(scrollMock).toHaveBeenCalledTimes(1);
+    });
+
+    // Disable smartSupersetScroll -> completing next set must NOT call scrollIntoView
+    await db.userSettings.put({
+      ...createDefaultUserSettings(200),
+      smartSupersetScroll: false,
+    });
+    await waitFor(async () => {
+      const s = await db.userSettings.get('active');
+      expect(s?.smartSupersetScroll).toBe(false);
+    });
+    const checkBtn2 = benchCard.querySelector('button[aria-label="Complete set 2"]')!;
+    fireEvent.click(checkBtn2);
+    await waitFor(async () => {
+      const d = await db.activeWorkout.get('current');
+      expect(d?.exercises[0].sets[1].done).toBe(true);
+    });
+    expect(scrollMock).toHaveBeenCalledTimes(1);
+
+    // Open FinishSheet -> shows Well Done! celebration + Update Routine vs Keep Original (since Bench has 3 sets vs routine's 2)
+    fireEvent.click(screen.getByRole('button', { name: /^finish$/i }));
+    expect(await screen.findByText(/well done/i)).toBeInTheDocument();
+    const keepBtn = screen.getByRole('button', { name: /keep original/i });
+    fireEvent.click(keepBtn);
+    fireEvent.click(screen.getByRole('button', { name: /finish & save workout/i }));
+
+    await waitFor(async () => {
+      expect(await db.activeWorkout.get('current')).toBeUndefined();
+    });
+    // Keep Original leaves db.routines unchanged (still 2 sets on slot_1)
+    const storedRoutine = await db.routines.get('rtn_push');
+    expect(storedRoutine?.slots[0].sets).toBe(2);
+  });
 });

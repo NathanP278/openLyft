@@ -76,11 +76,13 @@ export function SetRow({
   const badgeTone =
     set.phase === 'warmup'
       ? 'text-amber'
-      : set.type === 'drop' || set.type === 'restPause' || set.type === 'cluster'
-        ? 'text-violet'
-        : set.type === 'failure'
-          ? 'text-coral'
-          : 'text-foreground';
+      : set.type === 'drop'
+        ? 'text-cobalt'
+        : set.type === 'restPause' || set.type === 'cluster'
+          ? 'text-violet'
+          : set.type === 'failure'
+            ? 'text-coral'
+            : 'text-foreground';
 
   const prevLabel =
     prevHint && (prevHint.weightKg != null || prevHint.reps != null)
@@ -97,11 +99,12 @@ export function SetRow({
   return (
     <div className="space-y-1.5">
       <div
+        data-completed={set.done ? 'true' : 'false'}
         className={`grid items-center gap-1 sm:gap-1.5 rounded-2xl px-1.5 sm:px-2 py-1.5 transition-colors ${
           showEffort
             ? 'grid-cols-[38px_minmax(48px,1fr)_64px_52px_42px_40px] sm:grid-cols-[40px_1fr_72px_58px_46px_44px]'
             : 'grid-cols-[38px_minmax(64px,1fr)_72px_60px_42px] sm:grid-cols-[40px_1fr_76px_64px_44px]'
-        } ${set.done ? 'bg-emerald/12' : 'bg-surface-sub/40'}`}
+        } ${set.done ? 'bg-emerald/12 border border-emerald/25' : 'bg-surface-sub/40 border border-transparent'}`}
       >
         {/* SET Badge */}
         <button
@@ -277,7 +280,7 @@ export function SetRow({
               <button
                 type="button"
                 onClick={() => { onChangeKind('work', 'drop'); setMenuOpen(false); }}
-                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-violet"
+                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-cobalt"
               >
                 Drop (D)
               </button>

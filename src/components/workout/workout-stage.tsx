@@ -3,8 +3,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '@/lib/db/openlyft-db';
+import { Trophy, X } from 'lucide-react';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
+import { detectLiveSetPrs, type LivePrHit } from '@/lib/analytics/live-prs';
+import { generateWarmupRamp } from '@/lib/training/warmups';
 import {
   computeActiveDurationSec,
   reorderSets,
@@ -18,7 +21,7 @@ import { useTimerStore } from '@/lib/pwa/timer-store';
 import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import type { WeightUnit } from '@/lib/units';
+import { formatWeight, type WeightUnit } from '@/lib/units';
 import { useUiStore } from '@/stores/ui-store';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
@@ -72,6 +75,11 @@ export function WorkoutStage() {
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [muscleSheetOpen, setMuscleSheetOpen] = useState(false);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
+  const [livePrToast, setLivePrToast] = useState<LivePrHit | null>(null);
+  const [sessionPrCount, setSessionPrCount] = useState(0);
+  const [warmupHints, setWarmupHints] = useState<Record<string, string>>({});
+  const sessionPeakPrRef = useRef<Map<string, number>>(new Map());
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const draftQuery = useLiveQuery(
     () => db.activeWorkout.get('current').then((d) => d ?? null),
@@ -93,10 +101,11 @@ export function WorkoutStage() {
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(250).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().toArray(),
     [],
     [],
   );
+  const exerciseNotes = useLiveQuery(() => db.exerciseNotes.toArray(), [], []);
   const sourceRoutine = useLiveQuery(
     () => (draft?.routineId ? db.routines.get(draft.routineId) : undefined),
     [draft?.routineId],
@@ -112,6 +121,17 @@ export function WorkoutStage() {
     () => new Map((exerciseConfigs ?? []).map((c) => [c.id, c])),
     [exerciseConfigs],
   );
+  const pinnedNoteByExerciseId = useMemo(
+    () => new Map((exerciseNotes ?? []).map((n) => [n.exerciseId, n.note])),
+    [exerciseNotes],
+  );
+  const routineSlotNoteByExerciseId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const slot of sourceRoutine?.slots ?? []) {
+      if (slot.note?.trim()) map.set(slot.exerciseId, slot.note.trim());
+    }
+    return map;
+  }, [sourceRoutine]);
 
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
   const unit: WeightUnit = effectiveSettings.weightUnit;
@@ -214,6 +234,67 @@ export function WorkoutStage() {
       };
     }
     await persistDraft(nextDraft);
+
+    const updatedEx = nextDraft.exercises[exIdx];
+    const updatedSet = updatedEx?.sets[setIdx];
+    const wasDone = cur.exercises[exIdx]?.sets[setIdx]?.done ?? false;
+    const justCompleted = Boolean(updatedSet?.done && !wasDone);
+
+    if (justCompleted && updatedEx && updatedSet) {
+      // Live PR detection against uncapped prior sessions
+      const hits = detectLiveSetPrs(
+        updatedEx,
+        updatedSet,
+        workouts ?? [],
+        sessionPeakPrRef.current,
+      );
+      if (hits.length > 0) {
+        setLivePrToast(hits[0]);
+        setSessionPrCount((c) => c + hits.length);
+      }
+
+      // Smart Superset Scrolling (suppressed when KeypadSheet is open or disabled in Settings)
+      if (
+        updatedSet.phase !== 'warmup' &&
+        updatedEx.supersetGroupId &&
+        effectiveSettings.smartSupersetScroll !== false &&
+        !keypadTarget
+      ) {
+        const groupId = updatedEx.supersetGroupId;
+        const groupIndices: number[] = [];
+        nextDraft.exercises.forEach((ex, i) => {
+          if (ex.supersetGroupId === groupId) groupIndices.push(i);
+        });
+        const pos = groupIndices.indexOf(exIdx);
+        if (pos >= 0 && groupIndices.length > 1) {
+          let targetIdx: number | null = null;
+          for (let offset = 1; offset < groupIndices.length; offset++) {
+            const candidateIdx = groupIndices[(pos + offset) % groupIndices.length];
+            const candidateEx = nextDraft.exercises[candidateIdx];
+            const hasIncompleteWork = candidateEx.sets.some(
+              (s) => s.phase !== 'warmup' && !s.done,
+            );
+            if (hasIncompleteWork) {
+              targetIdx = candidateIdx;
+              break;
+            }
+          }
+          if (targetIdx !== null) {
+            const targetEx = nextDraft.exercises[targetIdx];
+            const targetEl = targetEx ? cardRefs.current[targetEx.id] : null;
+            if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+              const reduced =
+                typeof window !== 'undefined' &&
+                window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+              targetEl.scrollIntoView({
+                behavior: reduced ? 'auto' : 'smooth',
+                block: 'center',
+              });
+            }
+          }
+        }
+      }
+    }
   };
 
   const handleCopyPrev = async (exIdx: number, setIdx: number) => {
@@ -233,15 +314,132 @@ export function WorkoutStage() {
     await mutateDraft((cur) => {
       if (pickerMode === 'add') return appendExerciseToDraft(cur, exercise);
       if (typeof pickerMode === 'number') {
-        return swapActiveExercise(cur, pickerMode, {
+        const swapped = swapActiveExercise(cur, pickerMode, {
           exerciseId: exercise.id,
           name: exercise.name,
           dbLoadSnapshot: exercise.dbLoadDefault,
         });
+        const hints = prevHintsByExerciseId.get(exercise.id) ?? [];
+        if (hints.length === 0) return swapped;
+        const targetIdx = swapped.exercises.findIndex(
+          (ex, i) => i >= pickerMode && ex.exerciseId === exercise.id && ex.sets.some((s) => !s.done),
+        );
+        if (targetIdx < 0) return swapped;
+        return {
+          ...swapped,
+          exercises: swapped.exercises.map((ex, i) =>
+            i !== targetIdx
+              ? ex
+              : {
+                  ...ex,
+                  sets: ex.sets.map((s, sIdx) => {
+                    if (s.done || s.phase === 'warmup') return s;
+                    const h = hints[sIdx];
+                    if (!h) return s;
+                    return {
+                      ...s,
+                      weightKg: s.weightKg ?? h.weightKg ?? null,
+                      reps: s.reps ?? h.reps ?? null,
+                    };
+                  }),
+                },
+          ),
+        };
       }
       return cur;
     });
     setPickerMode(null);
+  };
+
+  const handleToggleExerciseRestTimer = async (exIdx: number) => {
+    const defaultRest = effectiveSettings.defaultRestSec ?? 90;
+    await mutateDraft((cur) => {
+      const ex = cur.exercises[exIdx];
+      if (!ex) return cur;
+      const currentRest =
+        ex.sets.find((s) => s.phase !== 'warmup')?.restSecOverride ?? defaultRest;
+      const nextRest = currentRest > 0 ? 0 : defaultRest;
+      return {
+        ...cur,
+        exercises: cur.exercises.map((item, idx) =>
+          idx !== exIdx
+            ? item
+            : {
+                ...item,
+                sets: item.sets.map((s) =>
+                  s.phase === 'warmup' ? s : { ...s, restSecOverride: nextRest },
+                ),
+              },
+        ),
+        updatedAt: getNowMs(),
+      };
+    });
+  };
+
+  const handleAddWarmups = async (exIdx: number) => {
+    const cur = latestDraftRef.current ?? draft;
+    if (!cur) return;
+    const ex = cur.exercises[exIdx];
+    if (!ex) return;
+    const firstWork = ex.sets.find((s) => s.phase !== 'warmup');
+    const workWeightKg = firstWork
+      ? firstWork.sides
+        ? (firstWork.sides.L.weightKg ?? firstWork.sides.R.weightKg ?? 0)
+        : (firstWork.weightKg ?? 0)
+      : 0;
+    if (!workWeightKg || workWeightKg <= 0) {
+      setWarmupHints((prev) => ({
+        ...prev,
+        [ex.id]: 'Enter a working weight first to generate warm-up sets.',
+      }));
+      return;
+    }
+
+    const exMeta = catalogById.get(ex.exerciseId);
+    const exConfig = configById.get(ex.exerciseId);
+    const barKg =
+      exConfig?.barKg ??
+      (exMeta?.equipment === 'barbell' ? (activeGym?.barDefaultsKg.barbell ?? 20) : 0);
+    const ramp = generateWarmupRamp(workWeightKg, barKg, {
+      stackWeights: exConfig?.stackWeightsKg ?? null,
+      dumbbellRack: activeGym?.dumbbellRackKg ?? null,
+    });
+    if (ramp.length === 0) {
+      setWarmupHints((prev) => ({
+        ...prev,
+        [ex.id]: 'Working weight is already at or below the starting bar weight.',
+      }));
+      return;
+    }
+
+    setWarmupHints((prev) => {
+      const next = { ...prev };
+      delete next[ex.id];
+      return next;
+    });
+
+    await mutateDraft((d) => ({
+      ...d,
+      exercises: d.exercises.map((item, idx) => {
+        if (idx !== exIdx) return item;
+        const doneWarmups = item.sets.filter((s) => s.phase === 'warmup' && s.done);
+        const nonWarmups = item.sets.filter((s) => s.phase !== 'warmup');
+        const generated = ramp.map((step) => ({
+          id: generateId('set'),
+          phase: 'warmup' as const,
+          type: 'normal' as const,
+          weightKg: step.weightKg,
+          reps: step.reps,
+          done: false,
+          weightOrigin: 'plan' as const,
+        }));
+        return {
+          ...item,
+          sets: [...doneWarmups, ...generated, ...nonWarmups],
+        };
+      }),
+      updatedAt: getNowMs(),
+    }));
   };
 
   const handleDiscard = async () => {
@@ -319,6 +517,31 @@ export function WorkoutStage() {
         onFinish={() => setFinishOpenedAt(getNowMs())}
       />
 
+      {livePrToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="live-pr-banner"
+          className="surface-glass-card rounded-2xl border border-amber/50 bg-amber/12 px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Trophy className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-foreground truncate">
+              New {livePrToast.kind === 'e1rm' ? 'Est. 1RM' : livePrToast.kind === 'volume' ? 'Set Volume' : 'Weight'} PR ·{' '}
+              {livePrToast.exerciseName} ({formatWeight(livePrToast.valueKg, unit)})
+            </span>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss PR banner"
+            onClick={() => setLivePrToast(null)}
+            className="touch-target w-7 h-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       <div className="space-y-3">
         {draft.exercises.map((ex, exIdx) => {
           const exMeta = catalogById.get(ex.exerciseId);
@@ -329,9 +552,18 @@ export function WorkoutStage() {
           const lastDone = [...ex.sets].reverse().find((s) => s.done && s.phase !== 'warmup');
           const activeWorkWeight = getSetWeight(nextUnchecked) ?? getSetWeight(ex.sets.find((s) => s.phase !== 'warmup'));
           const prevCompletedWeight = getSetWeight(lastDone);
+          const exRestTimerSec =
+            ex.sets.find((s) => s.phase !== 'warmup')?.restSecOverride ??
+            effectiveSettings.defaultRestSec ??
+            90;
           return (
-          <ExerciseCard
+          <div
             key={ex.id}
+            ref={(el) => {
+              cardRefs.current[ex.id] = el;
+            }}
+          >
+          <ExerciseCard
             exercise={ex}
             artSlug={exMeta?.artSlug}
             unit={ex.unitSnapshot ?? unit}
@@ -339,6 +571,28 @@ export function WorkoutStage() {
             showEffort={effectiveSettings.modules.effort}
             effortScale={effortScale}
             showIntensifiers={effectiveSettings.modules.intensifiers}
+            restTimerSec={exRestTimerSec}
+            pinnedExerciseNote={pinnedNoteByExerciseId.get(ex.exerciseId) ?? ''}
+            routineSlotNote={routineSlotNoteByExerciseId.get(ex.exerciseId) ?? null}
+            warmupHint={warmupHints[ex.id] ?? null}
+            onToggleRestTimer={() => void handleToggleExerciseRestTimer(exIdx)}
+            onSavePinnedExerciseNote={(noteText) => {
+              void db.exerciseNotes.put({
+                exerciseId: ex.exerciseId,
+                note: noteText.trim(),
+                updatedAt: getNowMs(),
+              });
+            }}
+            onChangeSessionNote={(noteText) => {
+              void mutateDraft((cur) => ({
+                ...cur,
+                exercises: cur.exercises.map((item, idx) =>
+                  idx === exIdx ? { ...item, note: noteText.trim() || null } : item,
+                ),
+                updatedAt: getNowMs(),
+              }));
+            }}
+            onAddWarmups={() => void handleAddWarmups(exIdx)}
             contextStrip={
               <ExerciseContextStrip
                 exerciseId={ex.exerciseId}
@@ -411,6 +665,7 @@ export function WorkoutStage() {
               }
             }}
           />
+          </div>
           );
         })}
       </div>
@@ -471,10 +726,15 @@ export function WorkoutStage() {
         draft={draft}
         sourceRoutine={sourceRoutine ?? null}
         unit={unit}
+        workoutMilestoneCount={(workouts ?? []).length + 1}
+        prCount={sessionPrCount}
         onClose={() => setFinishOpenedAt(null)}
         onFinished={() => {
           skipTimer();
           latestDraftRef.current = null;
+          sessionPeakPrRef.current.clear();
+          setSessionPrCount(0);
+          setLivePrToast(null);
           setFinishOpenedAt(null);
           router.push('/');
         }}
@@ -482,8 +742,13 @@ export function WorkoutStage() {
 
       <ExercisePickerSheet
         open={pickerMode !== null}
-        title={pickerMode === 'add' ? 'Add Exercise' : 'Swap Exercise'}
+        title={pickerMode === 'add' ? 'Add Exercise' : 'Replace Exercise'}
         catalog={combinedCatalog}
+        initialMuscleFilter={
+          typeof pickerMode === 'number'
+            ? (catalogById.get(draft.exercises[pickerMode]?.exerciseId ?? '')?.primaryMuscle ?? null)
+            : null
+        }
         onSelect={(ex) => void handlePickExercise(ex)}
         onClose={() => setPickerMode(null)}
       />

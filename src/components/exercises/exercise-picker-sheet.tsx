@@ -35,20 +35,32 @@ export interface ExercisePickerSheetProps {
   open: boolean;
   title?: string;
   catalog?: CatalogExercise[];
+  initialMuscleFilter?: MuscleSlug | null;
   onSelect: (exercise: CatalogExercise) => void;
   onClose: () => void;
 }
 
-export function ExercisePickerSheet({
+export function ExercisePickerSheet(props: ExercisePickerSheetProps) {
+  if (!props.open) return null;
+  return (
+    <ExercisePickerSheetInner
+      key={`${props.title ?? ''}-${props.initialMuscleFilter ?? ''}`}
+      {...props}
+    />
+  );
+}
+
+function ExercisePickerSheetInner({
   open,
   title = 'Choose Exercise',
   catalog: providedCatalog,
+  initialMuscleFilter = null,
   onSelect,
   onClose,
 }: ExercisePickerSheetProps) {
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
   const [query, setQuery] = useState('');
-  const [muscleFilter, setMuscleFilter] = useState<MuscleSlug | ''>('');
+  const [muscleFilter, setMuscleFilter] = useState<MuscleSlug | ''>(initialMuscleFilter ?? '');
   const [equipmentFilter, setEquipmentFilter] = useState<EquipmentKind | ''>('');
   const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [usedOnly, setUsedOnly] = useState(false);
