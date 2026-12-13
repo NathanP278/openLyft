@@ -1337,12 +1337,17 @@ function ExerciseDetailSheetBody({
                 aria-labelledby={`${baseId}-tab-about`}
                 className="space-y-4"
               >
-                <div className="grid grid-cols-2 gap-4 items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-[164px_1fr] gap-4 items-center">
                   <div className="surface-glass-card rounded-2xl p-4 flex items-center justify-center">
                     <ExerciseArt slug={exercise?.artSlug} size={132} animate />
                   </div>
-                  <div className="max-w-[160px] mx-auto w-full">
-                    <BodyMap mode="volume" sex={bodyMapSex} values={muscleValues} />
+                  <div className="w-full max-w-[240px] mx-auto">
+                    <BodyMap
+                      mode="volume"
+                      size="compact"
+                      sex={bodyMapSex}
+                      values={muscleValues}
+                    />
                   </div>
                 </div>
 

@@ -431,11 +431,16 @@ function RoutineEditorSheetInner({
               </button>
 
               {heatmapOpen ? (
-                <div className="flex flex-col sm:flex-row items-center gap-4 pt-1">
-                  <div className="w-40 shrink-0">
-                    <BodyMap mode="volume" sex={effectiveBodyMapSex} values={normalizedMapValues} />
+                <div className="flex flex-col items-center gap-4 pt-2">
+                  <div className="w-full max-w-[260px] mx-auto">
+                    <BodyMap
+                      mode="volume"
+                      size="compact"
+                      sex={effectiveBodyMapSex}
+                      values={normalizedMapValues}
+                    />
                   </div>
-                  <div className="flex-1 w-full flex flex-wrap gap-1.5">
+                  <div className="w-full flex flex-wrap justify-center gap-1.5">
                     {rankedMuscles.length === 0 ? (
                       <p className="text-xs text-muted-foreground">
                         Add working sets to preview targeted muscle load.

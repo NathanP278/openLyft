@@ -1,9 +1,17 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MUSCLES_21, MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import {
+  computeLast7DaysStrip,
+  computeMuscleSetDistribution,
+} from '@/lib/muscles/distribution';
 import { computeMuscleRecovery } from '@/lib/training/recovery';
+import { getTodayIsoDate } from '@/lib/units';
 import { BodyMap, type BodyMapMode } from '@/components/muscles/body-map';
+import { MuscleDistributionBars } from '@/components/muscles/muscle-distribution-bars';
+import { SevenDayStrip } from '@/components/muscles/seven-day-strip';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { WorkoutSession } from '@/types/workout';
 
@@ -13,6 +21,20 @@ export interface MuscleRecoveryPanelProps {
   weeklyGoals: Partial<Record<MuscleSlug, number>>;
   bodyMapSex: 'male' | 'female';
   referenceNowMs: number;
+  initialMode?: BodyMapMode;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+function shiftLocalIsoDate(dateIso: string, deltaDays: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const next = new Date(y, m - 1, d + deltaDays);
+  return getTodayIsoDate(next);
+}
+
+function formatShortDate(dateIso: string): string {
+  const [, m, d] = dateIso.split('-').map(Number);
+  return `${SHORT_MONTHS[(m - 1) % 12] ?? ''} ${d}`.trim();
 }
 
 export function MuscleRecoveryPanel({
@@ -21,9 +43,52 @@ export function MuscleRecoveryPanel({
   weeklyGoals,
   bodyMapSex,
   referenceNowMs,
+  initialMode,
 }: MuscleRecoveryPanelProps) {
-  const [mode, setMode] = useState<BodyMapMode>('recovery');
+  const [mode, setMode] = useState<BodyMapMode>(initialMode ?? 'recovery');
   const [showAll, setShowAll] = useState(false);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleSlug | null>(null);
+
+  const todayIso = useMemo(
+    () => getTodayIsoDate(new Date(referenceNowMs)),
+    [referenceNowMs],
+  );
+
+  const windowEndIso = useMemo(
+    () => shiftLocalIsoDate(todayIso, weekOffset * 7),
+    [todayIso, weekOffset],
+  );
+  const windowStartIso = useMemo(
+    () => shiftLocalIsoDate(windowEndIso, -6),
+    [windowEndIso],
+  );
+
+  const sevenDayStrip = useMemo(
+    () => computeLast7DaysStrip(sessions, windowEndIso, todayIso),
+    [sessions, windowEndIso, todayIso],
+  );
+
+  const weekSessions = useMemo(
+    () => sessions.filter((s) => s.date >= windowStartIso && s.date <= windowEndIso),
+    [sessions, windowStartIso, windowEndIso],
+  );
+
+  const mergedWeeklyGoals = useMemo(() => {
+    const out: Partial<Record<MuscleSlug, number>> = {};
+    for (const slug of MUSCLES_21) {
+      out[slug] = weeklyGoals[slug] ?? MUSCLE_METADATA[slug].weeklyTargetSets;
+    }
+    return out;
+  }, [weeklyGoals]);
+
+  const weekDistribution = useMemo(
+    () =>
+      computeMuscleSetDistribution(weekSessions, catalogById, {
+        weeklyGoals: mergedWeeklyGoals,
+      }),
+    [weekSessions, catalogById, mergedWeeklyGoals],
+  );
 
   const recoveryMap = useMemo(
     () => computeMuscleRecovery(sessions, catalogById, weeklyGoals, referenceNowMs),
@@ -31,13 +96,14 @@ export function MuscleRecoveryPanel({
   );
 
   const bodyValues = useMemo(() => {
+    if (mode === 'volume') {
+      return weekDistribution.mapValues;
+    }
     const values: Partial<Record<MuscleSlug, number>> = {};
     for (const slug of MUSCLES_21) {
       const state = recoveryMap[slug];
       if (mode === 'recovery') {
         values[slug] = state.fatigue;
-      } else if (mode === 'volume') {
-        values[slug] = Math.min(1, state.weeklyHardSets / Math.max(1, state.weeklyTarget));
       } else {
         values[slug] =
           state.daysSinceTrained === null
@@ -46,7 +112,32 @@ export function MuscleRecoveryPanel({
       }
     }
     return values;
-  }, [recoveryMap, mode]);
+  }, [recoveryMap, mode, weekDistribution.mapValues]);
+
+  const valueLabels = useMemo(() => {
+    const out: Partial<Record<MuscleSlug, string>> = {};
+    if (mode === 'volume') {
+      for (const row of weekDistribution.rows) {
+        const setsStr = Number.isInteger(row.sets) ? String(row.sets) : row.sets.toFixed(1);
+        out[row.slug] = row.target ? `${setsStr} / ${row.target} sets` : `${setsStr} sets`;
+      }
+      return out;
+    }
+    for (const slug of MUSCLES_21) {
+      const state = recoveryMap[slug];
+      if (mode === 'recovery') {
+        out[slug] = `${state.readinessPct}% ready${state.hoursToReady > 0 ? ` · ${state.hoursToReady}h` : ''}`;
+      } else {
+        out[slug] =
+          state.daysSinceTrained === null
+            ? 'Not logged yet'
+            : state.daysSinceTrained === 0
+              ? 'Trained today'
+              : `${state.daysSinceTrained}d ago`;
+      }
+    }
+    return out;
+  }, [mode, weekDistribution.rows, recoveryMap]);
 
   const ranked = useMemo(() => {
     return MUSCLES_21.map((slug) => recoveryMap[slug])
@@ -54,11 +145,18 @@ export function MuscleRecoveryPanel({
       .sort((a, b) =>
         mode === 'recovery'
           ? b.fatigue - a.fatigue
-          : mode === 'volume'
-            ? b.weeklyHardSets - a.weeklyHardSets
-            : (b.daysSinceTrained ?? 99) - (a.daysSinceTrained ?? 99),
+          : (b.daysSinceTrained ?? 99) - (a.daysSinceTrained ?? 99),
       );
   }, [recoveryMap, mode, showAll]);
+
+  const toggleMuscle = (slug: MuscleSlug) => {
+    setSelectedMuscle((prev) => (prev === slug ? null : slug));
+  };
+
+  const weekLabel =
+    weekOffset === 0
+      ? 'Last 7 days'
+      : `${formatShortDate(windowStartIso)} – ${formatShortDate(windowEndIso)}`;
 
   return (
     <div className="space-y-5">
@@ -70,7 +168,11 @@ export function MuscleRecoveryPanel({
           </p>
         </div>
 
-        <div role="group" aria-label="Muscle map view" className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
+        <div
+          role="group"
+          aria-label="Muscle map view"
+          className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+        >
           {(
             [
               ['recovery', 'Recovery'],
@@ -93,63 +195,123 @@ export function MuscleRecoveryPanel({
         </div>
       </div>
 
-      <section className="surface-glass-card rounded-3xl p-5 flex flex-col md:flex-row items-center gap-6">
-        <div className="w-52 shrink-0">
-          <BodyMap mode={mode} sex={bodyMapSex} values={bodyValues} />
+      <section className="surface-glass-card rounded-3xl p-5 sm:p-6 space-y-6">
+        {mode === 'volume' ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 max-w-md mx-auto">
+              <button
+                type="button"
+                aria-label="Previous week"
+                onClick={() => setWeekOffset((w) => w - 1)}
+                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <span className="text-xs font-semibold text-foreground tabular-nums">
+                {weekLabel}
+              </span>
+              <button
+                type="button"
+                aria-label="Next week"
+                disabled={weekOffset >= 0}
+                onClick={() => setWeekOffset((w) => Math.min(0, w + 1))}
+                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground disabled:opacity-40"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <SevenDayStrip days={sevenDayStrip} className="max-w-md mx-auto" />
+          </div>
+        ) : null}
+
+        <div className="flex justify-center">
+          <BodyMap
+            mode={mode}
+            size="hero"
+            showViewToggle
+            sex={bodyMapSex}
+            values={bodyValues}
+            valueLabels={valueLabels}
+            selected={selectedMuscle ? [selectedMuscle] : undefined}
+            onSelectMuscle={toggleMuscle}
+            className="w-full max-w-[360px]"
+          />
         </div>
 
-        <div className="flex-1 w-full space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
-            const weeklyPct = Math.min(100, Math.round((item.weeklyHardSets / Math.max(1, item.weeklyTarget)) * 100));
-            const statusColor =
-              item.status === 'ready'
-                ? 'text-emerald'
-                : item.status === 'recovering'
-                  ? 'text-amber'
-                  : 'text-coral';
-            const barFillPct = mode === 'volume' ? weeklyPct : item.readinessPct;
-            const barColor =
-              mode === 'volume'
-                ? 'bg-cobalt'
-                : item.status === 'ready'
-                  ? 'bg-emerald'
-                  : item.status === 'recovering'
-                    ? 'bg-amber'
-                    : 'bg-coral';
-            return (
-              <div key={item.slug} className="rounded-2xl bg-surface-sub/60 border border-border/50 p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-foreground">
-                    {MUSCLE_METADATA[item.slug].label}
-                  </span>
-                  <span className={`font-semibold tabular-nums ${statusColor}`}>
-                    {mode === 'volume'
-                      ? `${weeklyPct}% target`
-                      : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-surface-sub overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-transform duration-300 origin-left ${barColor}`}
-                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, barFillPct / 100))})` }}
-                  />
-                </div>
-                <p className="text-[11px] text-muted-foreground tabular-nums">
-                  {item.weeklyHardSets} / {item.weeklyTarget} hard sets (7d)
-                </p>
-              </div>
-            );
-          })}
+        {mode === 'volume' ? (
+          <div className="max-w-2xl mx-auto w-full">
+            <MuscleDistributionBars
+              rows={weekDistribution.rows}
+              selected={selectedMuscle}
+              onSelectMuscle={toggleMuscle}
+              emptyMessage="No completed working sets logged in this 7-day window."
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            {showAll ? 'Show top muscles' : `Show all 21 muscles`}
-          </button>
-        </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
+                const isSelected = selectedMuscle === item.slug;
+                const statusColor =
+                  item.status === 'ready'
+                    ? 'text-emerald'
+                    : item.status === 'recovering'
+                      ? 'text-amber'
+                      : 'text-coral';
+                const barColor =
+                  item.status === 'ready'
+                    ? 'bg-emerald'
+                    : item.status === 'recovering'
+                      ? 'bg-amber'
+                      : 'bg-coral';
+                return (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleMuscle(item.slug)}
+                    className={`rounded-2xl bg-surface-sub/60 border p-3 space-y-1.5 text-left transition-colors ${
+                      isSelected
+                        ? 'border-cobalt ring-1 ring-cobalt/45 bg-cobalt/10'
+                        : 'border-border/50 hover:border-border-focus/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-foreground">
+                        {MUSCLE_METADATA[item.slug].label}
+                      </span>
+                      <span className={`font-semibold tabular-nums ${statusColor}`}>
+                        {mode === 'untrained'
+                          ? item.daysSinceTrained === null
+                            ? 'Not logged'
+                            : `${item.daysSinceTrained}d ago`
+                          : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-surface-sub overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-transform duration-300 origin-left motion-reduce:transition-none ${barColor}`}
+                        style={{
+                          transform: `scaleX(${Math.max(0, Math.min(1, item.readinessPct / 100))})`,
+                        }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                      {item.weeklyHardSets} / {item.weeklyTarget} hard sets (7d)
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {showAll ? 'Show top muscles' : 'Show all 21 muscles'}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

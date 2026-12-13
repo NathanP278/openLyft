@@ -10,8 +10,15 @@ import {
   getAvailableYears,
 } from '@/lib/analytics/monthly-report';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import {
+  RADAR_AXES,
+  type MuscleDistributionRow,
+  type RadarAxis,
+} from '@/lib/muscles/distribution';
 import { formatWeight, getTodayIsoDate, type WeightUnit } from '@/lib/units';
 import { BodyMap } from '@/components/muscles/body-map';
+import { MuscleDistributionBars } from '@/components/muscles/muscle-distribution-bars';
+import { MuscleRadarChart } from '@/components/muscles/muscle-radar-chart';
 import { ShareCardCarousel } from '@/components/stats/share-card-carousel';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { WorkoutSession } from '@/types/workout';
@@ -38,6 +45,27 @@ function formatDelta(pct: number | null): string {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 
+function buildRadarGroupsFromLoad(
+  load: Partial<Record<MuscleSlug, number>>,
+): Record<RadarAxis, number> {
+  const out: Record<RadarAxis, number> = {
+    back: 0,
+    chest: 0,
+    core: 0,
+    shoulders: 0,
+    arms: 0,
+    legs: 0,
+  };
+  for (const axis of RADAR_AXES) {
+    let sum = 0;
+    for (const slug of axis.muscles) {
+      sum += load[slug] ?? 0;
+    }
+    out[axis.key] = Math.round(sum * 10) / 10;
+  }
+  return out;
+}
+
 export function MonthlyReportView({
   sessions,
   catalogById,
@@ -48,6 +76,7 @@ export function MonthlyReportView({
   const [range, setRange] = useState<RangeMode>('month');
   const [metric, setMetric] = useState<BarMetric>('volumeKg');
   const [shareOpen, setShareOpen] = useState(false);
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleSlug | null>(null);
 
   const currentMonth = getTodayIsoDate().slice(0, 7);
   const availableMonths = useMemo(() => {
@@ -98,6 +127,35 @@ export function MonthlyReportView({
     for (const [slug, val] of entries) out[slug] = Math.min(1, val / maxVal);
     return out;
   }, [report.muscleLoad]);
+
+  const distributionRows = useMemo<MuscleDistributionRow[]>(() => {
+    const maxVal = report.topMuscles.reduce((m, r) => Math.max(m, r.sets), 0);
+    if (maxVal <= 0) return [];
+    return report.topMuscles.map((m) => ({
+      slug: m.slug,
+      label: MUSCLE_METADATA[m.slug].label,
+      sets: Math.round(m.sets * 10) / 10,
+      normalized: Math.min(1, m.sets / maxVal),
+    }));
+  }, [report.topMuscles]);
+
+  const muscleValueLabels = useMemo(() => {
+    const out: Partial<Record<MuscleSlug, string>> = {};
+    for (const row of distributionRows) {
+      const setsStr = Number.isInteger(row.sets) ? String(row.sets) : row.sets.toFixed(1);
+      out[row.slug] = `${setsStr} ${row.sets === 1 ? 'set' : 'sets'}`;
+    }
+    return out;
+  }, [distributionRows]);
+
+  const currentRadar = useMemo(
+    () => buildRadarGroupsFromLoad(report.muscleLoad),
+    [report.muscleLoad],
+  );
+  const previousRadar = useMemo(
+    () => buildRadarGroupsFromLoad(report.prevMuscleLoad),
+    [report.prevMuscleLoad],
+  );
 
   const maxBarValue = useMemo(
     () => Math.max(1, ...report.sixMonthBars.map((b) => b[metric])),
@@ -312,32 +370,46 @@ export function MonthlyReportView({
           )}
         </section>
 
-        {/* Muscle Distribution + Top Exercises */}
-        <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+        {/* Muscle Distribution + Radar + Top Exercises */}
+        <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-5">
           <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
             <Award className="w-4 h-4 text-cobalt" aria-hidden="true" />
             <span>Muscle Focus &amp; Top Lifts</span>
           </h3>
 
-          <div className="flex items-center gap-4">
-            <div className="w-32 shrink-0">
-              <BodyMap mode="volume" sex={bodyMapSex} values={normalizedMuscleMap} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-center">
+            <div className="flex justify-center">
+              <BodyMap
+                mode="volume"
+                size="default"
+                showViewToggle
+                sex={bodyMapSex}
+                values={normalizedMuscleMap}
+                valueLabels={muscleValueLabels}
+                selected={selectedMuscle ? [selectedMuscle] : undefined}
+                onSelectMuscle={(slug) =>
+                  setSelectedMuscle((prev) => (prev === slug ? null : slug))
+                }
+                className="w-full max-w-[300px]"
+              />
             </div>
-            <div className="flex-1 space-y-1.5 min-w-0">
-              {report.topMuscles.length === 0 ? (
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  No muscle volume recorded for this period yet. Logged sets light up all 21 muscles automatically.
-                </p>
-              ) : (
-                report.topMuscles.slice(0, 5).map((m) => (
-                  <div key={m.slug} className="flex items-center justify-between text-xs tabular-nums">
-                    <span className="text-foreground truncate">{MUSCLE_METADATA[m.slug].label}</span>
-                    <span className="font-semibold text-cobalt shrink-0">{m.sets} sets</span>
-                  </div>
-                ))
-              )}
-            </div>
+
+            <MuscleRadarChart
+              current={currentRadar}
+              previous={previousRadar}
+              currentLabel="Current Period"
+              previousLabel="Previous Period"
+            />
           </div>
+
+          <MuscleDistributionBars
+            rows={distributionRows.slice(0, 8)}
+            selected={selectedMuscle}
+            onSelectMuscle={(slug) =>
+              setSelectedMuscle((prev) => (prev === slug ? null : slug))
+            }
+            emptyMessage="No muscle volume recorded for this period yet. Logged sets light up all 21 muscles automatically."
+          />
 
           {report.topExercises.length > 0 ? (
             <div className="pt-2 border-t border-border/40 space-y-1">

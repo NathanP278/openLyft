@@ -310,12 +310,14 @@ export function BodyMap({
   const [geometry, setGeometry] = useState<SplitBodyGeometry | null>(() =>
     typeof window === 'undefined' ? null : peekSplitBodyPaths(),
   );
-  const [activeView, setActiveView] = useState<BodyMapView>(view);
+  const [viewOverride, setViewOverride] = useState<{
+    propView: BodyMapView;
+    chosen: BodyMapView;
+  } | null>(null);
   const [highlightedMuscle, setHighlightedMuscle] = useState<MuscleSlug | null>(null);
 
-  useEffect(() => {
-    setActiveView(view);
-  }, [view]);
+  const activeView =
+    viewOverride && viewOverride.propView === view ? viewOverride.chosen : view;
 
   useEffect(() => {
     if (geometry) return;
@@ -395,7 +397,7 @@ export function BodyMap({
                 key={opt.value}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setActiveView(opt.value)}
+                onClick={() => setViewOverride({ propView: view, chosen: opt.value })}
                 className={`touch-target rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                   active
                     ? 'liquid-pill-primary font-semibold'

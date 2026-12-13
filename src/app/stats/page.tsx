@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
@@ -19,12 +20,25 @@ import { MuscleRecoveryPanel } from '@/components/stats/muscle-recovery-panel';
 import { BodyMetricsPanel } from '@/components/stats/body-metrics-panel';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
+import type { BodyMapMode } from '@/components/muscles/body-map';
 import type { CatalogExercise } from '@/types/exercise';
 
 type StatsTab = 'reports' | 'recovery' | 'body';
 
-export default function StatsPage() {
-  const [tab, setTab] = useState<StatsTab>('reports');
+function StatsPageContent() {
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [tabOverride, setTabOverride] = useState<StatsTab | null>(null);
+  const tab: StatsTab =
+    tabOverride ??
+    (requestedTab === 'muscles' || requestedTab === 'recovery'
+      ? 'recovery'
+      : requestedTab === 'body'
+        ? 'body'
+        : 'reports');
+  const muscleInitialMode: BodyMapMode | undefined =
+    requestedTab === 'muscles' ? 'volume' : undefined;
+  const setTab = (next: StatsTab) => setTabOverride(next);
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [gymSheetOpen, setGymSheetOpen] = useState(false);
@@ -148,6 +162,7 @@ export default function StatsPage() {
               weeklyGoals={effectiveSettings.muscleWeeklyGoals}
               bodyMapSex={effectiveSettings.bodyMapSex}
               referenceNowMs={effectiveNowMs}
+              initialMode={muscleInitialMode}
             />
           ) : (
             <BodyMetricsPanel unit={effectiveSettings.weightUnit} />
@@ -167,5 +182,13 @@ export default function StatsPage() {
 
       <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
     </div>
+  );
+}
+
+export default function StatsPage() {
+  return (
+    <Suspense fallback={null}>
+      <StatsPageContent />
+    </Suspense>
   );
 }

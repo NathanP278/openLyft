@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CalendarCheck,
+  ChevronRight,
   Dumbbell,
   Play,
   Plus,
@@ -28,7 +29,12 @@ import { computeMuscleRecovery } from '@/lib/training/recovery';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { formatWeight, getTodayIsoDate } from '@/lib/units';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import {
+  computeLast7DaysStrip,
+  computeMuscleSetDistribution,
+} from '@/lib/muscles/distribution';
 import { BodyMap } from '@/components/muscles/body-map';
+import { SevenDayStrip } from '@/components/muscles/seven-day-strip';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { MuscleFocusDialog } from '@/components/workout/muscle-focus-dialog';
 import { useUiStore } from '@/stores/ui-store';
@@ -95,19 +101,45 @@ export default function HomePage() {
     return map;
   }, [catalog, customExercises]);
 
-  const heroMapValues = useMemo(() => {
+  const heroMusclePills = useMemo(() => {
     const source = activeDraft ?? nextRoutine;
-    if (!source) return {};
+    if (!source) return [];
     const load = computeRoutineMuscleLoad(source, catalogById);
-    const entries = Object.entries(load) as Array<[MuscleSlug, number]>;
-    const maxVal = entries.reduce((m, [, v]) => Math.max(m, v), 0);
-    if (maxVal <= 0) return {};
-    const out: Partial<Record<MuscleSlug, number>> = {};
-    for (const [slug, val] of entries) {
-      out[slug] = Math.min(1, val / Math.max(6, maxVal));
+    return (Object.entries(load) as Array<[MuscleSlug, number]>)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([slug]) => slug);
+  }, [activeDraft, nextRoutine, catalogById]);
+
+  const sevenDayStrip = useMemo(
+    () => computeLast7DaysStrip(workouts ?? [], todayIso, todayIso),
+    [workouts, todayIso],
+  );
+
+  const sevenDayStartIso = sevenDayStrip[0]?.dateIso ?? todayIso;
+
+  const last7Sessions = useMemo(
+    () =>
+      (workouts ?? []).filter(
+        (w) => w.date >= sevenDayStartIso && w.date <= todayIso,
+      ),
+    [workouts, sevenDayStartIso, todayIso],
+  );
+
+  const last7Distribution = useMemo(
+    () => computeMuscleSetDistribution(last7Sessions, catalogById),
+    [last7Sessions, catalogById],
+  );
+
+  const last7ValueLabels = useMemo(() => {
+    const out: Partial<Record<MuscleSlug, string>> = {};
+    for (const row of last7Distribution.rows) {
+      const n = Number.isInteger(row.sets) ? String(row.sets) : row.sets.toFixed(1);
+      out[row.slug] = `${n} ${row.sets === 1 ? 'set' : 'sets'}`;
     }
     return out;
-  }, [activeDraft, nextRoutine, catalogById]);
+  }, [last7Distribution.rows]);
 
   const trainedThisWeek = useMemo(() => {
     return (trainingDays ?? []).filter(
@@ -232,9 +264,9 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Next Up Hero Card */}
-      <section className="surface-glass-card rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-3 max-w-xl flex-1">
+      {/* Next Up Hero Card (Single-Column) */}
+      <section className="surface-glass-card rounded-3xl p-5 sm:p-7 space-y-3.5">
+        <div className="space-y-3 max-w-2xl">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full surface-glass-pill text-[11px] font-medium text-foreground">
             <Sparkles className="w-3 h-3 text-cobalt" aria-hidden="true" />
             <span>{activeDraft ? 'Session In Progress' : 'Next Up'}</span>
@@ -248,6 +280,18 @@ export default function HomePage() {
               <p className="text-sm text-muted-foreground tabular-nums">
                 {activeDraft.exercises.length} exercises · {countWorkingSets(activeDraft)} working sets logged
               </p>
+              {heroMusclePills.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {heroMusclePills.map((slug) => (
+                    <span
+                      key={slug}
+                      className="surface-glass-pill px-2.5 py-0.5 rounded-full text-[11px] font-medium text-foreground"
+                    >
+                      {MUSCLE_METADATA[slug].label}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <Link
                   href="/workout"
@@ -266,6 +310,18 @@ export default function HomePage() {
               <p className="text-sm text-muted-foreground leading-relaxed">
                 {nextRoutine.slots.map((s) => s.nameSnapshot).join(' · ')}
               </p>
+              {heroMusclePills.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {heroMusclePills.map((slug) => (
+                    <span
+                      key={slug}
+                      className="surface-glass-pill px-2.5 py-0.5 rounded-full text-[11px] font-medium text-foreground"
+                    >
+                      {MUSCLE_METADATA[slug].label}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
@@ -314,13 +370,38 @@ export default function HomePage() {
             </>
           )}
         </div>
+      </section>
 
-        <div className="w-full md:w-44 shrink-0 flex items-center justify-center">
+      {/* Last 7 Days Body Graph Card */}
+      <section className="surface-glass-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-foreground">Last 7 Days</h2>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {last7Sessions.length > 0
+                ? `${last7Sessions.length} ${last7Sessions.length === 1 ? 'session' : 'sessions'} · ${last7Distribution.totalWeightedSets} weighted sets`
+                : 'Log a workout to light up your 7-day muscle graph'}
+            </p>
+          </div>
+          <Link
+            href="/stats?tab=muscles"
+            className="touch-target inline-flex items-center gap-1 px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-medium text-foreground shrink-0"
+          >
+            <span>Muscle Stats</span>
+            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <SevenDayStrip days={sevenDayStrip} className="max-w-md mx-auto" />
+
+        <div className="flex justify-center">
           <BodyMap
             mode="volume"
+            size="hero"
             sex={effectiveSettings.bodyMapSex}
-            values={heroMapValues}
-            className="w-full max-w-[180px]"
+            values={last7Distribution.mapValues}
+            valueLabels={last7ValueLabels}
+            className="w-full max-w-[340px]"
           />
         </div>
       </section>

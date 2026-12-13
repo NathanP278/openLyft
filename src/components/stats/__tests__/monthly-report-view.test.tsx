@@ -95,6 +95,30 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(screen.getAllByText(/1280 kg/i).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('renders MuscleRadarChart (6 axes) and MuscleDistributionBars cleanly even when previous period has 0 sessions', () => {
+    const { container } = render(
+      <MonthlyReportView
+        sessions={SESSIONS}
+        catalogById={CATALOG_MAP}
+        unit="kg"
+        bodyMapSex="male"
+        onInspectExercise={vi.fn()}
+      />,
+    );
+
+    // 2026-12 has 0 sessions in previous month (2026-11)
+    const radarSvg = screen.getByRole('img', { name: /muscle distribution radar/i });
+    for (const axis of ['Back', 'Chest', 'Core', 'Shoulders', 'Arms', 'Legs']) {
+      expect(radarSvg.textContent).toContain(axis);
+    }
+    expect(screen.getByText('Completed Sets')).toBeInTheDocument();
+
+    const currentPoly = container.querySelector('[data-testid="radar-polygon-current"]');
+    expect(currentPoly).not.toBeNull();
+    expect(currentPoly?.getAttribute('points')).not.toContain('NaN');
+    expect(container.querySelector('[data-testid="radar-polygon-previous"]')).toBeNull();
+  });
+
   it('gates ExerciseContextStrip behind progression and equipmentMath modules and renders target + DP plates when enabled', () => {
     const cfg: ExerciseConfig = {
       id: 'barbell-bench-press',

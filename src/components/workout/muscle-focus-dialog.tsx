@@ -74,9 +74,11 @@ export function MuscleFocusDialog({
           </button>
         </div>
 
-        <div className="max-w-xs mx-auto">
+        <div className="w-full max-w-[320px] mx-auto">
           <BodyMap
             mode="volume"
+            size="default"
+            showViewToggle
             sex={bodyMapSex}
             values={Object.fromEntries(selectedMuscles.map((m) => [m, 1]))}
             selected={selectedMuscles}
