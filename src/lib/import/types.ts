@@ -183,20 +183,46 @@ export function parseDurationSeconds(raw: string | undefined | null): number {
   return total;
 }
 
-export function detectCsvDelimiter(firstLine: string): string {
-  const commas = (firstLine.match(/,/g) ?? []).length;
-  const semicolons = (firstLine.match(/;/g) ?? []).length;
-  const tabs = (firstLine.match(/\t/g) ?? []).length;
+export function detectCsvDelimiter(rawText: string): ',' | ';' | '\t' {
+  const text = rawText.replace(/^\uFEFF/, '');
+  let commas = 0;
+  let semicolons = 0;
+  let tabs = 0;
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') i++;
+        else inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === '\r' || ch === '\n') {
+      if (commas > 0 || semicolons > 0 || tabs > 0) break;
+    } else if (ch === ',') {
+      commas++;
+    } else if (ch === ';') {
+      semicolons++;
+    } else if (ch === '\t') {
+      tabs++;
+    }
+  }
+
   if (semicolons > commas && semicolons >= tabs) return ';';
   if (tabs > commas && tabs > semicolons) return '\t';
   return ',';
 }
 
-export function parseCsvRows(rawText: string, forcedDelimiter?: string): string[][] {
+export function parseDelimitedRows(
+  rawText: string,
+  forcedDelimiter?: ',' | ';' | '\t' | string,
+): string[][] {
   const text = rawText.replace(/^\uFEFF/, '');
-  const firstNewline = text.indexOf('\n');
-  const firstLine = firstNewline >= 0 ? text.slice(0, firstNewline) : text;
-  const delimiter = forcedDelimiter ?? detectCsvDelimiter(firstLine);
+  const delimiter = forcedDelimiter ?? detectCsvDelimiter(text);
 
   const rows: string[][] = [];
   let row: string[] = [];
@@ -243,6 +269,10 @@ export function parseCsvRows(rawText: string, forcedDelimiter?: string): string[
   row.push(cell);
   if (row.some((c) => c.trim().length > 0)) rows.push(row);
   return rows;
+}
+
+export function parseCsvRows(rawText: string, forcedDelimiter?: string): string[][] {
+  return parseDelimitedRows(rawText, forcedDelimiter);
 }
 
 export function computeWorkoutFingerprint(

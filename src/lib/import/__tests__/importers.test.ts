@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { db } from '@/lib/db/openlyft-db';
 import { detectAndParseImport, commitImportPreview } from '@/lib/import/commit-import';
 import { clearRememberedMappings } from '@/lib/import/exercise-matcher';
+import { parseCsvNumber } from '@/lib/import/types';
 import type { CatalogExercise } from '@/types/exercise';
 
 const MOCK_CATALOG: CatalogExercise[] = [
@@ -232,5 +233,124 @@ describe('multi-app workout importers', () => {
     await commitImportPreview(preview, { [key]: 'custom' }, MOCK_CATALOG);
     const rePreview = detectAndParseImport({ fileName: 'strong.csv', text: strongCsv }, MOCK_CATALOG);
     expect(rePreview.exerciseMatches[0].matchedExerciseId).toBeNull();
+  });
+
+  it('hardens parseHevyCsv: splits non-contiguous repeats, sorts set_index, handles BOM, decimal commas, and distance_miles', () => {
+    const csv =
+      '\uFEFF' +
+      [
+        'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_miles,duration_seconds,rpe',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Bench Press (Barbell),2,,2,normal,"82,5",6,,,8',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Bench Press (Barbell),2,,0,warmup,60,8,,,',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Bench Press (Barbell),2,,1,normal,80,8,,,7.5',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Barbell Row,2,,0,normal,70,10,,,',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Bench Press (Barbell),,,0,normal,75,10,,,',
+        'Full Body,12 Dec 2026 09:00,12 Dec 2026 10:00,,Treadmill Run,,,0,normal,,,1.5,600,',
+      ].join('\n');
+
+    const preview = detectAndParseImport({ fileName: 'hevy.csv', text: csv }, MOCK_CATALOG);
+    expect(preview.format).toBe('hevy-csv');
+    expect(preview.workouts).toHaveLength(1);
+    const exercises = preview.workouts[0].exercises;
+    expect(exercises.map((e) => e.sourceName)).toEqual([
+      'Bench Press (Barbell)',
+      'Barbell Row',
+      'Bench Press (Barbell)',
+      'Treadmill Run',
+    ]);
+    // Sets sorted by numeric set_index: 0 (60kg), 1 (80kg), 2 (82.5kg)
+    expect(exercises[0].sets.map((s) => s.weightKg)).toEqual([60, 80, 82.5]);
+    expect(exercises[0].sets[0].phase).toBe('warmup');
+    expect(exercises[0].supersetGroupId).toBe('ss_2');
+    expect(exercises[1].supersetGroupId).toBe('ss_2');
+    expect(exercises[2].supersetGroupId).toBeNull();
+    expect(exercises[3].sets[0].distanceM).toBe(2414);
+    expect(exercises[3].sets[0].durationSec).toBe(600);
+  });
+
+  it('hardens parseHevyText: splits multi-workout pastes and parses timed, distance, BW+load, and tag sets', () => {
+    const text = [
+      'Morning Push',
+      '10 Dec 2026, 09:00',
+      '',
+      'Bench Press (Barbell)',
+      'Set 1: 60 kg x 8 [Warmup]',
+      'Set 2: 80 kg x 5 [Drop]',
+      'Pull Up',
+      'Set 1: BW + 15 kg x 8 [Failure]',
+      'Plank',
+      'Set 1: 45s',
+      'Set 2: 1m 30s',
+      'Set 3: 01:30',
+      'Running',
+      'Set 1: 2.5 km',
+      'Set 2: 1.2 mi',
+      'Set 3: 500 m',
+      '',
+      'Evening Legs',
+      '11 Dec 2026, 18:00',
+      '',
+      'Barbell Row',
+      'Set 1: 70 kg x 10',
+    ].join('\n');
+
+    const preview = detectAndParseImport({ fileName: 'hevy-multi.txt', text }, MOCK_CATALOG);
+    expect(preview.format).toBe('hevy-text');
+    expect(preview.workouts).toHaveLength(2);
+    expect(preview.workouts[0].name).toBe('Morning Push');
+    expect(preview.workouts[0].date).toBe('2026-12-10');
+    expect(preview.workouts[1].name).toBe('Evening Legs');
+    expect(preview.workouts[1].date).toBe('2026-12-11');
+
+    const [bench, pullup, plank, run] = preview.workouts[0].exercises;
+    expect(bench.sets[0].phase).toBe('warmup');
+    expect(bench.sets[1].type).toBe('drop');
+    expect(pullup.sets[0].weightKg).toBe(15);
+    expect(pullup.sets[0].reps).toBe(8);
+    expect(pullup.sets[0].type).toBe('failure');
+    expect(plank.sets.map((s) => s.durationSec)).toEqual([45, 90, 90]);
+    expect(run.sets.map((s) => s.distanceM)).toEqual([2500, 1931, 500]);
+  });
+
+  it('hardens parseStrongCsv (Weight Unit / Distance Unit / W,D,F / RPE) and parseFitNotesCsv (Comment, Distance, Time)', () => {
+    const strongCsv = [
+      'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Weight Unit,Reps,Distance,Distance Unit,Seconds,Notes,Workout Notes,RPE',
+      '2026-12-10 08:00:00,Mixed Units,50m,Barbell Bench Press,W,135,lbs,5,0,,0,Easy,Felt good,',
+      '2026-12-10 08:00:00,Mixed Units,50m,Barbell Bench Press,1,100,kg,5,0,,0,,Felt good,8.5',
+      '2026-12-10 08:00:00,Mixed Units,50m,Barbell Bench Press,D,80,kg,8,0,,0,,Felt good,',
+      '2026-12-10 08:00:00,Mixed Units,50m,Barbell Bench Press,F,60,kg,12,0,,0,,Felt good,10',
+      '2026-12-10 08:00:00,Mixed Units,50m,Sled Push,1,50,kg,1,0.5,mi,90,,Felt good,',
+    ].join('\n');
+
+    const strongPreview = detectAndParseImport({ fileName: 'strong.csv', text: strongCsv }, MOCK_CATALOG);
+    expect(strongPreview.format).toBe('strong-csv');
+    const benchSets = strongPreview.workouts[0].exercises[0].sets;
+    expect(benchSets[0].phase).toBe('warmup');
+    expect(benchSets[0].weightKg).toBeCloseTo(61.23, 1);
+    expect(benchSets[1].weightKg).toBe(100);
+    expect(benchSets[1].rir).toBe(1.5);
+    expect(benchSets[2].type).toBe('drop');
+    expect(benchSets[3].type).toBe('failure');
+    expect(benchSets[3].rir).toBe(0);
+    expect(strongPreview.workouts[0].exercises[1].sets[0].distanceM).toBe(805);
+    expect(strongPreview.workouts[0].exercises[1].sets[0].durationSec).toBe(90);
+
+    const fitnotesCsv = [
+      'Date,Exercise,Category,Weight (kgs),Reps,Distance,Distance Unit,Time,Comment',
+      '2026-12-11,Rowing,Cardio,0,1,2.5,km,08:30,Steady state',
+    ].join('\n');
+    const fnPreview = detectAndParseImport({ fileName: 'fitnotes.csv', text: fitnotesCsv }, MOCK_CATALOG);
+    expect(fnPreview.format).toBe('fitnotes-csv');
+    const fnSet = fnPreview.workouts[0].exercises[0].sets[0];
+    expect(fnSet.distanceM).toBe(2500);
+    expect(fnSet.durationSec).toBe(510);
+    expect(fnSet.note).toBe('Steady state');
+  });
+
+  it('parses EU thousands+decimal, decimal comma, and US thousands in parseCsvNumber', () => {
+    expect(parseCsvNumber('1.250,5')).toBe(1250.5);
+    expect(parseCsvNumber('82,5')).toBe(82.5);
+    expect(parseCsvNumber('2,25')).toBe(2.25);
+    expect(parseCsvNumber('1,250')).toBe(1250);
   });
 });

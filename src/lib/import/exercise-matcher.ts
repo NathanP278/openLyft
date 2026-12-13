@@ -3,12 +3,65 @@ import type { ExerciseMatchCandidate, ImportedWorkout } from './types';
 
 const REMEMBERED_MAPPINGS_KEY = 'openlyft_import_mappings_v1';
 
+const ABBREVIATION_EXPANSIONS: Record<string, string> = {
+  db: 'dumbbell',
+  bb: 'barbell',
+  kb: 'kettlebell',
+  bw: 'bodyweight',
+  ohp: 'overhead press',
+  rdl: 'romanian deadlift',
+  sldl: 'stiff leg deadlift',
+};
+
+const EQUIPMENT_SUFFIXES = new Set([
+  'barbell',
+  'bb',
+  'dumbbell',
+  'db',
+  'cable',
+  'machine',
+  'smith',
+  'smith machine',
+  'kettlebell',
+  'kb',
+  'bodyweight',
+  'bw',
+  'band',
+  'resistance band',
+  'ez bar',
+  'trap bar',
+  'plate',
+  'sled',
+  'leverage',
+  'suspension',
+  'trx',
+  'medicine ball',
+]);
+
 export function normalizeExerciseKey(raw: string): string {
-  return raw
+  const base = raw
     .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+  if (!base) return '';
+  return base
+    .split(' ')
+    .map((tok) => ABBREVIATION_EXPANSIONS[tok] ?? tok)
+    .join(' ');
+}
+
+export function invertEquipmentName(raw: string): string {
+  const trimmed = raw.trim();
+  const parenMatch = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(trimmed);
+  if (parenMatch) {
+    const body = parenMatch[1].trim();
+    const inside = parenMatch[2].trim().toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+    if (EQUIPMENT_SUFFIXES.has(inside)) {
+      return normalizeExerciseKey(`${parenMatch[2]} ${body}`);
+    }
+  }
+  return normalizeExerciseKey(trimmed);
 }
 
 export function buildSourceKey(sourceName: string, sourceId?: string): string {
@@ -91,9 +144,15 @@ export function buildExerciseMatches(
     const names = [ex.name, ...(ex.aliases ?? [])];
     for (const n of names) {
       const norm = normalizeExerciseKey(n);
-      if (!norm) continue;
-      if (!byNormalizedName.has(norm)) byNormalizedName.set(norm, ex);
-      normalizedEntries.push({ key: norm, ex });
+      if (norm) {
+        if (!byNormalizedName.has(norm)) byNormalizedName.set(norm, ex);
+        normalizedEntries.push({ key: norm, ex });
+      }
+      const inverted = invertEquipmentName(n);
+      if (inverted && inverted !== norm) {
+        if (!byNormalizedName.has(inverted)) byNormalizedName.set(inverted, ex);
+        normalizedEntries.push({ key: inverted, ex });
+      }
     }
   }
 
@@ -131,19 +190,25 @@ export function buildExerciseMatches(
       }
 
       const normName = normalizeExerciseKey(ex.sourceName);
-      if (!matched && normName) {
-        const exact = byNormalizedName.get(normName);
+      const invertedName = invertEquipmentName(ex.sourceName);
+      if (!matched && (normName || invertedName)) {
+        const exact =
+          (normName ? byNormalizedName.get(normName) : undefined) ??
+          (invertedName ? byNormalizedName.get(invertedName) : undefined);
         if (exact) {
           matched = exact;
           confidence = 'exact';
         }
       }
 
-      if (!matched && normName) {
+      if (!matched && (normName || invertedName)) {
         let bestScore = 0;
         let bestEx: CatalogExercise | null = null;
         for (const entry of normalizedEntries) {
-          const score = tokenJaccard(normName, entry.key);
+          const score = Math.max(
+            normName ? tokenJaccard(normName, entry.key) : 0,
+            invertedName && invertedName !== normName ? tokenJaccard(invertedName, entry.key) : 0,
+          );
           if (score > bestScore) {
             bestScore = score;
             bestEx = entry.ex;

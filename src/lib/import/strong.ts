@@ -38,8 +38,10 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
   const exCol = findCol(headers, ['exercise name']);
   const setOrderCol = findCol(headers, ['set order']);
   const weightCol = findCol(headers, ['weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)']);
+  const weightUnitCol = findCol(headers, ['weight unit']);
   const repsCol = findCol(headers, ['reps']);
-  const distCol = findCol(headers, ['distance', 'distance (km)', 'distance (mi)']);
+  const distCol = findCol(headers, ['distance', 'distance (km)', 'distance (mi)', 'distance (m)']);
+  const distUnitCol = findCol(headers, ['distance unit']);
   const secCol = findCol(headers, ['seconds', 'duration (sec)']);
   const noteCol = findCol(headers, ['notes']);
   const workoutNoteCol = findCol(headers, ['workout notes']);
@@ -47,7 +49,7 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
 
   const weightHeader = weightCol >= 0 ? headers[weightCol].toLowerCase() : '';
   const distHeader = distCol >= 0 ? headers[distCol].toLowerCase() : '';
-  const isLbs =
+  const defaultIsLbs =
     weightHeader.includes('lb') ||
     (!weightHeader.includes('kg') && /\blbs?\b|_lb/i.test(fileName));
 
@@ -97,8 +99,12 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
       bucket.workout.exercises.push(ex);
     }
 
+    const rowWeightUnit = get(r, weightUnitCol).toLowerCase();
+    const rowIsLbs = rowWeightUnit
+      ? rowWeightUnit.startsWith('lb')
+      : defaultIsLbs;
     const rawW = parseCsvNumber(get(r, weightCol));
-    const weightKg = rawW != null ? round2(isLbs ? lbToKg(rawW) : rawW) : null;
+    const weightKg = rawW != null ? round2(rowIsLbs ? lbToKg(rawW) : rawW) : null;
     const reps = parseCsvNumber(get(r, repsCol));
     const seconds = parseCsvNumber(get(r, secCol));
     const dist = parseCsvNumber(get(r, distCol));
@@ -108,11 +114,16 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
     const type: ImportedSet['type'] =
       setOrder === 'D' ? 'drop' : setOrder === 'F' ? 'failure' : 'normal';
 
+    const rowDistUnit = get(r, distUnitCol).toLowerCase();
     let distanceM: number | null = null;
     if (dist != null && dist > 0) {
-      if (distHeader.includes('km')) distanceM = Math.round(dist * 1000);
-      else if (distHeader.includes('mi')) distanceM = Math.round(dist * 1609.344);
-      else distanceM = Math.round(dist);
+      if (rowDistUnit.startsWith('km') || (!rowDistUnit && distHeader.includes('km'))) {
+        distanceM = Math.round(dist * 1000);
+      } else if (rowDistUnit.startsWith('mi') || (!rowDistUnit && distHeader.includes('mi'))) {
+        distanceM = Math.round(dist * 1609.344);
+      } else {
+        distanceM = Math.round(dist);
+      }
     }
 
     ex.sets.push({
