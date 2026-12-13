@@ -139,3 +139,29 @@ export interface TrainingDaySummary {
   sessionNames: string[];
   updatedAt: number;
 }
+
+export interface ExercisePinnedNote {
+  exerciseId: string;
+  note: string;
+  updatedAt: number;
+}
+
+export type ProgressPhotoPose = 'front' | 'side' | 'back';
+
+export interface ProgressPhotoRecord {
+  id: string;
+  date: string; // 'YYYY-MM-DD'
+  pose: ProgressPhotoPose;
+  blob: Blob;
+  mimeType: 'image/webp' | 'image/jpeg';
+  width: number;
+  height: number;
+  note?: string;
+  createdAt: number;
+}
+
+export interface RestDayEntry {
+  date: string; // 'YYYY-MM-DD'
+  note?: string;
+  updatedAt: number;
+}

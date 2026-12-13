@@ -5,6 +5,9 @@ import type {
   Routine,
   RoutineFolder,
   TrainingDaySummary,
+  ExercisePinnedNote,
+  ProgressPhotoRecord,
+  RestDayEntry,
 } from '@/types/workout';
 import type {
   CatalogExercise,
@@ -58,10 +61,13 @@ export class OpenLyftDB extends Dexie {
   userSettings!: Table<UserSettings, string>;
   trainingDays!: Table<TrainingDaySummary, string>;
   tombstones!: Table<SyncTombstone, string>;
+  exerciseNotes!: Table<ExercisePinnedNote, string>;
+  progressPhotos!: Table<ProgressPhotoRecord, string>;
+  restDays!: Table<RestDayEntry, string>;
 
   constructor() {
     super('openLyftDB');
-    this.version(1).stores({
+    const v1Stores = {
       workouts: 'id, date, startedAt, routineId, updatedAt',
       activeWorkout: 'id',
       routines: 'id, folderId, order, updatedAt',
@@ -74,6 +80,14 @@ export class OpenLyftDB extends Dexie {
       userSettings: 'id, updatedAt',
       trainingDays: 'id, date, updatedAt',
       tombstones: 'id, tableName, deletedAt',
+    };
+    this.version(1).stores(v1Stores);
+    this.version(2).stores({
+      ...v1Stores,
+      bodyMeasurements: 'id, date, recordedAt, updatedAt',
+      exerciseNotes: 'exerciseId, updatedAt',
+      progressPhotos: 'id, date, pose, createdAt',
+      restDays: 'date, updatedAt',
     });
     this.use(createCentralSyncMiddleware(() => this));
   }

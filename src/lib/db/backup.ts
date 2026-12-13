@@ -227,11 +227,15 @@ export const WeightLogEntrySchema = z.object({
 export const BodyMeasurementEntrySchema = z.object({
   id: z.string(),
   date: z.string(),
+  recordedAt: z.number().optional(),
+  unit: z.enum(['cm', 'in']).optional(),
+  values: z.record(z.string(), z.number()).optional(),
   bodyFatPct: optNum,
   neckCm: optNum,
   shouldersCm: optNum,
   chestCm: optNum,
   waistCm: optNum,
+  abdomenCm: optNum,
   hipsCm: optNum,
   bicepLeftCm: optNum,
   bicepRightCm: optNum,
@@ -243,6 +247,18 @@ export const BodyMeasurementEntrySchema = z.object({
   calfRightCm: optNum,
   note: optStr,
   createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+export const ExercisePinnedNoteSchema = z.object({
+  exerciseId: z.string(),
+  note: z.string(),
+  updatedAt: z.number(),
+});
+
+export const RestDayEntrySchema = z.object({
+  date: z.string(),
+  note: z.string().optional(),
   updatedAt: z.number(),
 });
 
@@ -276,6 +292,7 @@ export const UserSettingsSchema = z.object({
   bodyMapSex: z.enum(['male', 'female']),
   audioRespectSilentSwitch: z.boolean(),
   wakeLockEnabled: z.boolean(),
+  smartSupersetScroll: z.boolean().optional(),
   suiteBridge: z.object({
     enabled: z.boolean(),
     syncWeight: z.boolean(),
@@ -328,7 +345,11 @@ export const CentralTablesSyncSchema = z.object({
 export const OpenLyftBackupSchema = z.object({
   version: z.literal(1),
   exportedAt: z.number(),
-  tables: z.object(SYNC_TABLES_SHAPE),
+  tables: z.object({
+    ...SYNC_TABLES_SHAPE,
+    exerciseNotes: z.array(ExercisePinnedNoteSchema).optional().default([]),
+    restDays: z.array(RestDayEntrySchema).optional().default([]),
+  }),
 });
 
 export type OpenLyftBackup = z.infer<typeof OpenLyftBackupSchema>;
@@ -369,12 +390,20 @@ async function applyTable<T extends { id: string; updatedAt: number }>(
 
 export async function exportBackupJson(): Promise<string> {
   const syncTables = SYNC_TABLE_NAMES.map((k) => db[k]);
-  const rows = await db.transaction('r', syncTables, () =>
-    Promise.all(syncTables.map((t) => t.toArray()))
-  );
-  const tables = Object.fromEntries(
-    SYNC_TABLE_NAMES.map((k, idx) => [k, rows[idx]])
-  ) as OpenLyftBackup['tables'];
+  const allReadTables = [...syncTables, db.exerciseNotes, db.restDays];
+  const [syncRows, exerciseNotes, restDays] = await db.transaction('r', allReadTables, async () => {
+    const base = await Promise.all(syncTables.map((t) => t.toArray()));
+    const notes = await db.exerciseNotes.toArray();
+    const rests = await db.restDays.toArray();
+    return [base, notes, rests] as const;
+  });
+  const tables = {
+    ...(Object.fromEntries(
+      SYNC_TABLE_NAMES.map((k, idx) => [k, syncRows[idx]]),
+    ) as Record<SyncTableName, unknown[]>),
+    exerciseNotes,
+    restDays,
+  } as OpenLyftBackup['tables'];
   const payload: OpenLyftBackup = { version: 1, exportedAt: Date.now(), tables };
   return JSON.stringify(payload, null, 2);
 }
@@ -394,7 +423,12 @@ export async function importBackupJson(
   const validated = OpenLyftBackupSchema.parse(parsed);
   const t = validated.tables;
   const counts = Object.fromEntries(SYNC_TABLE_NAMES.map((k) => [k, 0])) as Record<SyncTableName, number>;
-  const allTables = [...SYNC_TABLE_NAMES.map((k) => db[k]), db.tombstones];
+  const allTables = [
+    ...SYNC_TABLE_NAMES.map((k) => db[k]),
+    db.tombstones,
+    db.exerciseNotes,
+    db.restDays,
+  ];
 
   await runWithoutCentralSyncEcho(() =>
     db.transaction('rw', allTables, async () => {
@@ -407,6 +441,28 @@ export async function importBackupJson(
             counts[name] = await applyTable(name, tbl, t[name] as Array<{ id: string; updatedAt: number }>, mode);
           })
       );
+      if (t.exerciseNotes.length > 0) {
+        if (mode === 'replace') {
+          await db.exerciseNotes.bulkPut(t.exerciseNotes);
+        } else {
+          const existingNotes = await db.exerciseNotes.bulkGet(t.exerciseNotes.map((n) => n.exerciseId));
+          const toPutNotes = t.exerciseNotes.filter(
+            (n, i) => !existingNotes[i] || n.updatedAt >= existingNotes[i]!.updatedAt,
+          );
+          if (toPutNotes.length > 0) await db.exerciseNotes.bulkPut(toPutNotes);
+        }
+      }
+      if (t.restDays.length > 0) {
+        if (mode === 'replace') {
+          await db.restDays.bulkPut(t.restDays);
+        } else {
+          const existingRests = await db.restDays.bulkGet(t.restDays.map((r) => r.date));
+          const toPutRests = t.restDays.filter(
+            (r, i) => !existingRests[i] || r.updatedAt >= existingRests[i]!.updatedAt,
+          );
+          if (toPutRests.length > 0) await db.restDays.bulkPut(toPutRests);
+        }
+      }
     })
   );
 

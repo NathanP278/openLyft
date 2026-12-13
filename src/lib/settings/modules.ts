@@ -128,6 +128,7 @@ export function createDefaultUserSettings(now: number = Date.now()): UserSetting
     bodyMapSex: 'male',
     audioRespectSilentSwitch: true,
     wakeLockEnabled: true,
+    smartSupersetScroll: true,
     suiteBridge: {
       enabled: true,
       syncWeight: true,

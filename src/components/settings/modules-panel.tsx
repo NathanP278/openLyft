@@ -350,6 +350,20 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
               }
             />
           </div>
+
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Smart Superset Scrolling</div>
+              <div className="text-xs text-muted-foreground">Auto-scroll to the next exercise in a superset after completing a set</div>
+            </div>
+            <GlassSwitch
+              ariaLabel="Smart Superset Scrolling"
+              checked={settings.smartSupersetScroll ?? true}
+              onChange={() =>
+                void updateSettings({ smartSupersetScroll: !(settings.smartSupersetScroll ?? true) })
+              }
+            />
+          </div>
         </div>
 
         {pushState.supported && (
