@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
+  getBodyBaseArtUrl,
   INERT_BODY_PARTS,
   MUSCLES_21,
   MUSCLE_METADATA,
@@ -16,19 +17,22 @@ import {
 
 export type BodyMapMode = 'volume' | 'recovery' | 'untrained';
 export type BodyMapView = 'both' | 'front' | 'back';
+export type BodyMapSize = 'mini' | 'compact' | 'default' | 'hero';
 
 export interface BodyMapProps {
   /**
    * Shading semantic mode:
-   * - `volume`: Cobalt intensity scale (`0` = unworked base, `1` = peak volume).
-   * - `recovery`: Readiness/fatigue scale (`0` = fresh/ready Emerald, `0.5` = recovering Amber, `1` = fatigued Coral).
-   *   Muscles omitted (`undefined`) from `values` stay neutral base fill.
-   * - `untrained`: Overdue heat scale (`0` = recently trained base, `1` = most overdue Amber -> Violet).
+   * - `volume`: Electric-blue intensity scale (`0` = unworked, `1` = peak volume).
+   * - `recovery`: Readiness/fatigue scale (`0` = fresh Emerald, `0.5` = recovering Amber, `1` = fatigued Coral).
+   * - `untrained`: Overdue heat scale (`0` = recently trained, `1` = most overdue Amber -> Violet).
    */
   mode: BodyMapMode;
   values: Partial<Record<MuscleSlug, number>>;
   sex?: BodySex;
   view?: BodyMapView;
+  size?: BodyMapSize;
+  showViewToggle?: boolean;
+  valueLabels?: Partial<Record<MuscleSlug, string>>;
   selected?: MuscleSlug[];
   onSelectMuscle?: (slug: MuscleSlug) => void;
   className?: string;
@@ -41,28 +45,45 @@ interface MuscleFillResult {
 
 const ROOT_TOKENS: CSSProperties = {
   '--bm-base': 'color-mix(in srgb, var(--muted-foreground) 22%, transparent)',
-  '--bm-inert': 'color-mix(in srgb, var(--muted-foreground) 13%, transparent)',
-  '--bm-stroke': 'color-mix(in srgb, var(--foreground) 18%, transparent)',
+  '--bm-inert': 'color-mix(in srgb, var(--muted-foreground) 15%, transparent)',
+  '--bm-stroke': 'color-mix(in srgb, var(--foreground) 16%, transparent)',
   '--bm-selected-stroke': 'var(--foreground)',
-  '--bm-selected-glow': 'color-mix(in srgb, var(--accent-cobalt, #6c8eff) 55%, transparent)',
+  '--bm-selected-glow': 'color-mix(in srgb, var(--accent-cobalt, #0080ff) 55%, transparent)',
 } as CSSProperties;
+
+const SIZE_HEIGHT_CLASS: Record<BodyMapSize, string> = {
+  mini: 'h-11',
+  compact: 'h-48',
+  default: 'h-60',
+  hero: 'h-64 sm:h-72',
+};
+
+const VIEW_OPTIONS: readonly { value: BodyMapView; label: string }[] = [
+  { value: 'both', label: 'Both' },
+  { value: 'front', label: 'Front' },
+  { value: 'back', label: 'Back' },
+];
 
 function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function resolveMuscleFill(mode: BodyMapMode, rawValue: number | undefined): MuscleFillResult {
+function resolveMuscleFill(
+  mode: BodyMapMode,
+  rawValue: number | undefined,
+  fallbackFill: string,
+): MuscleFillResult {
   if (rawValue === undefined || !Number.isFinite(rawValue)) {
-    return { fill: 'var(--bm-base)', intensity: 0 };
+    return { fill: fallbackFill, intensity: 0 };
   }
 
   const intensity = clampUnit(rawValue);
 
   if (mode === 'volume') {
-    if (intensity <= 0) return { fill: 'var(--bm-base)', intensity: 0 };
-    const pct = Math.round(24 + intensity * 72);
+    if (intensity <= 0) return { fill: fallbackFill, intensity: 0 };
+    const pct = Math.round(35 + intensity * 57);
     return {
-      fill: `color-mix(in srgb, var(--accent-cobalt, #6c8eff) ${pct}%, transparent)`,
+      fill: `color-mix(in srgb, var(--accent-cobalt, #0080ff) ${pct}%, transparent)`,
       intensity,
     };
   }
@@ -90,7 +111,7 @@ function resolveMuscleFill(mode: BodyMapMode, rawValue: number | undefined): Mus
   }
 
   // mode === 'untrained'
-  if (intensity <= 0) return { fill: 'var(--bm-base)', intensity: 0 };
+  if (intensity <= 0) return { fill: fallbackFill, intensity: 0 };
   if (intensity < 0.6) {
     const pct = Math.round(28 + (intensity / 0.6) * 52);
     return {
@@ -106,30 +127,42 @@ function resolveMuscleFill(mode: BodyMapMode, rawValue: number | undefined): Mus
 }
 
 interface BodyViewSvgProps {
+  sex: BodySex;
   side: BodySide;
   viewData: SplitBodyView;
   mode: BodyMapMode;
+  size: BodyMapSize;
   values: Partial<Record<MuscleSlug, number>>;
   selectedSet: ReadonlySet<MuscleSlug>;
   silentSlugs?: ReadonlySet<MuscleSlug>;
   onSelectMuscle?: (slug: MuscleSlug) => void;
+  onHighlightMuscle?: (slug: MuscleSlug) => void;
 }
 
 function BodyViewSvg({
+  sex,
   side,
   viewData,
   mode,
+  size,
   values,
   selectedSet,
   silentSlugs,
   onSelectMuscle,
+  onHighlightMuscle,
 }: BodyViewSvgProps) {
-  const interactive = Boolean(onSelectMuscle);
+  const [imgFailed, setImgFailed] = useState(false);
+  const rawId = useId();
+  const clipId = `bm-clip-${sex}-${side}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const isMini = size === 'mini';
+  const interactive = !isMini && Boolean(onSelectMuscle);
+  const unworkedFill = imgFailed ? 'var(--bm-base)' : 'transparent';
 
   const handleKeyDown = (event: KeyboardEvent<SVGGElement>, slug: MuscleSlug) => {
-    if (!onSelectMuscle) return;
+    if (!interactive || !onSelectMuscle) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (event.key === ' ') event.preventDefault();
+    onHighlightMuscle?.(slug);
     onSelectMuscle(slug);
   };
 
@@ -139,8 +172,24 @@ function BodyViewSvg({
       viewBox={viewData.vb}
       role={interactive ? 'group' : 'img'}
       aria-label={side === 'front' ? 'Front muscle map' : 'Back muscle map'}
-      className="h-full w-full max-h-full select-none overflow-visible"
+      className="bm-svg h-full w-auto max-h-full max-w-full justify-self-center select-none overflow-visible"
     >
+      <defs>
+        <clipPath id={clipId}>
+          {INERT_BODY_PARTS.map((part) =>
+            (viewData.inert[part] ?? []).map((d, index) => (
+              <path key={`clip-inert-${part}-${index}`} d={d} />
+            )),
+          )}
+          {MUSCLES_21.map((slug) =>
+            (viewData.p[slug] ?? []).map((d, index) => (
+              <path key={`clip-m-${slug}-${index}`} d={d} />
+            )),
+          )}
+        </clipPath>
+      </defs>
+
+      {/* Silhouette fallback rendered immediately while WebP loads or in headless/jsdom */}
       <g data-body-inert="true" aria-hidden="true">
         {INERT_BODY_PARTS.map((part) => {
           const paths = viewData.inert[part];
@@ -156,57 +205,92 @@ function BodyViewSvg({
             />
           ));
         })}
+        {MUSCLES_21.map((slug) =>
+          (viewData.p[slug] ?? []).map((d, index) => (
+            <path
+              key={`fallback-${slug}-${index}`}
+              d={d}
+              fill="var(--bm-base)"
+              stroke="none"
+            />
+          )),
+        )}
       </g>
 
-      {MUSCLES_21.map((slug) => {
-        const paths = viewData.p[slug];
-        if (!paths?.length) return null;
+      {!imgFailed ? (
+        <image
+          href={getBodyBaseArtUrl(sex, side)}
+          x="0"
+          y="0"
+          width="600"
+          height="1200"
+          preserveAspectRatio="xMidYMid meet"
+          clipPath={`url(#${clipId})`}
+          style={{ filter: 'var(--bm-base-filter)', pointerEvents: 'none' }}
+          onError={() => setImgFailed(true)}
+        />
+      ) : null}
 
-        const label = MUSCLE_METADATA[slug].label;
-        const { fill, intensity } = resolveMuscleFill(mode, values[slug]);
-        const isSelected = selectedSet.has(slug);
-        const exposeButton = interactive && !silentSlugs?.has(slug);
+      <g clipPath={`url(#${clipId})`} className="bm-muscle-layer">
+        {MUSCLES_21.map((slug) => {
+          const paths = viewData.p[slug];
+          if (!paths?.length) return null;
 
-        return (
-          <g
-            key={slug}
-            data-muscle={slug}
-            data-intensity={intensity.toFixed(2)}
-            data-selected={isSelected ? 'true' : 'false'}
-            style={
-              {
-                '--bm-fill': fill,
-                filter: isSelected ? 'drop-shadow(0 0 6px var(--bm-selected-glow))' : undefined,
-              } as CSSProperties
-            }
-            className={
-              interactive
-                ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
-                : undefined
-            }
-            onClick={interactive ? () => onSelectMuscle?.(slug) : undefined}
-            onKeyDown={exposeButton ? (event) => handleKeyDown(event, slug) : undefined}
-            role={exposeButton ? 'button' : undefined}
-            tabIndex={exposeButton ? 0 : undefined}
-            aria-label={exposeButton ? label : undefined}
-            aria-pressed={exposeButton ? isSelected : undefined}
-            aria-hidden={interactive && !exposeButton ? 'true' : undefined}
-          >
-            <title>{label}</title>
-            {paths.map((d, index) => (
-              <path
-                key={index}
-                d={d}
-                fill="var(--bm-fill)"
-                stroke={isSelected ? 'var(--bm-selected-stroke)' : 'var(--bm-stroke)'}
-                strokeWidth={isSelected ? 2 : 0.75}
-                vectorEffect="non-scaling-stroke"
-                className="transition-[fill,stroke] duration-200"
-              />
-            ))}
-          </g>
-        );
-      })}
+          const label = MUSCLE_METADATA[slug].label;
+          const { fill, intensity } = resolveMuscleFill(mode, values[slug], unworkedFill);
+          const isSelected = selectedSet.has(slug);
+          const exposeButton = interactive && !silentSlugs?.has(slug);
+
+          return (
+            <g
+              key={slug}
+              data-muscle={slug}
+              data-intensity={intensity.toFixed(2)}
+              data-selected={isSelected ? 'true' : 'false'}
+              style={
+                {
+                  '--bm-fill': fill,
+                  filter: isSelected ? 'drop-shadow(0 0 6px var(--bm-selected-glow))' : undefined,
+                } as CSSProperties
+              }
+              className={
+                interactive || (!isMini && Boolean(onHighlightMuscle))
+                  ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
+                  : undefined
+              }
+              onClick={
+                interactive || (!isMini && Boolean(onHighlightMuscle))
+                  ? () => {
+                      onHighlightMuscle?.(slug);
+                      onSelectMuscle?.(slug);
+                    }
+                  : undefined
+              }
+              onFocus={exposeButton ? () => onHighlightMuscle?.(slug) : undefined}
+              onMouseEnter={!isMini && onHighlightMuscle ? () => onHighlightMuscle(slug) : undefined}
+              onKeyDown={exposeButton ? (event) => handleKeyDown(event, slug) : undefined}
+              role={exposeButton ? 'button' : undefined}
+              tabIndex={exposeButton ? 0 : undefined}
+              aria-label={exposeButton ? label : undefined}
+              aria-pressed={exposeButton ? isSelected : undefined}
+              aria-hidden={interactive && !exposeButton ? 'true' : undefined}
+            >
+              <title>{label}</title>
+              {paths.map((d, index) => (
+                <path
+                  key={index}
+                  d={d}
+                  fill="var(--bm-fill)"
+                  stroke={isSelected ? 'var(--bm-selected-stroke)' : intensity > 0 ? 'var(--bm-stroke)' : 'transparent'}
+                  strokeWidth={isSelected ? 2 : 0.75}
+                  vectorEffect="non-scaling-stroke"
+                  className="transition-[fill,stroke] duration-200"
+                />
+              ))}
+            </g>
+          );
+        })}
+      </g>
     </svg>
   );
 }
@@ -216,13 +300,22 @@ export function BodyMap({
   values,
   sex = 'male',
   view = 'both',
+  size = 'default',
+  showViewToggle = false,
+  valueLabels,
   selected,
   onSelectMuscle,
   className,
 }: BodyMapProps) {
   const [geometry, setGeometry] = useState<SplitBodyGeometry | null>(() =>
-    typeof window === 'undefined' ? null : peekSplitBodyPaths()
+    typeof window === 'undefined' ? null : peekSplitBodyPaths(),
   );
+  const [activeView, setActiveView] = useState<BodyMapView>(view);
+  const [highlightedMuscle, setHighlightedMuscle] = useState<MuscleSlug | null>(null);
+
+  useEffect(() => {
+    setActiveView(view);
+  }, [view]);
 
   useEffect(() => {
     if (geometry) return;
@@ -239,9 +332,12 @@ export function BodyMap({
     };
   }, [geometry]);
 
-  const showFront = view === 'both' || view === 'front';
-  const showBack = view === 'both' || view === 'back';
+  const isMini = size === 'mini';
+  const effectiveView = showViewToggle && !isMini ? activeView : view;
+  const showFront = effectiveView === 'both' || effectiveView === 'front';
+  const showBack = effectiveView === 'both' || effectiveView === 'back';
   const gridCols = showFront && showBack ? 'grid-cols-2' : 'grid-cols-1';
+  const heightClass = SIZE_HEIGHT_CLASS[size];
 
   if (!geometry) {
     return (
@@ -249,16 +345,17 @@ export function BodyMap({
         data-testid="body-map-loading"
         data-mode={mode}
         data-sex={sex}
-        data-view={view}
+        data-view={effectiveView}
+        data-size={size}
         aria-busy="true"
         style={ROOT_TOKENS}
-        className={`grid ${gridCols} items-center gap-3 ${className ?? ''}`.trim()}
+        className={`grid ${gridCols} items-center justify-items-center ${isMini ? 'gap-0.5' : 'gap-3'} ${heightClass} ${className ?? ''}`.trim()}
       >
         {showFront ? (
-          <div className="aspect-[727/1280] w-full animate-pulse rounded-2xl bg-surface-sub/60" />
+          <div className="aspect-[1/2] h-full animate-pulse rounded-2xl bg-surface-sub/60" />
         ) : null}
         {showBack ? (
-          <div className="aspect-[727/1280] w-full animate-pulse rounded-2xl bg-surface-sub/60" />
+          <div className="aspect-[1/2] h-full animate-pulse rounded-2xl bg-surface-sub/60" />
         ) : null}
       </div>
     );
@@ -271,35 +368,94 @@ export function BodyMap({
       ? new Set<MuscleSlug>(Object.keys(sexViews.front.p) as MuscleSlug[])
       : undefined;
 
+  const calloutSlug = highlightedMuscle ?? selected?.[0] ?? null;
+  const calloutMetric = calloutSlug && valueLabels ? valueLabels[calloutSlug] : undefined;
+  const showCallout = !isMini && Boolean(valueLabels) && Boolean(calloutSlug);
+
   return (
     <div
       data-testid="body-map"
       data-mode={mode}
       data-sex={sex}
-      data-view={view}
+      data-view={effectiveView}
+      data-size={size}
       style={ROOT_TOKENS}
-      className={`grid ${gridCols} items-center gap-3 ${className ?? ''}`.trim()}
+      className={`flex flex-col items-center ${isMini ? '' : 'gap-2.5'} ${className ?? ''}`.trim()}
     >
-      {showFront ? (
-        <BodyViewSvg
-          side="front"
-          viewData={sexViews.front}
-          mode={mode}
-          values={values}
-          selectedSet={selectedSet}
-          onSelectMuscle={onSelectMuscle}
-        />
+      {showViewToggle && !isMini ? (
+        <div
+          role="group"
+          aria-label="Body view"
+          className="inline-flex items-center gap-0.5 rounded-full surface-glass-pill p-1"
+        >
+          {VIEW_OPTIONS.map((opt) => {
+            const active = effectiveView === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveView(opt.value)}
+                className={`touch-target rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'liquid-pill-primary font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       ) : null}
-      {showBack ? (
-        <BodyViewSvg
-          side="back"
-          viewData={sexViews.back}
-          mode={mode}
-          values={values}
-          selectedSet={selectedSet}
-          silentSlugs={backSilentSlugs}
-          onSelectMuscle={onSelectMuscle}
-        />
+
+      <div
+        className={`grid ${gridCols} w-full items-center justify-items-center ${isMini ? 'gap-0.5' : 'gap-3'} ${heightClass}`}
+      >
+        {showFront ? (
+          <BodyViewSvg
+            key={`${sex}-front`}
+            sex={sex}
+            side="front"
+            viewData={sexViews.front}
+            mode={mode}
+            size={size}
+            values={values}
+            selectedSet={selectedSet}
+            onSelectMuscle={onSelectMuscle}
+            onHighlightMuscle={valueLabels ? setHighlightedMuscle : undefined}
+          />
+        ) : null}
+        {showBack ? (
+          <BodyViewSvg
+            key={`${sex}-back`}
+            sex={sex}
+            side="back"
+            viewData={sexViews.back}
+            mode={mode}
+            size={size}
+            values={values}
+            selectedSet={selectedSet}
+            silentSlugs={backSilentSlugs}
+            onSelectMuscle={onSelectMuscle}
+            onHighlightMuscle={valueLabels ? setHighlightedMuscle : undefined}
+          />
+        ) : null}
+      </div>
+
+      {showCallout && calloutSlug ? (
+        <div
+          data-testid="body-map-callout"
+          className="surface-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground tabular-nums"
+        >
+          <span>{MUSCLE_METADATA[calloutSlug].label}</span>
+          {calloutMetric ? (
+            <>
+              <span aria-hidden="true" className="text-muted-foreground">{' · '}</span>
+              <span className="text-muted-foreground">{calloutMetric}</span>
+            </>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

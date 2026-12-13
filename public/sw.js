@@ -12,6 +12,10 @@ const PRECACHE_ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/data/catalog-manifest.json',
+  '/art/body/male-front.webp',
+  '/art/body/male-back.webp',
+  '/art/body/female-front.webp',
+  '/art/body/female-back.webp',
 ];
 
 // Install: precache core shell routes and manifest, then immediately activate
@@ -91,8 +95,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Lazy individual exercise art (/art/*.json): Cache-first
-  if (url.pathname.startsWith('/art/') && url.pathname.endsWith('.json')) {
+  // 3. Lazy exercise art (/art/*.json) and anatomical body base art (/art/body/*.webp): Cache-first
+  if (
+    (url.pathname.startsWith('/art/') && url.pathname.endsWith('.json')) ||
+    (url.pathname.startsWith('/art/body/') && url.pathname.endsWith('.webp'))
+  ) {
     let cacheWrite = Promise.resolve();
     const responsePromise = caches.open(CACHE_NAME).then((cache) =>
       cache.match(event.request).then((cachedResponse) => {

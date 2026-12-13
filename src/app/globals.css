@@ -123,6 +123,7 @@
   --accent-amber: #e8c547;
   --accent-violet: #9f85ff;
   --neutral-over: #94a3b8;
+  --bm-base-filter: brightness(0.86) contrast(1.08);
 
   --scrollbar-track: #1e2229;
   --scrollbar-thumb: rgba(148, 163, 184, 0.36);
@@ -196,6 +197,7 @@
   --accent-amber: #c59610;
   --accent-violet: #7c5ce6;
   --neutral-over: #64748b;
+  --bm-base-filter: brightness(0.96) contrast(1.04);
 
   --scrollbar-track: #f2f4f8;
   --scrollbar-thumb: rgba(100, 116, 139, 0.34);
@@ -437,3 +439,6 @@ dialog.onboarding-dialog::backdrop { background: rgba(8, 10, 14, 0.74); overflow
 @keyframes undo-toast-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .undo-toast-bar { transform-origin: left center; animation: undo-toast-countdown 5000ms linear forwards; }
 .undo-toast-card:hover .undo-toast-bar, .undo-toast-card:focus-within .undo-toast-bar { animation-play-state: paused; }
+.bm-svg { isolation: isolate; }
+.bm-muscle-layer { mix-blend-mode: color; }
+.light .bm-muscle-layer { mix-blend-mode: multiply; }

@@ -7,6 +7,7 @@ import {
   INERT_BODY_PARTS,
   MUSCLES_21,
   MUSCLE_METADATA,
+  getBodyBaseArtUrl,
   splitBodyPaths,
 } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
@@ -79,6 +80,40 @@ describe('21-muscle geometry mapping', () => {
     );
     expect(source).not.toMatch(/import\s+[\s\S]*?\s+from\s+['"]\.\/body-paths['"]/);
     expect(source).toMatch(/import\(\s*['"]\.\/body-paths['"]\s*\)/);
+  });
+
+  it('normalizes all four SplitBodyView viewBoxes to uniform 1:2 (600x1200) proportions and exposes getBodyBaseArtUrl', async () => {
+    const geom = await splitBodyPaths();
+    for (const sex of ['male', 'female'] as const) {
+      for (const side of ['front', 'back'] as const) {
+        const parts = geom[sex][side].vb.trim().split(/\s+/).map(Number);
+        expect(parts).toHaveLength(4);
+        const [, , width, height] = parts;
+        expect(width).toBe(600);
+        expect(height).toBe(1200);
+        expect(width * 2).toBe(height);
+        expect(getBodyBaseArtUrl(sex, side)).toBe(`/art/body/${sex}-${side}.webp`);
+      }
+    }
+  });
+
+  it('ships lightweight grayscale WebP base figures (<= 35 KB each, < 140 KB total) in public/art/body/', () => {
+    const files = [
+      'male-front.webp',
+      'male-back.webp',
+      'female-front.webp',
+      'female-back.webp',
+    ];
+    let totalBytes = 0;
+    for (const file of files) {
+      const fullPath = path.join(process.cwd(), 'public', 'art', 'body', file);
+      expect(fs.existsSync(fullPath), `missing ${fullPath}`).toBe(true);
+      const size = fs.statSync(fullPath).size;
+      expect(size).toBeGreaterThan(0);
+      expect(size).toBeLessThanOrEqual(35 * 1024);
+      totalBytes += size;
+    }
+    expect(totalBytes).toBeLessThan(140 * 1024);
   });
 });
 

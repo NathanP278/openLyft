@@ -32,6 +32,12 @@ describe('vanilla Service Worker contract (Review Focus #5)', () => {
     expect(sw).toContain(".endsWith('.json')");
   });
 
+  it('caches /art/body/*.webp assets for offline body heatmap rendering', () => {
+    const sw = fs.readFileSync('public/sw.js', 'utf8');
+    expect(sw).toContain('/art/body/');
+    expect(sw).toContain('.webp');
+  });
+
   it('guards every cache.put() with .catch() and falls back to Response.error() on offline misses', () => {
     const sw = fs.readFileSync('public/sw.js', 'utf8');
     const putCalls = sw.match(/cache\.put\([^\n]+/g) ?? [];
@@ -123,8 +129,9 @@ describe('vanilla Service Worker contract (Review Focus #5)', () => {
     mockFetch.mockImplementation(() => Promise.resolve(new Response('page', { status: 200 })));
     await dispatchFetch('https://openlyft.app/routines', { mode: 'navigate' });
     await dispatchFetch('https://openlyft.app/art/bench-press.json');
+    await dispatchFetch('https://openlyft.app/art/body/male-front.webp');
     await dispatchFetch('https://openlyft.app/_next/static/chunk.js');
-    expect(cachePut).toHaveBeenCalledTimes(3);
+    expect(cachePut).toHaveBeenCalledTimes(4);
 
     // 3. Offline cache misses resolve to Response.error()
     mockFetch.mockRejectedValue(new TypeError('Offline'));
