@@ -33,15 +33,18 @@ function formatDurationCompact(sec: number): string {
   return `${m}m`;
 }
 
-function formatPreviewDelta(pct: number | null | undefined): { text: string; toneClass: string } {
+function formatPreviewDelta(
+  pct: number | null | undefined,
+  isLightCard: boolean,
+): { text: string; toneClass: string } {
   if (pct == null || !Number.isFinite(pct)) {
     return { text: '— vs prev', toneClass: 'opacity-60' };
   }
   if (pct > 0) {
-    return { text: `+${pct}% vs prev`, toneClass: 'text-emerald' };
+    return { text: `+${pct}% vs prev`, toneClass: isLightCard ? 'text-[#217a4b]' : 'text-emerald' };
   }
   if (pct < 0) {
-    return { text: `${pct}% vs prev`, toneClass: 'text-coral' };
+    return { text: `${pct}% vs prev`, toneClass: isLightCard ? 'text-[#c24127]' : 'text-coral' };
   }
   return { text: '0% vs prev', toneClass: 'opacity-65' };
 }
@@ -125,29 +128,34 @@ export function ShareCardCarousel({
     }
   };
 
-  const tileSurfaceClass = background === 'light' ? 'bg-slate-900/5' : 'bg-white/10';
+  const isLightCard = background === 'light';
+  const tileSurfaceClass = isLightCard ? 'bg-slate-900/5 border border-slate-900/8' : 'bg-white/10';
   const inactiveCellClass =
-    background === 'light' ? 'bg-slate-900/10 text-slate-500' : 'bg-white/10 opacity-55';
+    isLightCard ? 'bg-slate-900/10 text-slate-600' : 'bg-white/10 opacity-55';
+  const accentCobaltClass = isLightCard ? 'text-[#3f5fd6]' : 'text-cobalt';
+  const accentAmberClass = isLightCard ? 'text-[#926706]' : 'text-amber';
+  const accentEmeraldClass = isLightCard ? 'text-[#217a4b]' : 'text-emerald';
+  const activeDayClass = isLightCard ? 'bg-[#4f6fe6] text-white' : 'bg-cobalt text-[#09090b]';
   const overviewCards = [
     {
       label: 'WORKOUTS',
       value: String(report.workoutCount),
-      delta: formatPreviewDelta(report.workoutsDeltaPct),
+      delta: formatPreviewDelta(report.workoutsDeltaPct, isLightCard),
     },
     {
       label: 'DURATION',
       value: formatDurationCompact(report.totalDurationSec),
-      delta: formatPreviewDelta(report.durationDeltaPct),
+      delta: formatPreviewDelta(report.durationDeltaPct, isLightCard),
     },
     {
       label: 'VOLUME',
       value: formatWeight(report.totalVolumeKg, unit),
-      delta: formatPreviewDelta(report.volumeDeltaPct),
+      delta: formatPreviewDelta(report.volumeDeltaPct, isLightCard),
     },
     {
       label: 'SETS',
       value: String(report.totalWorkingSets),
-      delta: formatPreviewDelta(report.setsDeltaPct),
+      delta: formatPreviewDelta(report.setsDeltaPct, isLightCard),
     },
   ];
 
@@ -162,7 +170,7 @@ export function ShareCardCarousel({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4"
+        className="surface-elevated-sheet w-full sm:max-w-md rounded-t-2xl sm:rounded-xl p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -171,20 +179,22 @@ export function ShareCardCarousel({
             type="button"
             aria-label="Close share cards"
             onClick={onClose}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto">
+        <div className="grid grid-cols-3 gap-1 rounded-lg p-1 bg-surface-sub border border-border">
           {SLIDES.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => setActiveSlide(s.id)}
-              className={`touch-target px-3 py-1.5 rounded-full text-xs font-medium shrink-0 ${
-                activeSlide === s.id ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
+              className={`touch-target px-2 py-1.5 rounded-md text-[11px] leading-tight font-medium text-center transition-colors ${
+                activeSlide === s.id
+                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {s.label}
@@ -194,15 +204,15 @@ export function ShareCardCarousel({
 
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-muted-foreground font-medium">Background</span>
-          <div role="group" aria-label="Share card background" className="inline-flex rounded-full p-0.5 surface-glass-pill gap-1">
+          <div role="group" aria-label="Share card background" className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5">
             {BACKGROUNDS.map((bg) => (
               <button
                 key={bg.id}
                 type="button"
                 aria-pressed={background === bg.id}
                 onClick={() => setBackground(bg.id)}
-                className={`touch-target px-2.5 py-1 rounded-full text-[11px] font-medium ${
-                  background === bg.id ? 'liquid-pill-primary' : 'text-muted-foreground'
+                className={`touch-target px-2.5 py-1 rounded-md text-[11px] font-medium ${
+                  background === bg.id ? 'bg-surface-elevated text-foreground font-semibold' : 'text-muted-foreground'
                 }`}
               >
                 {bg.label}
@@ -213,16 +223,16 @@ export function ShareCardCarousel({
 
         {/* Live Card Preview */}
         <div
-          className={`rounded-3xl p-5 border space-y-3 min-h-[240px] flex flex-col justify-between ${
+          className={`rounded-xl p-5 border space-y-3 min-h-[240px] flex flex-col justify-between ${
             background === 'light'
-              ? 'bg-slate-50 text-slate-900 border-slate-200'
+              ? 'bg-[#f6f7f9] text-[#09090b] border-slate-200'
               : background === 'transparent'
-                ? 'bg-slate-900/75 text-white border-dashed border-white/30'
-                : 'bg-[#1e2229] text-white border-white/10'
+                ? 'bg-zinc-900/75 text-white border-dashed border-white/30'
+                : 'bg-[#09090b] text-white border-white/10'
           }`}
         >
           <div className="space-y-1">
-            <p className="text-[11px] font-semibold tracking-widest text-cobalt uppercase">
+            <p className={`text-[11px] font-semibold tracking-widest uppercase ${accentCobaltClass}`}>
               openLyft Training Report
             </p>
             <h3 className="text-xl font-bold">{report.periodLabel}</h3>
@@ -246,11 +256,11 @@ export function ShareCardCarousel({
                 report.prs.slice(0, 5).map((pr) => (
                   <div
                     key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`}
-                    className={`flex items-center gap-1.5 truncate rounded-xl ${tileSurfaceClass} px-2.5 py-1.5`}
+                    className={`flex items-center gap-1.5 truncate rounded-lg ${tileSurfaceClass} px-2.5 py-1.5`}
                   >
-                    <Trophy className="w-3.5 h-3.5 text-amber shrink-0" aria-hidden="true" />
+                    <Trophy className={`w-3.5 h-3.5 shrink-0 ${accentAmberClass}`} aria-hidden="true" />
                     <span className="font-semibold truncate">{pr.exerciseName}</span>
-                    <span className="text-amber shrink-0">· {pr.detail}</span>
+                    <span className={`font-medium shrink-0 ${accentAmberClass}`}>· {pr.detail}</span>
                   </div>
                 ))
               )}
@@ -258,8 +268,10 @@ export function ShareCardCarousel({
           ) : (
             <div className="space-y-2 tabular-nums">
               <div className="flex items-baseline justify-between">
-                <p className="text-lg font-bold">{report.activeDates.length} active days</p>
-                <p className="text-xs text-emerald font-medium">
+                <p className="text-lg font-bold">
+                  {report.activeDates.length} active {report.activeDates.length === 1 ? 'day' : 'days'}
+                </p>
+                <p className={`text-xs font-medium ${accentEmeraldClass}`}>
                   {report.longestWeeklyStreak}w streak
                 </p>
               </div>
@@ -278,7 +290,7 @@ export function ShareCardCarousel({
                       <span
                         key={day}
                         className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
-                          activeDayNums.has(day) ? 'bg-cobalt text-white' : inactiveCellClass
+                          activeDayNums.has(day) ? activeDayClass : inactiveCellClass
                         }`}
                       >
                         {day}
@@ -294,7 +306,7 @@ export function ShareCardCarousel({
                       <div
                         key={label}
                         className={`rounded-lg px-2 py-1 text-[10px] flex items-center justify-between ${
-                          count > 0 ? 'bg-cobalt text-white font-semibold' : inactiveCellClass
+                          count > 0 ? `${activeDayClass} font-semibold` : inactiveCellClass
                         }`}
                       >
                         <span>{label}</span>
@@ -321,7 +333,7 @@ export function ShareCardCarousel({
             type="button"
             disabled={exporting}
             onClick={() => void handleExport(false)}
-            className="touch-target flex-1 py-2.5 rounded-full liquid-pill-glass text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            className="touch-target flex-1 py-2.5 rounded-lg liquid-pill-glass text-xs font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Download PNG</span>
@@ -330,7 +342,7 @@ export function ShareCardCarousel({
             type="button"
             disabled={exporting}
             onClick={() => void handleExport(true)}
-            className="touch-target flex-1 py-2.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            className="touch-target flex-1 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Share2 className="w-4 h-4" aria-hidden="true" />
             <span>Share</span>

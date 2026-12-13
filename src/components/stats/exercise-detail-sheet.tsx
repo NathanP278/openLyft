@@ -26,6 +26,7 @@ import { db } from '@/lib/db/openlyft-db';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { rirToRpe } from '@/lib/training/effort';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
+import { formatEquipment, isWeightedEquipment } from '@/lib/exercises/format';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { BodyMap } from '@/components/muscles/body-map';
 import { GlassSwitch } from '@/components/ui/glass-switch';
@@ -53,27 +54,7 @@ type TrendTimeframe = '3m' | '1y' | 'all';
 
 const HISTORY_PAGE_SIZE = 20;
 
-const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
-  barbell: 'Barbell',
-  dumbbell: 'Dumbbell',
-  cable: 'Cable',
-  machine: 'Machine',
-  bodyweight: 'Bodyweight',
-  smith: 'Smith Machine',
-  kettlebell: 'Kettlebell',
-  'ez-bar': 'EZ Bar',
-  'trap-bar': 'Trap Bar',
-  band: 'Resistance Band',
-  sled: 'Sled',
-  cardio: 'Cardio',
-  other: 'Other',
-};
-
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
-
-function formatEquipment(eq: EquipmentKind): string {
-  return EQUIPMENT_LABELS[eq] ?? eq.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 function formatCalendarDate(dateIso: string): string {
   const parts = dateIso.split('-').map(Number);
@@ -119,7 +100,7 @@ function formatSignedDelta(
 ): { text: string; tone: 'positive' | 'negative' | 'neutral' } | null {
   if (value === null || value === undefined || !Number.isFinite(value)) return null;
   if (value === 0) {
-    return { text: '0', tone: 'neutral' };
+    return null;
   }
   const sign = value > 0 ? '+' : '-';
   const abs = Math.abs(value);
@@ -208,6 +189,7 @@ function formatSetMainText(
   set: ExerciseSessionSetEntry,
   entry: ExerciseSessionLogEntry,
   unit: WeightUnit,
+  equipment?: EquipmentKind,
 ): string {
   if (set.sides) {
     return `L: ${formatSideData(set.sides.L, unit)} / R: ${formatSideData(set.sides.R, unit)}`;
@@ -232,7 +214,7 @@ function formatSetMainText(
   } else if (weightText) {
     primarySegment = weightText;
   } else if (repsText !== null) {
-    primarySegment = `BW × ${repsText}`;
+    primarySegment = isWeightedEquipment(equipment) ? `${repsText} reps` : `BW × ${repsText}`;
   }
 
   if (set.drops && set.drops.length > 0) {
@@ -341,7 +323,7 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
         initial={skipMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
+        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 pb-7 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <ExerciseDetailSheetBody
@@ -639,13 +621,13 @@ function ExerciseDetailSheetBody({
       ];
     }
 
-    // bodyweight
+    // bodyweight / unweighted
     const latestBestSetReps = getBestSetReps(latest);
     const prevBestSetReps = previous ? getBestSetReps(previous) : null;
     return [
       {
         label: 'Load',
-        value: 'Bodyweight',
+        value: isWeightedEquipment(exercise?.equipment) ? 'Unweighted' : 'Bodyweight',
         delta: null,
       },
       {
@@ -698,7 +680,7 @@ function ExerciseDetailSheetBody({
                 onClick={onToggleFavorite}
                 aria-label={`${isFavorite ? 'Unfavorite' : 'Favorite'} ${titleText}`}
                 aria-pressed={Boolean(isFavorite)}
-                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-amber"
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-amber"
               >
                 <Star
                   className={`w-4 h-4 ${isFavorite ? 'fill-amber text-amber' : ''}`}
@@ -710,7 +692,7 @@ function ExerciseDetailSheetBody({
               type="button"
               aria-label="Close exercise details"
               onClick={onClose}
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -720,9 +702,9 @@ function ExerciseDetailSheetBody({
         {/* Loading skeleton while uncapped on-demand query resolves */}
         {!sessionsLoaded ? (
           <div data-testid="exercise-detail-loading" aria-busy="true" className="space-y-3 py-2">
-            <div className="h-10 rounded-full bg-surface-sub/70 animate-pulse" />
-            <div className="h-28 rounded-2xl bg-surface-sub/60 animate-pulse" />
-            <div className="h-32 rounded-2xl bg-surface-sub/50 animate-pulse" />
+            <div className="h-10 rounded-lg bg-surface-elevated/70 animate-pulse" />
+            <div className="h-28 rounded-xl bg-surface-elevated/60 animate-pulse" />
+            <div className="h-32 rounded-xl bg-surface-elevated/50 animate-pulse" />
           </div>
         ) : (
           <>
@@ -730,7 +712,7 @@ function ExerciseDetailSheetBody({
             <div
               role="tablist"
               aria-label="Exercise detail sections"
-              className="grid grid-cols-3 rounded-full p-1 surface-glass-pill gap-1"
+              className="grid grid-cols-3 rounded-lg p-1 bg-surface-sub border border-border gap-1"
             >
               {tabs.map((tab, idx) => {
                 const selected = activeTab === tab.id;
@@ -751,9 +733,9 @@ function ExerciseDetailSheetBody({
                       patchUi({ pickedTab: tab.id });
                     }}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`touch-target relative px-3 py-2 rounded-full text-xs font-medium text-center transition-colors truncate tabular-nums ${
+                    className={`touch-target relative px-3 py-1.5 rounded-md text-xs font-medium text-center transition-colors truncate tabular-nums ${
                       selected
-                        ? 'text-primary-foreground font-semibold'
+                        ? 'text-foreground font-semibold'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -762,7 +744,7 @@ function ExerciseDetailSheetBody({
                         layoutId={isTestEnvironment() ? undefined : `${baseId}-tab-pill`}
                         transition={SPRING_PILL}
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-full liquid-pill-primary"
+                        className="absolute inset-0 rounded-md bg-surface-elevated border border-border-focus/60"
                       />
                     ) : null}
                     <span className="relative z-10">{tab.label}</span>
@@ -780,7 +762,7 @@ function ExerciseDetailSheetBody({
                 className="space-y-4"
               >
                 {!latest ? (
-                  <div className="surface-glass-card rounded-2xl p-6 text-center space-y-1.5">
+                  <div className="surface-glass-card rounded-xl p-6 text-center space-y-1.5">
                     <p className="text-sm font-semibold text-foreground">No completed sets yet</p>
                     <p className="text-xs text-muted-foreground leading-relaxed">
                       Log at least one completed working set on this exercise to unlock recent
@@ -790,7 +772,7 @@ function ExerciseDetailSheetBody({
                 ) : (
                   <>
                     {/* Most Recent Session Card */}
-                    <section className="surface-glass-card rounded-2xl p-4 space-y-3">
+                    <section className="surface-glass-card rounded-xl p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -798,7 +780,7 @@ function ExerciseDetailSheetBody({
                               Most Recent Session
                             </h3>
                             {latest.isDeload || previous?.isDeload ? (
-                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber/15 text-amber">
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber/15 text-amber">
                                 Deload
                               </span>
                             ) : null}
@@ -812,10 +794,10 @@ function ExerciseDetailSheetBody({
 
                       <div
                         data-testid="recent-session-grid"
-                        className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-2xl bg-border/40 overflow-hidden tabular-nums"
+                        className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl bg-border overflow-hidden tabular-nums"
                       >
                         {recentTiles.map((tile) => (
-                          <div key={tile.label} className="bg-surface-sub/80 p-2.5 space-y-1">
+                          <div key={tile.label} className="bg-surface-sub p-2.5 space-y-1">
                             <p className="text-[11px] text-muted-foreground">{tile.label}</p>
                             <p className="text-sm font-bold text-foreground">{tile.value}</p>
                             <div className="flex items-center gap-1.5 flex-wrap min-h-[18px]">
@@ -832,9 +814,9 @@ function ExerciseDetailSheetBody({
                     </section>
 
                     {/* Interactive Trend Comparison Chart */}
-                    <section className="surface-glass-card rounded-2xl p-4 space-y-3">
+                    <section className="surface-glass-card rounded-xl p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="Trend metric">
+                        <div className="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-surface-sub border border-border" role="group" aria-label="Trend metric">
                           {metricOptions.map((opt) => {
                             const pressed = activeMetric === opt.id;
                             return (
@@ -843,10 +825,10 @@ function ExerciseDetailSheetBody({
                                 type="button"
                                 aria-pressed={pressed}
                                 onClick={() => patchUi({ metric: opt.id, selectedPointKey: null })}
-                                className={`touch-target px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                                className={`touch-target px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                                   pressed
-                                    ? 'liquid-pill-primary font-semibold'
-                                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                                    ? 'bg-surface-elevated text-foreground font-semibold'
+                                    : 'text-muted-foreground hover:text-foreground'
                                 }`}
                               >
                                 {opt.label}
@@ -854,7 +836,7 @@ function ExerciseDetailSheetBody({
                             );
                           })}
                         </div>
-                        <div className="flex items-center gap-1" role="group" aria-label="Trend timeframe">
+                        <div className="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-surface-sub border border-border" role="group" aria-label="Trend timeframe">
                           {(
                             [
                               ['3m', '3M'],
@@ -869,10 +851,10 @@ function ExerciseDetailSheetBody({
                                 type="button"
                                 aria-pressed={pressed}
                                 onClick={() => patchUi({ timeframe: tf, selectedPointKey: null })}
-                                className={`touch-target px-2 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                                className={`touch-target px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
                                   pressed
-                                    ? 'liquid-pill-primary'
-                                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                                    ? 'bg-surface-elevated text-foreground'
+                                    : 'text-muted-foreground hover:text-foreground'
                                 }`}
                               >
                                 {label}
@@ -1020,7 +1002,7 @@ function ExerciseDetailSheetBody({
                         </h3>
                         <div
                           data-testid="all-time-prs-grid"
-                          className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-2xl bg-border/40 text-center tabular-nums overflow-hidden"
+                          className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl bg-border text-center tabular-nums overflow-hidden"
                         >
                           {(() => {
                             if (displayMode === 'timed') {
@@ -1112,7 +1094,7 @@ function ExerciseDetailSheetBody({
                               },
                             ];
                           })().map((item) => (
-                            <div key={item.label} className="bg-surface-sub/80 p-2.5">
+                            <div key={item.label} className="bg-surface-sub p-2.5">
                               <p className="text-[11px] text-muted-foreground">{item.label}</p>
                               <p className="text-sm font-bold text-foreground">{item.val}</p>
                             </div>
@@ -1133,11 +1115,11 @@ function ExerciseDetailSheetBody({
                             No weighted working sets logged yet.
                           </p>
                         ) : (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums pb-1">
                             {ladder.map((rec) => (
                               <div
                                 key={rec.reps}
-                                className="surface-glass-card rounded-2xl p-2.5 space-y-0.5"
+                                className="surface-glass-card rounded-xl p-2.5 space-y-0.5"
                               >
                                 <p className="text-[11px] font-bold text-cobalt">{rec.reps}RM</p>
                                 <p className="text-sm font-bold text-foreground">
@@ -1164,7 +1146,7 @@ function ExerciseDetailSheetBody({
                 className="space-y-3"
               >
                 {historyEntries.length === 0 ? (
-                  <div className="surface-glass-card rounded-2xl p-6 text-center space-y-1.5">
+                  <div className="surface-glass-card rounded-xl p-6 text-center space-y-1.5">
                     <p className="text-sm font-semibold text-foreground">No sessions logged yet</p>
                     <p className="text-xs text-muted-foreground">
                       Completed workouts featuring this exercise will appear here chronologically.
@@ -1193,7 +1175,7 @@ function ExerciseDetailSheetBody({
                         return (
                           <article
                             key={entry.workoutId}
-                            className="surface-glass-card rounded-2xl p-3.5 space-y-2.5"
+                            className="surface-glass-card rounded-xl p-3.5 space-y-2.5"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
@@ -1265,7 +1247,7 @@ function ExerciseDetailSheetBody({
                                         </span>
                                       ) : null}
                                       <span className="font-medium text-foreground break-words leading-snug">
-                                        {formatSetMainText(set, entry, unit)}
+                                        {formatSetMainText(set, entry, unit, exercise?.equipment)}
                                       </span>
                                     </div>
 
@@ -1318,7 +1300,7 @@ function ExerciseDetailSheetBody({
                                 currentUi.visibleHistoryCount + HISTORY_PAGE_SIZE,
                             })
                           }
-                          className="touch-target px-4 py-2 rounded-full liquid-pill-glass text-xs font-semibold text-foreground"
+                          className="touch-target px-4 py-2 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground"
                         >
                           Show older sessions
                         </button>
@@ -1338,7 +1320,7 @@ function ExerciseDetailSheetBody({
                 className="space-y-4"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-[164px_1fr] gap-4 items-center">
-                  <div className="surface-glass-card rounded-2xl p-4 flex items-center justify-center">
+                  <div className="rounded-xl border border-border bg-surface-sub p-4 flex items-center justify-center">
                     <ExerciseArt slug={exercise?.artSlug} size={132} animate />
                   </div>
                   <div className="w-full max-w-[240px] mx-auto">
@@ -1353,13 +1335,13 @@ function ExerciseDetailSheetBody({
 
                 {exercise ? (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-cobalt/15 text-cobalt">
+                    <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-cobalt/15 text-cobalt">
                       Primary: {MUSCLE_METADATA[exercise.primaryMuscle].label}
                     </span>
                     {exercise.secondaryMuscles.map((m) => (
                       <span
                         key={m}
-                        className="px-2.5 py-1 rounded-full text-xs font-medium bg-surface-sub text-muted-foreground"
+                        className="px-2.5 py-1 rounded-md text-xs font-medium bg-surface-sub border border-border text-muted-foreground"
                       >
                         {MUSCLE_METADATA[m].label}
                       </span>

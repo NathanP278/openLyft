@@ -121,7 +121,7 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(container.querySelector('[data-testid="radar-polygon-previous"]')).toBeNull();
 
     // Muscle Focus section must not be crushed inside a 2-col parent grid alongside PRs
-    const muscleSection = screen.getByText(/muscle focus & top lifts/i).closest('section');
+    const muscleSection = screen.getByText(/muscle focus/i).closest('section');
     expect(muscleSection?.parentElement?.className ?? '').not.toContain('md:grid-cols-2');
   });
 
@@ -243,14 +243,86 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
       <ShareCardCarousel open report={febReport} unit="kg" onClose={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: /workout days/i }));
+    expect(screen.getByText('1 active day')).toBeInTheDocument();
+    expect(screen.queryByText(/1 active days/i)).toBeNull();
     expect(screen.getByText('28')).toBeInTheDocument();
     expect(screen.queryByText('29')).toBeNull();
     expect(screen.queryByText('31')).toBeNull();
 
+    // Light background PR slide uses accessible dark-amber text (#926706) instead of light yellow
+    fireEvent.click(screen.getByRole('button', { name: /^light$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /personal records/i }));
+    const prDetail = screen.getAllByText(/·/)[0];
+    expect(prDetail?.className).toContain('text-[#926706]');
+
     const yearReport = buildPeriodReport('year', '2026', [febSession, SESSIONS[1]], CATALOG_MAP, 'kg');
     rerender(<ShareCardCarousel open report={yearReport} unit="kg" onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /workout days/i }));
     expect(screen.getByText('Feb')).toBeInTheDocument();
     expect(screen.getByText('Dec')).toBeInTheDocument();
     expect(screen.queryByText('31')).toBeNull();
+  });
+
+  it('suppresses 0 kg prescriptions on weighted barbell lifts in ExerciseContextStrip', () => {
+    const unweightedBenchHistory: WorkoutSession[] = [
+      {
+        ...SESSIONS[0],
+        id: 'w_zero_bench',
+        exercises: [
+          {
+            id: 'ex_zero',
+            exerciseId: 'barbell-bench-press',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [
+              { id: 'sz1', phase: 'work', type: 'normal', weightKg: 0, reps: 6, done: true },
+              { id: 'sz2', phase: 'work', type: 'normal', weightKg: 0, reps: 6, done: true },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const { container } = render(
+      <ExerciseContextStrip
+        exerciseId="barbell-bench-press"
+        exerciseName="Barbell Bench Press"
+        equipment="barbell"
+        setCount={2}
+        currentWeightKg={null}
+        unit="kg"
+        history={unweightedBenchHistory}
+        config={{
+          id: 'barbell-bench-press',
+          progression: { policy: 'double', stepKg: 2.5, repsMin: 6, repsMax: 8 },
+          updatedAt: 1,
+        }}
+        gym={null}
+        showProgression
+        showEquipmentMath={false}
+      />,
+    );
+
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText(/0 kg/i)).toBeNull();
+  });
+
+  it('highlights only the selected historical month bar in the 6-Month Volume chart', () => {
+    render(
+      <MonthlyReportView
+        sessions={SESSIONS}
+        catalogById={CATALOG_MAP}
+        unit="kg"
+        bodyMapSex="male"
+        onInspectExercise={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByLabelText(/select report period/i);
+    fireEvent.change(select, { target: { value: '2026-10' } });
+
+    const chartSvg = screen.getByRole('img', { name: /6-month training comparison chart/i });
+    const selectedBars = chartSvg.querySelectorAll('[data-selected-bar="true"]');
+    expect(selectedBars).toHaveLength(1);
+    expect(selectedBars[0]?.textContent).toContain('Oct');
   });
 });

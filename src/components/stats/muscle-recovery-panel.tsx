@@ -170,18 +170,18 @@ export function MuscleRecoveryPanel({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-base font-bold text-foreground">21-Muscle Recovery &amp; Landmarks</h2>
+          <h2 className="text-base font-bold text-foreground">Muscle Recovery &amp; Weekly Volume</h2>
           <p className="text-xs text-muted-foreground">
-            ACWR-modulated half-life recovery paired with weekly hard-set targets.
+            Estimated muscle readiness and weekly working-set targets.
           </p>
         </div>
 
         <div
           role="group"
           aria-label="Muscle map view"
-          className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
         >
           {(
             [
@@ -195,8 +195,10 @@ export function MuscleRecoveryPanel({
               type="button"
               aria-pressed={mode === m}
               onClick={() => setMode(m)}
-              className={`touch-target h-8 px-3 rounded-full text-xs font-medium inline-flex items-center ${
-                mode === m ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
+              className={`touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
+                mode === m
+                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {label}
@@ -205,145 +207,149 @@ export function MuscleRecoveryPanel({
         </div>
       </div>
 
-      <section className="surface-glass-card rounded-3xl p-5 sm:p-6 space-y-6">
-        {mode === 'volume' ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2 max-w-md mx-auto">
-              <button
-                type="button"
-                aria-label="Previous week"
-                onClick={() => setWeekOffset((w) => w - 1)}
-                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
-              >
-                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <span className="text-xs font-semibold text-foreground tabular-nums">
-                {weekLabel}
-              </span>
-              <button
-                type="button"
-                aria-label="Next week"
-                disabled={weekOffset >= 0}
-                onClick={() => setWeekOffset((w) => Math.min(0, w + 1))}
-                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <SevenDayStrip days={sevenDayStrip} className="max-w-md mx-auto" />
-          </div>
-        ) : null}
-
-        <div className="flex justify-center">
-          <BodyMap
-            mode={mode}
-            size="hero"
-            showViewToggle
-            sex={bodyMapSex}
-            values={bodyValues}
-            valueLabels={valueLabels}
-            selected={selectedMuscle ? [selectedMuscle] : undefined}
-            onSelectMuscle={toggleMuscle}
-            className="w-full max-w-[360px]"
-          />
-        </div>
-
-        {mode === 'volume' ? (
-          <div className="max-w-2xl mx-auto w-full">
-            <MuscleDistributionBars
-              rows={weekDistribution.rows}
-              selected={selectedMuscle}
-              onSelectMuscle={toggleMuscle}
-              emptyMessage="No completed working sets logged in this 7-day window."
-            />
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
-                const isSelected = selectedMuscle === item.slug;
-                const overdueRatio =
-                  item.daysSinceTrained === null
-                    ? 1
-                    : Math.min(1, item.daysSinceTrained / 10);
-                const statusColor =
-                  mode === 'untrained'
-                    ? overdueRatio >= 0.6
-                      ? 'text-violet'
-                      : overdueRatio > 0
-                        ? 'text-amber'
-                        : 'text-emerald'
-                    : item.status === 'ready'
-                      ? 'text-emerald'
-                      : item.status === 'recovering'
-                        ? 'text-amber'
-                        : 'text-coral';
-                const barColor =
-                  mode === 'untrained'
-                    ? overdueRatio >= 0.6
-                      ? 'bg-violet'
-                      : overdueRatio > 0
-                        ? 'bg-amber'
-                        : 'bg-emerald'
-                    : item.status === 'ready'
-                      ? 'bg-emerald'
-                      : item.status === 'recovering'
-                        ? 'bg-amber'
-                        : 'bg-coral';
-                const barScale =
-                  mode === 'untrained'
-                    ? overdueRatio
-                    : Math.max(0, Math.min(1, item.readinessPct / 100));
-                return (
+      <section className="surface-glass-card rounded-xl p-5 sm:p-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="xl:col-span-5 space-y-5">
+            {mode === 'volume' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 max-w-sm mx-auto">
                   <button
-                    key={item.slug}
                     type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => toggleMuscle(item.slug)}
-                    className={`rounded-2xl bg-surface-sub/60 border p-3 space-y-1.5 text-left transition-colors ${
-                      isSelected
-                        ? 'border-cobalt ring-1 ring-cobalt/45 bg-cobalt/10'
-                        : 'border-border/50 hover:border-border-focus/70'
-                    }`}
+                    aria-label="Previous week"
+                    onClick={() => setWeekOffset((w) => w - 1)}
+                    className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-foreground">
-                        {MUSCLE_METADATA[item.slug].label}
-                      </span>
-                      <span className={`font-semibold tabular-nums ${statusColor}`}>
-                        {mode === 'untrained'
-                          ? item.daysSinceTrained === null
-                            ? 'Not logged'
-                            : item.daysSinceTrained === 0
-                              ? 'Trained today'
-                              : `${item.daysSinceTrained}d ago`
-                          : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-surface-sub overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-transform duration-300 origin-left motion-reduce:transition-none ${barColor}`}
-                        style={{
-                          transform: `scaleX(${barScale})`,
-                        }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {item.weeklyHardSets} / {item.weeklyTarget} hard sets (7d)
-                    </p>
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
-                );
-              })}
+                  <span className="text-xs font-semibold text-foreground tabular-nums">
+                    {weekLabel}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Next week"
+                    disabled={weekOffset >= 0}
+                    onClick={() => setWeekOffset((w) => Math.min(0, w + 1))}
+                    className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground disabled:opacity-40"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <SevenDayStrip days={sevenDayStrip} className="max-w-sm mx-auto" />
+              </div>
+            ) : null}
+
+            <div className="flex justify-center">
+              <BodyMap
+                mode={mode}
+                size="hero"
+                showViewToggle
+                sex={bodyMapSex}
+                values={bodyValues}
+                valueLabels={valueLabels}
+                selected={selectedMuscle ? [selectedMuscle] : undefined}
+                onSelectMuscle={toggleMuscle}
+                className="w-full max-w-[320px]"
+              />
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAll((v) => !v)}
-              className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
-            >
-              {showAll ? 'Show top muscles' : 'Show all 21 muscles'}
-            </button>
           </div>
-        )}
+
+          <div className="xl:col-span-7">
+            {mode === 'volume' ? (
+              <MuscleDistributionBars
+                rows={weekDistribution.rows}
+                selected={selectedMuscle}
+                onSelectMuscle={toggleMuscle}
+                emptyMessage="No completed working sets logged in this 7-day window."
+              />
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
+                    const isSelected = selectedMuscle === item.slug;
+                    const overdueRatio =
+                      item.daysSinceTrained === null
+                        ? 1
+                        : Math.min(1, item.daysSinceTrained / 10);
+                    const statusColor =
+                      mode === 'untrained'
+                        ? overdueRatio >= 0.6
+                          ? 'text-violet'
+                          : overdueRatio > 0
+                            ? 'text-amber'
+                            : 'text-emerald'
+                        : item.status === 'ready'
+                          ? 'text-emerald'
+                          : item.status === 'recovering'
+                            ? 'text-amber'
+                            : 'text-coral';
+                    const barColor =
+                      mode === 'untrained'
+                        ? overdueRatio >= 0.6
+                          ? 'bg-violet'
+                          : overdueRatio > 0
+                            ? 'bg-amber'
+                            : 'bg-emerald'
+                        : item.status === 'ready'
+                          ? 'bg-emerald'
+                          : item.status === 'recovering'
+                            ? 'bg-amber'
+                            : 'bg-coral';
+                    const barScale =
+                      mode === 'untrained'
+                        ? overdueRatio
+                        : Math.max(0, Math.min(1, item.readinessPct / 100));
+                    return (
+                      <button
+                        key={item.slug}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => toggleMuscle(item.slug)}
+                        className={`rounded-xl bg-surface-sub border p-3 space-y-1.5 text-left transition-colors ${
+                          isSelected
+                            ? 'border-cobalt ring-1 ring-cobalt/45 bg-cobalt/10'
+                            : 'border-border hover:border-border-focus'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-foreground">
+                            {MUSCLE_METADATA[item.slug].label}
+                          </span>
+                          <span className={`font-semibold tabular-nums ${statusColor}`}>
+                            {mode === 'untrained'
+                              ? item.daysSinceTrained === null
+                                ? 'Not logged'
+                                : item.daysSinceTrained === 0
+                                  ? 'Trained today'
+                                  : `${item.daysSinceTrained}d ago`
+                              : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-transform duration-300 origin-left motion-reduce:transition-none ${barColor}`}
+                            style={{
+                              transform: `scaleX(${barScale})`,
+                            }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-muted-foreground tabular-nums">
+                          {item.weeklyHardSets} / {item.weeklyTarget} hard sets (7d)
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAll((v) => !v)}
+                  className="touch-target px-3.5 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  {showAll ? 'Show top muscles' : 'Show all 21 muscles'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

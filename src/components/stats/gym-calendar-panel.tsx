@@ -136,7 +136,7 @@ export function GymCalendarPanel({
   };
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+    <section className="surface-glass-card rounded-xl p-5 space-y-5">
       {/* Header + Streak Summary + Zoom Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
@@ -145,7 +145,7 @@ export function GymCalendarPanel({
             <span>Gym Calendar &amp; Streaks</span>
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-            <span className="surface-glass-pill px-2.5 py-0.5 rounded-full font-semibold text-emerald inline-flex items-center gap-1">
+            <span className="bg-emerald/12 px-2 py-0.5 rounded-md font-semibold text-emerald inline-flex items-center gap-1">
               <Flame className="w-3 h-3" aria-hidden="true" />
               <span>{streak.activeWeeklyStreak}-week streak</span>
             </span>
@@ -159,7 +159,7 @@ export function GymCalendarPanel({
         <div
           role="group"
           aria-label="Calendar zoom"
-          className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
         >
           {(
             [
@@ -173,9 +173,9 @@ export function GymCalendarPanel({
               type="button"
               aria-pressed={zoom === id}
               onClick={() => setZoom(id)}
-              className={`touch-target h-8 px-3 rounded-full text-xs font-medium inline-flex items-center ${
+              className={`touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
                 zoom === id
-                  ? 'liquid-pill-primary'
+                  ? 'bg-surface-elevated text-foreground font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -193,7 +193,7 @@ export function GymCalendarPanel({
               type="button"
               aria-label="Previous month"
               onClick={() => stepMonth(-1)}
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -204,7 +204,7 @@ export function GymCalendarPanel({
               type="button"
               aria-label="Next month"
               onClick={() => stepMonth(1)}
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -235,14 +235,14 @@ export function GymCalendarPanel({
                   onClick={() =>
                     setSelectedDateIso((prev) => (prev === cell.dateIso ? null : cell.dateIso))
                   }
-                  className={`relative h-10 rounded-xl flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
+                  className={`relative h-10 rounded-lg flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
                     !cell.inMonth
-                      ? 'opacity-35 text-muted-foreground'
+                      ? 'opacity-30 text-muted-foreground'
                       : trained
-                        ? 'bg-cobalt text-white'
+                        ? 'bg-cobalt text-primary-foreground'
                         : cell.isRestDay
-                          ? 'bg-surface-sub text-amber border border-amber/35'
-                          : 'bg-surface-sub/45 text-foreground hover:bg-surface-sub'
+                          ? 'bg-amber/12 text-amber border border-amber/35'
+                          : 'bg-surface-sub text-foreground hover:bg-surface-elevated'
                   } ${cell.isToday ? 'ring-2 ring-emerald' : ''} ${
                     isSelected ? 'ring-2 ring-foreground' : ''
                   }`}
@@ -260,7 +260,7 @@ export function GymCalendarPanel({
 
           {/* Selected Day Drawer */}
           {selectedDateIso ? (
-            <div className="rounded-2xl bg-surface-sub/55 border border-border/50 p-3.5 space-y-2.5">
+            <div className="rounded-xl bg-surface-sub border border-border p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground tabular-nums">
                   {selectedDateIso}
@@ -269,7 +269,7 @@ export function GymCalendarPanel({
                   <button
                     type="button"
                     onClick={() => onToggleRestDay(selectedDateIso)}
-                    className="touch-target px-3 py-1 rounded-full liquid-pill-glass text-[11px] font-medium text-foreground inline-flex items-center gap-1"
+                    className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-[11px] font-medium text-foreground inline-flex items-center gap-1"
                   >
                     <Moon className="w-3 h-3 text-amber" aria-hidden="true" />
                     <span>{selectedIsRest ? 'Remove Rest Day' : 'Mark Rest Day'}</span>
@@ -279,7 +279,7 @@ export function GymCalendarPanel({
                     disabled={selectedIsFuture}
                     title={selectedIsFuture ? 'Cannot log workouts on future dates' : undefined}
                     onClick={() => onStartBacklogWorkout(selectedDateIso)}
-                    className="touch-target px-3 py-1 rounded-full liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45"
+                    className="touch-target px-3 py-1.5 rounded-lg liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45"
                   >
                     <Plus className="w-3 h-3" aria-hidden="true" />
                     <span>Log workout for this day</span>
@@ -288,7 +288,7 @@ export function GymCalendarPanel({
                     type="button"
                     aria-label="Close day details"
                     onClick={() => setSelectedDateIso(null)}
-                    className="touch-target w-7 h-7 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                    className="touch-target w-7 h-7 rounded-md liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -296,13 +296,13 @@ export function GymCalendarPanel({
               </div>
 
               {selectedSessions.length > 0 ? (
-                <div className="space-y-1.5">
+                <div className="divide-y divide-border rounded-lg border border-border bg-card overflow-hidden">
                   {selectedSessions.map((s) => (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => onSelectSession(s)}
-                      className="w-full text-left rounded-xl bg-surface-sub hover:bg-surface-sub/80 px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors"
+                      className="w-full text-left hover:bg-surface-elevated px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors"
                     >
                       <span className="font-semibold text-foreground truncate">{s.name}</span>
                       <span className="text-muted-foreground tabular-nums shrink-0">
@@ -322,14 +322,14 @@ export function GymCalendarPanel({
           ) : null}
         </div>
       ) : zoom === 'year' ? (
-        /* YEAR VIEW */
+        /* YEAR VIEW — Crisp Flat Heatmap */
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               aria-label="Previous year"
               onClick={() => setViewYear((y) => y - 1)}
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -338,13 +338,13 @@ export function GymCalendarPanel({
               type="button"
               aria-label="Next year"
               onClick={() => setViewYear((y) => y + 1)}
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {MONTH_NAMES.map((monthLabel, mIdx) => {
               const cells = buildCalendarDays(viewYear, mIdx, sessions, effectiveRestDays, referenceDateIso);
               const firstInMonthIdx = cells.findIndex((c) => c.inMonth);
@@ -363,29 +363,29 @@ export function GymCalendarPanel({
                     setViewMonth(mIdx);
                     setZoom('month');
                   }}
-                  className="rounded-2xl bg-surface-sub/45 hover:bg-surface-sub/70 border border-border/40 p-2.5 text-left space-y-2 transition-colors"
+                  className="flex flex-col items-stretch justify-start rounded-xl bg-surface-sub hover:border-border-focus border border-border p-3 text-left space-y-2 transition-colors"
                 >
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="w-full flex items-center justify-between text-xs">
                     <span className="font-semibold text-foreground">{monthLabel}</span>
                     <span className="text-[11px] text-cobalt font-semibold tabular-nums">
                       {trainedDays}d
                     </span>
                   </div>
-                  <div className="grid grid-cols-7 gap-0.5">
+                  <div className="w-full grid grid-cols-7 gap-1">
                     {alignedCells.map((c) =>
                       c.inMonth ? (
                         <span
                           key={c.dateIso}
-                          className={`h-2 rounded-sm ${
+                          className={`h-2.5 rounded-[3px] ${
                             c.workoutCount > 0
                               ? 'bg-cobalt'
                               : c.isRestDay
-                                ? 'bg-amber/50'
-                                : 'bg-surface-sub'
+                                ? 'bg-amber/40'
+                                : 'bg-surface-elevated'
                           }`}
                         />
                       ) : (
-                        <span key={c.dateIso} aria-hidden="true" className="h-2" />
+                        <span key={c.dateIso} aria-hidden="true" className="h-2.5" />
                       ),
                     )}
                   </div>
@@ -396,7 +396,7 @@ export function GymCalendarPanel({
         </div>
       ) : (
         /* MULTI-YEAR VIEW */
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {multiYearList.map((yr) => {
             const yearPrefix = `${yr}-`;
             const yearSessions = sessions.filter((s) => s.date.startsWith(yearPrefix));
@@ -414,7 +414,7 @@ export function GymCalendarPanel({
                   setViewYear(yr);
                   setZoom('year');
                 }}
-                className="w-full rounded-2xl bg-surface-sub/45 hover:bg-surface-sub/70 border border-border/40 p-3.5 text-left space-y-2 transition-colors"
+                className="w-full rounded-xl bg-surface-sub hover:border-border-focus border border-border p-4 text-left space-y-2.5 transition-colors"
               >
                 <div className="flex items-center justify-between text-xs tabular-nums">
                   <span className="text-sm font-bold text-foreground">{yr}</span>
@@ -422,11 +422,11 @@ export function GymCalendarPanel({
                     {yearSessions.length} workouts · {uniqueDays} active days
                   </span>
                 </div>
-                <div className="grid grid-cols-12 gap-1 items-end h-8">
+                <div className="grid grid-cols-12 gap-1 items-end h-9">
                   {monthlyCounts.map((count, mIdx) => (
                     <div key={mIdx} className="h-full flex items-end">
                       <div
-                        className={`w-full rounded-sm ${count > 0 ? 'bg-cobalt' : 'bg-surface-sub'}`}
+                        className={`w-full rounded-[3px] ${count > 0 ? 'bg-cobalt' : 'bg-surface-elevated'}`}
                         style={{
                           height: count > 0 ? `${Math.max(20, Math.round((count / maxMonth) * 100))}%` : '12%',
                         }}

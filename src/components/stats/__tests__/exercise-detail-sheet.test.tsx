@@ -494,4 +494,65 @@ describe('ExerciseDetailSheet', () => {
     fireEvent.click(screen.getByRole('tab', { name: /History \(1\)/ }));
     expect(screen.getAllByText('400 m').length).toBeGreaterThanOrEqual(2);
   });
+
+  it('labels zero-weight sets on weighted barbell lifts as Unweighted / reps instead of Bodyweight / BW', () => {
+    const ts = new Date(2026, 11, 12, 10, 0, 0).getTime();
+    const zeroBenchSessions: WorkoutSession[] = [
+      {
+        id: 'w-zero-bench',
+        date: '2026-12-12',
+        name: 'Full Body A',
+        startedAt: ts,
+        finishedAt: ts + 600_000,
+        durationSec: 600,
+        pausedSec: 0,
+        createdAt: ts,
+        updatedAt: ts + 600_000,
+        exercises: [
+          {
+            id: 'e-zb',
+            exerciseId: 'bench',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [
+              { id: 'sz1', phase: 'work', type: 'normal', weightKg: 0, reps: 6, done: true },
+              { id: 'sz2', phase: 'work', type: 'normal', weightKg: 0, reps: 6, done: true },
+            ],
+          },
+        ],
+      },
+    ];
+
+    render(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={zeroBenchSessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Unweighted')).toBeInTheDocument();
+    expect(screen.queryByText('Bodyweight')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /History \(1\)/ }));
+    expect(screen.getAllByText('6 reps').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/BW ×/i)).not.toBeInTheDocument();
+  });
+
+  it('omits zero-delta badges in Most Recent Session so no stray 0 renders beside working set count', () => {
+    const sessions = makeBenchSessions(2);
+    // Both sessions have 1 working set of 8 reps -> totalReps delta is 0
+    render(
+      <ExerciseDetailSheet
+        exerciseId="bench"
+        catalogById={catalogById}
+        sessions={sessions}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    const grid = screen.getByTestId('recent-session-grid');
+    expect(grid.textContent).not.toMatch(/(?:^|\s)0(?:\s|$)/);
+  });
 });

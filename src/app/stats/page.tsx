@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
+import { Activity, BarChart3, Calendar, Scale } from 'lucide-react';
 import {
   DURATION_EXIT,
   EASE_EXPRESSIVE,
@@ -30,12 +30,11 @@ import { BodyMetricsPanel } from '@/components/stats/body-metrics-panel';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
-import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
 import type { BodyMapMode } from '@/components/muscles/body-map';
 import type { CatalogExercise } from '@/types/exercise';
 import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
 
-type StatsTab = 'reports' | 'recovery' | 'body';
+type StatsTab = 'overview' | 'calendar' | 'muscles' | 'body';
 
 function StatsPageContent() {
   const router = useRouter();
@@ -49,10 +48,12 @@ function StatsPageContent() {
   const tab: StatsTab = isOverridden
     ? tabOverride.tab
     : requestedTab === 'muscles' || requestedTab === 'recovery'
-      ? 'recovery'
-      : requestedTab === 'body'
-        ? 'body'
-        : 'reports';
+      ? 'muscles'
+      : requestedTab === 'calendar'
+        ? 'calendar'
+        : requestedTab === 'body'
+          ? 'body'
+          : 'overview';
   const muscleInitialMode: BodyMapMode | undefined =
     !isOverridden && requestedTab === 'muscles' ? 'volume' : undefined;
   const setTab = (next: StatsTab) => setTabOverride({ forParam: requestedTab, tab: next });
@@ -60,7 +61,6 @@ function StatsPageContent() {
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
-  const [gymSheetOpen, setGymSheetOpen] = useState(false);
   const [referenceNowMs] = useState<number>(() => Date.now());
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
@@ -284,34 +284,24 @@ function StatsPageContent() {
   };
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Stats &amp; Reports</h1>
-          <p className="text-xs text-muted-foreground">
-            Unlimited monthly archives, 21-muscle recovery readiness, and Rep-Max ladders.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setGymSheetOpen(true)}
-          className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-semibold inline-flex items-center gap-1.5 text-foreground"
-        >
-          <Dumbbell className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-          <span>Gym Profiles</span>
-        </button>
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">Stats</h1>
+        <p className="text-xs text-muted-foreground">
+          Volume trends, training consistency, muscle balance, and body metrics.
+        </p>
       </header>
 
       <div
         role="tablist"
         aria-label="Stats sections"
-        className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+        className="inline-flex flex-wrap rounded-lg p-1 bg-surface-sub border border-border gap-1"
       >
         {(
           [
-            ['reports', 'Monthly Reports', BarChart3],
-            ['recovery', 'Recovery', Activity],
+            ['overview', 'Overview', BarChart3],
+            ['calendar', 'Calendar', Calendar],
+            ['muscles', 'Muscles', Activity],
             ['body', 'Body', Scale],
           ] as const
         ).map(([id, label, Icon]) => {
@@ -326,8 +316,8 @@ function StatsPageContent() {
                 triggerHaptic(6);
                 setTab(id);
               }}
-              className={`relative touch-target px-3.5 py-2 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                active ? 'text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+              className={`relative touch-target px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {active ? (
@@ -335,10 +325,10 @@ function StatsPageContent() {
                   layoutId="stats-tab-active-pill"
                   transition={SPRING_PILL}
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-full liquid-pill-primary"
+                  className="absolute inset-0 rounded-md bg-surface-elevated border border-border-focus/60"
                 />
               ) : null}
-              <Icon className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+              <Icon className={`relative z-10 w-3.5 h-3.5 ${active ? 'text-cobalt' : ''}`} aria-hidden="true" />
               <span className="relative z-10">{label}</span>
             </button>
           );
@@ -354,32 +344,33 @@ function StatsPageContent() {
           exit={isTestEnvironment() ? undefined : { opacity: 0, y: -4 }}
           transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
         >
-          {tab === 'reports' ? (
-            <div className="space-y-6">
-              <MonthlyReportView
-                sessions={sessions ?? []}
-                catalogById={catalogById}
-                unit={effectiveSettings.weightUnit}
-                bodyMapSex={effectiveSettings.bodyMapSex}
-                onInspectExercise={setInspectExerciseId}
-              />
-              <GymCalendarPanel
-                sessions={sessions ?? []}
-                restDays={restDays ?? []}
-                scheduledRestDates={scheduledRestDates}
-                referenceDateIso={todayIso}
-                onSelectSession={setSelectedSession}
-                onStartBacklogWorkout={handleStartBacklogWorkout}
-                onToggleRestDay={(dateIso) => void handleToggleRestDay(dateIso)}
-              />
-              <MainExercisesPanel
-                sessions={sessions ?? []}
-                catalogById={catalogById}
-                onInspectExercise={setInspectExerciseId}
-                referenceNowMs={effectiveNowMs}
-              />
-            </div>
-          ) : tab === 'recovery' ? (
+          {tab === 'overview' ? (
+            <MonthlyReportView
+              sessions={sessions ?? []}
+              catalogById={catalogById}
+              unit={effectiveSettings.weightUnit}
+              bodyMapSex={effectiveSettings.bodyMapSex}
+              onInspectExercise={setInspectExerciseId}
+              sidePanel={
+                <MainExercisesPanel
+                  sessions={sessions ?? []}
+                  catalogById={catalogById}
+                  onInspectExercise={setInspectExerciseId}
+                  referenceNowMs={effectiveNowMs}
+                />
+              }
+            />
+          ) : tab === 'calendar' ? (
+            <GymCalendarPanel
+              sessions={sessions ?? []}
+              restDays={restDays ?? []}
+              scheduledRestDates={scheduledRestDates}
+              referenceDateIso={todayIso}
+              onSelectSession={setSelectedSession}
+              onStartBacklogWorkout={handleStartBacklogWorkout}
+              onToggleRestDay={(dateIso) => void handleToggleRestDay(dateIso)}
+            />
+          ) : tab === 'muscles' ? (
             <MuscleRecoveryPanel
               sessions={sessions ?? []}
               catalogById={catalogById}
@@ -436,8 +427,6 @@ function StatsPageContent() {
         }}
         onClose={() => setPendingAction(null)}
       />
-
-      <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
     </div>
   );
 }
@@ -447,14 +436,14 @@ function StatsPageFallback() {
     <div
       aria-busy="true"
       aria-label="Loading stats"
-      className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 animate-pulse"
+      className="space-y-6 animate-pulse"
     >
       <div className="space-y-2">
-        <div className="h-7 w-44 rounded-xl bg-surface-sub/70" />
-        <div className="h-3.5 w-72 rounded-lg bg-surface-sub/50" />
+        <div className="h-7 w-40 rounded-lg bg-surface-elevated/70" />
+        <div className="h-3.5 w-72 rounded-md bg-surface-elevated/50" />
       </div>
-      <div className="h-10 w-80 max-w-full rounded-full bg-surface-sub/60" />
-      <div className="h-72 w-full rounded-3xl bg-surface-sub/50" />
+      <div className="h-10 w-80 max-w-full rounded-lg bg-surface-elevated/60" />
+      <div className="h-72 w-full rounded-xl bg-surface-elevated/50" />
     </div>
   );
 }

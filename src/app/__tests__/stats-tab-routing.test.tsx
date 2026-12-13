@@ -22,9 +22,9 @@ describe('StatsPage ?tab query param deep-link', () => {
   it('opens Weekly Sets on ?tab=muscles, resets to Recovery after manual tab switch, and re-syncs when param changes', async () => {
     const { rerender } = render(<StatsPage />);
 
-    // Deep-linked via /stats?tab=muscles -> opens Recovery tab in Weekly Sets (volume) mode
+    // Deep-linked via /stats?tab=muscles -> opens Muscles tab in Weekly Sets (volume) mode
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Recovery' })).toHaveAttribute(
+      expect(screen.getByRole('tab', { name: 'Muscles' })).toHaveAttribute(
         'aria-selected',
         'true',
       );
@@ -34,16 +34,23 @@ describe('StatsPage ?tab query param deep-link', () => {
       'true',
     );
 
-    // Manually switch to Monthly Reports, then back to Recovery -> should open Recovery mode (not stuck in Weekly Sets)
-    fireEvent.click(screen.getByRole('tab', { name: 'Monthly Reports' }));
-    expect(screen.getByRole('tab', { name: 'Monthly Reports' })).toHaveAttribute(
+    // Manually switch to Overview, then back to Muscles -> should open Recovery mode (not stuck in Weekly Sets)
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Recovery' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Muscles' }));
     expect(screen.getByRole('button', { name: 'Recovery' })).toHaveAttribute(
       'aria-pressed',
+      'true',
+    );
+
+    // Calendar tab switches cleanly
+    fireEvent.click(screen.getByRole('tab', { name: 'Calendar' }));
+    expect(screen.getByRole('tab', { name: 'Calendar' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
 

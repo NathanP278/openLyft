@@ -151,7 +151,7 @@ function PhotoLightbox({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="relative max-w-lg w-full surface-elevated-sheet rounded-3xl p-4 space-y-3"
+        className="relative max-w-lg w-full surface-elevated-sheet rounded-xl p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-foreground capitalize">
@@ -169,7 +169,7 @@ function PhotoLightbox({
         <LocalPhotoImg
           blob={photo.blob}
           alt={`${photo.pose} progress photo (${photo.date}) full size`}
-          className="w-full max-h-[75dvh] object-contain rounded-2xl bg-surface-sub"
+          className="w-full max-h-[75dvh] object-contain rounded-lg bg-surface-sub"
         />
       </div>
     </div>
@@ -351,10 +351,10 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
 
   return (
     <div className="space-y-5">
-      <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+      <section className="surface-glass-card rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Scale className="w-4 h-4 text-cobalt" aria-hidden="true" />
-          <h2 className="text-base font-bold text-foreground">Bodyweight</h2>
+          <h2 className="text-sm font-semibold text-foreground">Bodyweight</h2>
         </div>
 
         <form onSubmit={handleLogWeight} className="flex flex-wrap items-end gap-2.5">
@@ -370,7 +370,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               placeholder={`e.g. ${unit === 'lb' ? '175' : '79.5'}`}
               value={weightInput}
               onChange={(e) => setWeightInput(e.target.value)}
-              className="liquid-input-well w-32 px-3 py-2 rounded-xl text-sm tabular-nums text-foreground"
+              className="liquid-input-well w-32 px-3 py-2 rounded-lg text-sm tabular-nums text-foreground"
             />
           </label>
           <label className="flex-1 min-w-[140px] space-y-1">
@@ -380,12 +380,12 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               placeholder="Optional note (e.g. morning fasted)"
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
-              className="liquid-input-well w-full px-3 py-2 rounded-xl text-sm text-foreground"
+              className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
             />
           </label>
           <button
             type="submit"
-            className="touch-target h-10 px-4 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
+            className="touch-target h-10 px-4 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Log</span>
@@ -427,7 +427,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
       </section>
 
       {/* Opt-In 14-Point Tape Measurements */}
-      <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+      <section className="surface-glass-card rounded-xl p-5 space-y-4">
         <button
           type="button"
           aria-expanded={tapeOpen}
@@ -437,7 +437,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           <div className="flex items-center gap-2">
             <Ruler className="w-4 h-4 text-cobalt" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-bold text-foreground">14-Point Tape Measurements</h2>
+              <h2 className="text-sm font-semibold text-foreground">14-Point Tape Measurements</h2>
               <p className="text-xs text-muted-foreground">
                 Opt-in circumference tracking across neck, torso, arms, and legs.
               </p>
@@ -454,15 +454,15 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           <form onSubmit={handleSaveMeasurements} className="space-y-3 pt-1">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">Tape unit</span>
-              <div role="group" aria-label="Tape measurement unit" className="inline-flex rounded-full p-0.5 surface-glass-pill gap-1">
+              <div role="group" aria-label="Tape measurement unit" className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5">
                 {(['cm', 'in'] as const).map((u) => (
                   <button
                     key={u}
                     type="button"
                     aria-pressed={tapeUnit === u}
                     onClick={() => setTapeUnitOverride(u)}
-                    className={`touch-target px-3 py-1 rounded-full text-xs font-semibold ${
-                      tapeUnit === u ? 'liquid-pill-primary' : 'text-muted-foreground'
+                    className={`touch-target px-3 py-1 rounded-md text-xs font-semibold ${
+                      tapeUnit === u ? 'bg-surface-elevated text-foreground' : 'text-muted-foreground'
                     }`}
                   >
                     {u}
@@ -486,7 +486,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                     onChange={(e) =>
                       setTapeDraft((prev) => ({ ...prev, [pt.key]: e.target.value }))
                     }
-                    className="liquid-input-well w-full px-3 py-1.5 rounded-xl text-xs tabular-nums text-foreground"
+                    className="liquid-input-well w-full px-3 py-1.5 rounded-lg text-xs tabular-nums text-foreground"
                   />
                 </label>
               ))}
@@ -494,7 +494,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
 
             <button
               type="submit"
-              className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold"
+              className="touch-target h-9 px-4 rounded-lg liquid-pill-primary text-xs font-semibold"
             >
               Save Measurements
             </button>
@@ -541,14 +541,14 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
       </section>
 
       {/* Local-Only Progress Photos */}
-      <section className="surface-glass-card rounded-3xl p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <section className="surface-glass-card rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-sm font-bold text-foreground inline-flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
               <Camera className="w-4 h-4 text-cobalt" aria-hidden="true" />
               <span>Progress Photos</span>
             </h2>
-            <p className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
+            <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
               <Lock className="w-3 h-3 text-emerald shrink-0" aria-hidden="true" />
               <span>100% local WebP storage — excluded from cloud sync and backups.</span>
             </p>
@@ -560,7 +560,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 type="button"
                 aria-pressed={compareOpen}
                 onClick={() => setCompareOpen((v) => !v)}
-                className={`touch-target px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1 ${
+                className={`touch-target h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
                   compareOpen ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
                 }`}
               >
@@ -569,7 +569,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               </button>
             ) : null}
 
-            <label className="touch-target px-3.5 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
+            <label className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{photoBusy ? 'Saving…' : 'Add Photo'}</span>
               <input
@@ -585,7 +585,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
         <div
           role="group"
           aria-label="Progress photo pose"
-          className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
         >
           {POSES.map((p) => (
             <button
@@ -596,8 +596,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 setPoseFilter(p.id);
                 setCompareOpen(false);
               }}
-              className={`touch-target h-8 px-3 rounded-full text-xs font-medium ${
-                poseFilter === p.id ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
+              className={`touch-target h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                poseFilter === p.id ? 'bg-surface-elevated text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {p.label}
@@ -610,7 +610,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
         {compareOpen && effectiveBeforePhoto && effectiveAfterPhoto ? (
           <div
             data-testid="progress-photo-compare"
-            className="grid grid-cols-2 gap-3 rounded-2xl bg-surface-sub/45 border border-border/50 p-3"
+            className="grid grid-cols-2 gap-3 rounded-xl bg-surface-sub border border-border p-3"
           >
             <div className="space-y-2">
               <label className="block space-y-1 text-xs">
@@ -670,13 +670,13 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               <div
                 key={photo.id}
                 data-testid="progress-photo-card"
-                className="rounded-2xl overflow-hidden border border-border/50 bg-surface-sub/40"
+                className="rounded-xl overflow-hidden border border-border bg-surface-sub"
               >
                 <button
                   type="button"
                   onClick={() => setLightboxPhoto(photo)}
                   aria-label={`View ${photo.pose} photo from ${photo.date}`}
-                  className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                  className="block w-full text-left rounded-t-xl"
                 >
                   <LocalPhotoImg
                     blob={photo.blob}

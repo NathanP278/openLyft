@@ -86,22 +86,22 @@ export function MainExercisesPanel({
   );
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="surface-glass-card rounded-xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-base font-bold text-foreground inline-flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-cobalt" aria-hidden="true" />
             <span>Main Exercises</span>
           </h2>
           <p className="text-xs text-muted-foreground">
-            Most performed lifts ranked by session frequency and estimated 1RM trend.
+            Most frequent lifts &amp; e1RM trend
           </p>
         </div>
 
         <div
           role="group"
           aria-label="Main exercises timeframe"
-          className="inline-flex rounded-full p-1 surface-glass-pill gap-1"
+          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
         >
           {RANGES.map((r) => (
             <button
@@ -109,9 +109,9 @@ export function MainExercisesPanel({
               type="button"
               aria-pressed={range === r.id}
               onClick={() => setRange(r.id)}
-              className={`touch-target h-8 px-3 rounded-full text-xs font-medium inline-flex items-center ${
+              className={`touch-target h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
                 range === r.id
-                  ? 'liquid-pill-primary'
+                  ? 'bg-surface-elevated text-foreground font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -122,42 +122,45 @@ export function MainExercisesPanel({
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground py-4">
+        <p className="text-xs text-muted-foreground px-5 py-6">
           Complete working sets in this timeframe to see your most frequent exercises and trends.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-border">
           {rows.slice(0, 10).map((row) => (
             <button
               key={row.exerciseId}
               type="button"
               onClick={() => onInspectExercise(row.exerciseId)}
-              className="touch-target w-full rounded-2xl bg-surface-sub/45 hover:bg-surface-sub/75 border border-border/40 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors"
+              className="touch-target w-full hover:bg-surface-elevated/60 px-5 py-3 flex items-center justify-between gap-3 text-left transition-colors"
             >
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <ExerciseArt slug={row.artSlug} size={36} animate={false} />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground truncate">{row.name}</p>
-                  <p className="text-[11px] text-muted-foreground tabular-nums">
-                    {row.sessionCount} {row.sessionCount === 1 ? 'session' : 'sessions'}
+                  <p className="text-[11px] text-muted-foreground tabular-nums inline-flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {row.sessionCount} {row.sessionCount === 1 ? 'session' : 'sessions'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={
+                        row.trend === 'progressing'
+                          ? 'text-emerald font-medium'
+                          : 'text-muted-foreground'
+                      }
+                    >
+                      {row.trend === 'progressing' ? 'Progressing' : 'Maintaining'}
+                    </span>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <MiniSparkline
                   values={row.sparkline}
                   progressing={row.trend === 'progressing'}
                 />
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                    row.trend === 'progressing'
-                      ? 'bg-emerald/15 text-emerald'
-                      : 'surface-glass-pill text-muted-foreground'
-                  }`}
-                >
-                  {row.trend === 'progressing' ? 'Progressing' : 'Maintaining'}
-                </span>
                 <ChevronRight className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
               </div>
             </button>

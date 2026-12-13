@@ -32,6 +32,7 @@ export interface MonthlyReportViewProps {
   unit: WeightUnit;
   bodyMapSex: 'male' | 'female';
   onInspectExercise: (exerciseId: string) => void;
+  sidePanel?: React.ReactNode;
 }
 
 function formatHours(sec: number): string {
@@ -76,6 +77,7 @@ export function MonthlyReportView({
   unit,
   bodyMapSex,
   onInspectExercise,
+  sidePanel,
 }: MonthlyReportViewProps) {
   const [range, setRange] = useState<RangeMode>('month');
   const [metric, setMetric] = useState<BarMetric>('volumeKg');
@@ -168,9 +170,13 @@ export function MonthlyReportView({
 
   return (
     <div className="space-y-5">
-      {/* Period Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Report timeframe" className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
+      {/* Period Controls Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div
+          role="group"
+          aria-label="Report timeframe"
+          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
+        >
           {(['month', 'quarter', 'year'] as const).map((m) => (
             <button
               key={m}
@@ -180,8 +186,10 @@ export function MonthlyReportView({
                 setRange(m);
                 setSelectedPeriod('');
               }}
-              className={`touch-target h-8 px-3.5 rounded-full text-xs font-medium capitalize inline-flex items-center ${
-                range === m ? 'liquid-pill-primary' : 'text-muted-foreground hover:text-foreground'
+              className={`touch-target h-8 px-3 rounded-md text-xs font-medium capitalize inline-flex items-center transition-colors ${
+                range === m
+                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {m === 'year' ? 'Year' : m}
@@ -194,7 +202,7 @@ export function MonthlyReportView({
             aria-label="Select report period"
             value={activeKey}
             onChange={(e) => setSelectedPeriod(e.target.value)}
-            className="touch-target liquid-pill-glass h-9 px-3.5 rounded-full !text-xs font-semibold text-foreground tabular-nums"
+            className="liquid-input-well px-3 py-2 rounded-lg text-xs font-semibold text-foreground tabular-nums cursor-pointer"
           >
             {options.map((opt) => (
               <option key={opt} value={opt}>
@@ -206,7 +214,7 @@ export function MonthlyReportView({
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className={`touch-target h-9 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 ${
+            className={`touch-target h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
               report.workoutCount > 0 ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
             }`}
           >
@@ -216,32 +224,37 @@ export function MonthlyReportView({
         </div>
       </div>
 
-      {/* Period Header + 4-Stat Hero Grid */}
-      <section className="surface-glass-card rounded-3xl p-5 space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-xl font-bold text-foreground">{report.periodLabel}</h2>
-          <span
-            className={`text-xs font-medium ${
-              report.workoutCount > 0 ? 'text-emerald' : 'text-muted-foreground'
-            }`}
-          >
-            {report.volumeComparison}
+      {/* Period Heading + Zenith 4-KPI Row */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold tracking-tight text-foreground">
+            {report.periodLabel}
+          </h2>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {report.activeDates.length} active {report.activeDates.length === 1 ? 'day' : 'days'} ·{' '}
+            {report.longestWeeklyStreak}w streak
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border/40 rounded-2xl bg-surface-sub/45 tabular-nums">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 tabular-nums">
           {[
             { label: 'Workouts', value: String(report.workoutCount), delta: report.workoutsDeltaPct },
             { label: 'Duration', value: formatHours(report.totalDurationSec), delta: report.durationDeltaPct },
             { label: 'Volume', value: formatWeight(report.totalVolumeKg, unit), delta: report.volumeDeltaPct },
             { label: 'Working Sets', value: String(report.totalWorkingSets), delta: report.setsDeltaPct },
           ].map((stat) => (
-            <div key={stat.label} className="px-4 py-3 space-y-0.5">
-              <p className="text-[11px] text-muted-foreground">{stat.label}</p>
-              <p className="text-lg font-bold text-foreground">{stat.value}</p>
+            <div key={stat.label} className="surface-glass-card rounded-xl p-4 space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+              <p className="text-xl font-bold text-foreground">{stat.value}</p>
               <p
                 className={`text-[11px] font-medium ${
-                  stat.delta !== null && stat.delta >= 0 ? 'text-emerald' : 'text-muted-foreground'
+                  stat.delta === null
+                    ? 'text-muted-foreground'
+                    : stat.delta > 0
+                      ? 'text-emerald'
+                      : stat.delta < 0
+                        ? 'text-coral'
+                        : 'text-muted-foreground'
                 }`}
               >
                 {formatDelta(stat.delta)} vs prev
@@ -249,14 +262,21 @@ export function MonthlyReportView({
             </div>
           ))}
         </div>
+      </section>
 
-        {/* 6-Month Comparison SVG Bar Chart */}
-        <div className="space-y-2.5 pt-1">
+      {/* Primary Analytics Grid: 6-Month Trend (7 cols) + Personal Records (5 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <section className="xl:col-span-7 surface-glass-card rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              6-Month Comparison
-            </h3>
-            <div role="group" aria-label="Comparison metric" className="flex flex-wrap gap-1.5">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">6-Month Comparison</h3>
+              <p className="text-xs text-muted-foreground">Monthly performance trend</p>
+            </div>
+            <div
+              role="group"
+              aria-label="Comparison metric"
+              className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
+            >
               {(
                 [
                   ['volumeKg', 'Volume'],
@@ -270,8 +290,10 @@ export function MonthlyReportView({
                   type="button"
                   aria-pressed={metric === key}
                   onClick={() => setMetric(key)}
-                  className={`touch-target h-8 px-3 rounded-full text-xs font-medium inline-flex items-center ${
-                    metric === key ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                  className={`touch-target h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
+                    metric === key
+                      ? 'bg-surface-elevated text-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {label}
@@ -282,39 +304,51 @@ export function MonthlyReportView({
 
           <div className="relative">
             <svg
-              viewBox="0 0 360 110"
+              viewBox="0 0 360 120"
               role="img"
               aria-label="6-month training comparison chart"
-              className="w-full h-28"
+              className="w-full h-36"
             >
-              <line
-                x1="10"
-                y1="86"
-                x2="350"
-                y2="86"
-                stroke="currentColor"
-                className="text-border"
-                strokeWidth="1"
-              />
+              {[22, 56, 90].map((yPos) => (
+                <line
+                  key={yPos}
+                  x1="10"
+                  y1={yPos}
+                  x2="350"
+                  y2={yPos}
+                  stroke="currentColor"
+                  className="text-border"
+                  strokeWidth="1"
+                  strokeDasharray={yPos < 90 ? '3 3' : undefined}
+                />
+              ))}
               {report.sixMonthBars.map((bar, idx) => {
                 const val = bar[metric];
-                const h = val > 0 ? Math.max(8, Math.round((val / maxBarValue) * 74)) : 4;
-                const x = 14 + idx * 58;
-                const y = 86 - h;
-                const isSelected = bar.yearMonth === activeKey || idx === report.sixMonthBars.length - 1;
+                const h = val > 0 ? Math.max(8, Math.round((val / maxBarValue) * 72)) : 3;
+                const x = 16 + idx * 58;
+                const y = 90 - h;
+                const isSelected =
+                  range === 'month'
+                    ? bar.yearMonth === activeKey
+                    : idx === report.sixMonthBars.length - 1;
                 return (
-                  <g key={bar.yearMonth}>
+                  <g key={bar.yearMonth} data-selected-bar={isSelected ? 'true' : 'false'}>
+                    <title>{`${bar.label}: ${val}`}</title>
                     <rect
                       x={x}
                       y={y}
-                      width={36}
+                      width={32}
                       height={h}
-                      rx={8}
-                      fill={isSelected ? 'var(--accent-cobalt, #6c8eff)' : 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)'}
+                      rx={4}
+                      fill={
+                        isSelected
+                          ? 'var(--accent-cobalt, #6c8eff)'
+                          : 'color-mix(in srgb, var(--muted-foreground) 32%, transparent)'
+                      }
                     />
                     <text
-                      x={x + 18}
-                      y={104}
+                      x={x + 16}
+                      y={110}
                       textAnchor="middle"
                       fill="currentColor"
                       className="text-[11px] fill-muted-foreground"
@@ -326,39 +360,38 @@ export function MonthlyReportView({
               })}
             </svg>
             {report.sixMonthBars.every((b) => b[metric] === 0) ? (
-              <p className="absolute inset-x-0 top-6 text-center text-xs text-muted-foreground pointer-events-none">
+              <p className="absolute inset-x-0 top-8 text-center text-xs text-muted-foreground pointer-events-none">
                 Complete a workout to chart your 6-month trend
               </p>
             ) : null}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Consistency & PRs */}
-      <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Personal Records Card */}
+        <section className="xl:col-span-5 surface-glass-card rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
               <Trophy className="w-4 h-4 text-amber" aria-hidden="true" />
               <span>Personal Records ({report.prs.length})</span>
             </h3>
             <span className="text-xs text-muted-foreground inline-flex items-center gap-1 tabular-nums">
               <Calendar className="w-3.5 h-3.5 text-emerald" aria-hidden="true" />
-              {report.activeDates.length} active days · {report.longestWeeklyStreak}w streak
+              {report.activeDates.length}d
             </span>
           </div>
 
           {report.prs.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-4">
-              Log workouts in this period to celebrate new estimated 1RM and session volume PRs.
+            <p className="text-xs text-muted-foreground px-5 py-6">
+              Log workouts in this period to track new estimated 1RM and session volume PRs.
             </p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="divide-y divide-border">
               {report.prs.slice(0, 6).map((pr) => (
                 <button
                   key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`}
                   type="button"
                   onClick={() => onInspectExercise(pr.exerciseId)}
-                  className="touch-target w-full text-left rounded-2xl bg-surface-sub/50 hover:bg-surface-sub px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                  className="touch-target w-full text-left hover:bg-surface-elevated/60 px-5 py-2.5 flex items-center justify-between gap-2 transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-foreground truncate">{pr.exerciseName}</p>
@@ -372,19 +405,23 @@ export function MonthlyReportView({
             </div>
           )}
         </section>
+      </div>
 
-        {/* Muscle Distribution + Radar + Top Exercises */}
-        <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-5">
+      {/* Muscle Balance + Main Exercises Side Slot */}
+      <div className={sidePanel ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start' : ''}>
+        <section
+          className={`${sidePanel ? 'xl:col-span-7 ' : ''}surface-glass-card rounded-xl p-5 space-y-5`}
+        >
           <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
             <Award className="w-4 h-4 text-cobalt" aria-hidden="true" />
-            <span>Muscle Focus &amp; Top Lifts</span>
+            <span>Muscle Focus</span>
           </h3>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-center">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-center">
             <div className="flex justify-center">
               <BodyMap
                 mode="volume"
-                size="default"
+                size="compact"
                 showViewToggle
                 sex={bodyMapSex}
                 values={normalizedMuscleMap}
@@ -393,7 +430,7 @@ export function MonthlyReportView({
                 onSelectMuscle={(slug) =>
                   setSelectedMuscle((prev) => (prev === slug ? null : slug))
                 }
-                className="w-full max-w-[300px]"
+                className="w-full max-w-[260px]"
               />
             </div>
 
@@ -405,33 +442,20 @@ export function MonthlyReportView({
             />
           </div>
 
-          <MuscleDistributionBars
-            rows={distributionRows.slice(0, 8)}
-            selected={selectedMuscle}
-            onSelectMuscle={(slug) =>
-              setSelectedMuscle((prev) => (prev === slug ? null : slug))
-            }
-            emptyMessage="No muscle volume recorded for this period yet. Logged sets light up all 21 muscles automatically."
-          />
-
-          {report.topExercises.length > 0 ? (
-            <div className="pt-2 border-t border-border/40 space-y-1">
-              {report.topExercises.map((ex) => (
-                <button
-                  key={ex.exerciseId}
-                  type="button"
-                  onClick={() => onInspectExercise(ex.exerciseId)}
-                  className="w-full text-left px-2 py-1.5 rounded-xl hover:bg-surface-sub/60 flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="font-medium text-foreground truncate">{ex.name}</span>
-                  <span className="text-muted-foreground tabular-nums shrink-0">
-                    {ex.sets} sets · {formatWeight(ex.volumeKg, unit)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <div className="border-t border-border pt-4">
+            <MuscleDistributionBars
+              rows={distributionRows.slice(0, 8)}
+              selected={selectedMuscle}
+              onSelectMuscle={(slug) =>
+                setSelectedMuscle((prev) => (prev === slug ? null : slug))
+              }
+              emptyMessage="No muscle volume recorded for this period yet."
+            />
+          </div>
         </section>
+
+        {sidePanel ? <div className="xl:col-span-5">{sidePanel}</div> : null}
+      </div>
 
       <ShareCardCarousel
         open={shareOpen}
