@@ -34,10 +34,11 @@ function MiniSparkline({
   if (values.length === 0) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
+  const isFlat = max === min;
   const span = Math.max(1, max - min);
   const coords = values.map((v, idx) => {
     const x = values.length === 1 ? 32 : 4 + (idx / (values.length - 1)) * 56;
-    const y = values.length === 1 ? 12 : 20 - ((v - min) / span) * 16;
+    const y = values.length === 1 || isFlat ? 12 : 20 - ((v - min) / span) * 16;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
 

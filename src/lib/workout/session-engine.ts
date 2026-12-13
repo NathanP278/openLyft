@@ -215,7 +215,7 @@ export function swapActiveExercise(
       ...original,
       exerciseId: replacement.exerciseId,
       nameSnapshot: replacement.name,
-      swappedFrom: original.exerciseId,
+      swappedFrom: original.swappedFrom ?? original.exerciseId,
       dbLoadSnapshot: replacement.dbLoadSnapshot,
       sets: original.sets.map((s) => resetSetWeights(s, false)),
     };
@@ -237,7 +237,7 @@ export function swapActiveExercise(
     nameSnapshot: replacement.name,
     supersetGroupId: original.supersetGroupId ?? null,
     supersetMode: original.supersetMode ?? null,
-    swappedFrom: original.exerciseId,
+    swappedFrom: original.swappedFrom ?? original.exerciseId,
     dbLoadSnapshot: replacement.dbLoadSnapshot,
     unitSnapshot: original.unitSnapshot,
     gymIdSnapshot: original.gymIdSnapshot ?? null,

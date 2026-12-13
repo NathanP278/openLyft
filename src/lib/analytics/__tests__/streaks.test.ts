@@ -78,4 +78,19 @@ describe('ISO weekly streaks & calendar grid builder', () => {
     expect(dec11?.isRestDay).toBe(true);
     expect(dec12?.isToday).toBe(true);
   });
+
+  it('excludes future workouts and trained dates from weekly streaks and restDaysCount', () => {
+    const sessions = [
+      makeSession('w1', '2026-12-10'),
+      makeSession('w_future', '2026-12-25'),
+    ];
+    const restDays: RestDayEntry[] = [
+      { date: '2026-12-10', updatedAt: 1 }, // Also trained -> not counted as rest day
+      { date: '2026-12-11', updatedAt: 2 }, // Valid rest day
+      { date: '2026-12-26', updatedAt: 3 }, // Future rest day -> excluded
+    ];
+    const stats = computeWeeklyStreak(sessions, restDays, '2026-12-12');
+    expect(stats.activeWeeklyStreak).toBe(1);
+    expect(stats.restDaysCount).toBe(1);
+  });
 });

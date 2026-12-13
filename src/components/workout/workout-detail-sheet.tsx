@@ -7,6 +7,7 @@ import {
   Clock,
   Edit3,
   Repeat,
+  Trash2,
   Trophy,
   X,
 } from 'lucide-react';
@@ -28,15 +29,18 @@ export interface WorkoutDetailSheetProps {
   onEdit: (session: WorkoutSession) => void;
   onRepeat: (session: WorkoutSession) => void;
   onSaveAsRoutine: (session: WorkoutSession) => void;
+  onDelete?: (session: WorkoutSession) => void;
   onInspectExercise?: (exerciseId: string) => void;
   onClose: () => void;
 }
 
 function formatDuration(sec: number): string {
   const safe = Math.max(0, Math.round(sec));
-  const h = Math.floor(safe / 3600);
-  const m = Math.round((safe % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
+  const totalMins = Math.round(safe / 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
   return `${Math.max(1, m)}m`;
 }
 
@@ -64,6 +68,7 @@ export function WorkoutDetailSheet({
   onEdit,
   onRepeat,
   onSaveAsRoutine,
+  onDelete,
   onInspectExercise,
   onClose,
 }: WorkoutDetailSheetProps): React.ReactElement | null {
@@ -74,12 +79,22 @@ export function WorkoutDetailSheet({
     const dist = computeMuscleSetDistribution([session], catalogById);
     const total = dist.rows.reduce((sum, r) => sum + r.sets, 0);
     if (total <= 0) return [];
-    return dist.rows.slice(0, 6).map((row) => ({
-      slug: row.slug,
+    const top = dist.rows.slice(0, 6).map((row) => ({
+      slug: row.slug as string,
       label: row.label,
       sets: row.sets,
       pct: Math.round((row.sets / total) * 100),
     }));
+    const remainderSets = dist.rows.slice(6).reduce((sum, r) => sum + r.sets, 0);
+    if (remainderSets > 0) {
+      top.push({
+        slug: 'other',
+        label: 'Other',
+        sets: remainderSets,
+        pct: Math.max(1, Math.round((remainderSets / total) * 100)),
+      });
+    }
+    return top;
   }, [session, catalogById]);
 
   const prBySetId = useMemo(() => {
@@ -180,8 +195,8 @@ export function WorkoutDetailSheet({
                 return (
                   <div
                     key={m.slug}
-                    style={{ width: `${Math.max(4, m.pct)}%` }}
-                    className={`h-full ${barColors[idx % barColors.length]}`}
+                    style={{ flexGrow: Math.max(0.1, m.sets), flexBasis: 0 }}
+                    className={`h-full min-w-[4px] ${barColors[idx % barColors.length]}`}
                   />
                 );
               })}
@@ -211,19 +226,24 @@ export function WorkoutDetailSheet({
             let workIdx = 0;
             return (
               <div key={ex.id} className="surface-glass-card rounded-2xl p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  {onInspectExercise ? (
-                    <button
-                      type="button"
-                      onClick={() => onInspectExercise(ex.exerciseId)}
-                      className="inline-flex items-center gap-1 text-sm font-semibold text-foreground hover:text-cobalt transition-colors text-left"
-                    >
-                      <span>{ex.nameSnapshot}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <h3 className="text-sm font-semibold text-foreground">{ex.nameSnapshot}</h3>
-                  )}
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    {onInspectExercise ? (
+                      <button
+                        type="button"
+                        onClick={() => onInspectExercise(ex.exerciseId)}
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-foreground hover:text-cobalt transition-colors text-left"
+                      >
+                        <span>{ex.nameSnapshot}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <h3 className="text-sm font-semibold text-foreground">{ex.nameSnapshot}</h3>
+                    )}
+                  </div>
+                  {ex.note?.trim() ? (
+                    <p className="text-xs text-muted-foreground">{ex.note.trim()}</p>
+                  ) : null}
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-border/40">
@@ -242,12 +262,17 @@ export function WorkoutDetailSheet({
                         if (s.phase !== 'warmup') workIdx += 1;
                         const badge = formatSetBadge(s, workIdx);
                         const pr = prBySetId.get(s.id);
-                        const effortVal =
-                          s.rir == null
-                            ? '—'
-                            : effortScale === 'rpe'
-                              ? String(round2(10 - s.rir))
-                              : String(s.rir);
+                        const formatSingleEffort = (rir: number | null | undefined): string => {
+                          if (rir == null) return '—';
+                          return effortScale === 'rpe' ? String(round2(10 - rir)) : String(rir);
+                        };
+                        const effortVal = s.sides
+                          ? s.sides.L.rir != null || s.sides.R.rir != null
+                            ? `${formatSingleEffort(s.sides.L.rir)}/${formatSingleEffort(s.sides.R.rir)}`
+                            : formatSingleEffort(s.rir)
+                          : formatSingleEffort(s.rir);
+                        const formatSideRepsOrHold = (side: NonNullable<WorkoutSet['sides']>['L']) =>
+                          side.durationSec ? `${side.durationSec}s` : (side.reps ?? '—');
                         return (
                           <tr
                             key={s.id}
@@ -263,7 +288,7 @@ export function WorkoutDetailSheet({
                             </td>
                             <td className="px-2.5 py-1.5 text-foreground">
                               {s.sides
-                                ? `${s.sides.L.reps ?? '—'}/${s.sides.R.reps ?? '—'}`
+                                ? `${formatSideRepsOrHold(s.sides.L)}/${formatSideRepsOrHold(s.sides.R)}`
                                 : s.durationSec
                                   ? `${s.durationSec}s`
                                   : (s.reps ?? '—')}
@@ -301,7 +326,7 @@ export function WorkoutDetailSheet({
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div className={`grid grid-cols-1 ${onDelete ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2 pt-1`}>
           <button
             type="button"
             onClick={() => onEdit(session)}
@@ -326,6 +351,16 @@ export function WorkoutDetailSheet({
             <BookmarkPlus className="w-3.5 h-3.5 text-emerald" aria-hidden="true" />
             <span>Save as Routine</span>
           </button>
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(session)}
+              className="touch-target py-2.5 px-4 rounded-full liquid-pill-glass text-xs font-semibold text-coral inline-flex items-center justify-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Delete</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

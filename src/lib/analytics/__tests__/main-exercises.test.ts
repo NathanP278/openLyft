@@ -104,4 +104,15 @@ describe('computeMainExercises', () => {
     expect(squat?.trend).toBe('maintaining');
     expect(squat?.sparkline).toHaveLength(2);
   });
+
+  it('never mixes e1RM and raw weight on the same sparkline axis for high-rep sets (>12 reps)', () => {
+    // Regressing from 60kg x 15 (e1RM null) to 60kg x 10 (e1RM 80) must NOT invert to progressing
+    const highRepSessions = [
+      makeSession('h1', 10, 'barbell-bench-press', 'Barbell Bench Press', 60, 15),
+      makeSession('h2', 2, 'barbell-bench-press', 'Barbell Bench Press', 60, 10),
+    ];
+    const rows = computeMainExercises(highRepSessions, CATALOG, '30d', REF_NOW);
+    expect(rows[0].sparkline).toEqual([60, 60]);
+    expect(rows[0].trend).toBe('maintaining');
+  });
 });

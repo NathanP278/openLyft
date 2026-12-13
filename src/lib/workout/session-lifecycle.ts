@@ -190,6 +190,13 @@ export function checkForgottenEndTime(
   suggestedFinishedAt: number;
   idleMinutes: number;
 } {
+  if (draft.reopenedFromWorkoutId && draft.originalFinishedAt != null) {
+    return {
+      shouldPrompt: false,
+      suggestedFinishedAt: draft.originalFinishedAt,
+      idleMinutes: 0,
+    };
+  }
   let latestActivityAt = draft.startedAt;
   for (const ex of draft.exercises) {
     for (const s of ex.sets) {
@@ -232,15 +239,34 @@ export async function finishActiveWorkout(
   opts?: { finishedAt?: number; note?: string | null; name?: string; rating?: number },
 ): Promise<WorkoutSession> {
   const now = Date.now();
-  const rawFinishedAt = opts?.finishedAt ?? now;
-  const { durationSec, totalPausedSec } = computeActiveDurationSec(draft, rawFinishedAt);
+  const existingSession = draft.reopenedFromWorkoutId
+    ? await db.workouts.get(draft.reopenedFromWorkoutId)
+    : undefined;
 
-  // If this is a back-logged workout (draft.date differs from rawFinishedAt's local date
-  // and it wasn't reopened from an existing session on that date), anchor startedAt & finishedAt
-  // onto draft.date while preserving realistic durationSec so downstream finishedAt filters sort accurately.
+  const isReopened = Boolean(draft.reopenedFromWorkoutId);
+  const preservedFinishedAt =
+    isReopened && opts?.finishedAt === undefined
+      ? (draft.originalFinishedAt ?? existingSession?.finishedAt)
+      : undefined;
+  const rawFinishedAt = opts?.finishedAt ?? preservedFinishedAt ?? now;
+  const { durationSec: computedDurationSec, totalPausedSec } = computeActiveDurationSec(
+    draft,
+    rawFinishedAt,
+  );
+  const durationSec =
+    isReopened &&
+    opts?.finishedAt === undefined &&
+    (draft.originalDurationSec != null || existingSession?.durationSec != null)
+      ? (draft.originalDurationSec ?? existingSession?.durationSec ?? computedDurationSec)
+      : computedDurationSec;
+
+  // If this is a back-logged workout (draft.date differs from draft.startedAt's local date
+  // and it wasn't reopened from an existing session), anchor startedAt & finishedAt onto draft.date
+  // while preserving realistic durationSec. Midnight-crossing live sessions keep exact timestamps
+  // because draft.date matches toLocalDateIso(draft.startedAt).
   let finalStartedAt = draft.startedAt;
   let finalFinishedAt = rawFinishedAt;
-  if (!draft.reopenedFromWorkoutId && draft.date !== toLocalDateIso(rawFinishedAt)) {
+  if (!isReopened && draft.date !== toLocalDateIso(draft.startedAt)) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
     if (match) {
       const y = Number(match[1]);
@@ -255,10 +281,6 @@ export async function finishActiveWorkout(
     finalFinishedAt === rawFinishedAt
       ? durationSec
       : Math.max(0, Math.round((finalFinishedAt - finalStartedAt) / 1000));
-
-  const existingSession = draft.reopenedFromWorkoutId
-    ? await db.workouts.get(draft.reopenedFromWorkoutId)
-    : undefined;
 
   const session: WorkoutSession = {
     id: existingSession?.id ?? draft.reopenedFromWorkoutId ?? generateId('wrk'),
@@ -340,6 +362,8 @@ export async function reopenFinishedWorkout(
       })),
     })),
     reopenedFromWorkoutId: workout.id,
+    originalFinishedAt: workout.finishedAt,
+    originalDurationSec: workout.durationSec,
     updatedAt: now,
   };
 

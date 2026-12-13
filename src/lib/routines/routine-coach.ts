@@ -3,7 +3,7 @@ import { effectiveSetWeightAndReps } from '@/lib/training/effort';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { formatWeight, type WeightUnit } from '@/lib/units';
-import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
+import type { CatalogExercise, ExerciseConfig, GymProfile, MuscleSlug } from '@/types/exercise';
 import type { Routine, WorkoutSession } from '@/types/workout';
 
 export type CoachCueKind = 'up_weight' | 'adjust_reps' | 'deload' | 'hold';
@@ -15,6 +15,8 @@ export interface RoutineSlotCoachCue {
   label: string;
   targetWeightKg: number | null;
   targetReps: number;
+  hasHistory: boolean;
+  repDirection?: 'up' | 'down';
 }
 
 export interface RoutineGoalChip {
@@ -31,16 +33,18 @@ function findLatestWorkingSnapshot(
   const ordered = [...sessions].sort((a, b) => b.finishedAt - a.finishedAt);
   for (const session of ordered) {
     if (session.isDeload) continue;
-    const match = session.exercises.find((e) => e.exerciseId === exerciseId);
-    if (!match) continue;
+    const matches = session.exercises.filter((e) => e.exerciseId === exerciseId);
+    if (matches.length === 0) continue;
     let topWeight: number | null = null;
     let minReps: number | null = null;
-    for (const s of match.sets) {
-      // Match nextPrescription's raw logged weight (un-doubled even for dbLoad='each')
-      const eff = effectiveSetWeightAndReps(s);
-      if (!eff) continue;
-      if (topWeight === null || eff.weightKg > topWeight) topWeight = eff.weightKg;
-      if (minReps === null || eff.reps < minReps) minReps = eff.reps;
+    for (const match of matches) {
+      for (const s of match.sets) {
+        // Match nextPrescription's raw logged weight (un-doubled even for dbLoad='each')
+        const eff = effectiveSetWeightAndReps(s);
+        if (!eff) continue;
+        if (topWeight === null || eff.weightKg > topWeight) topWeight = eff.weightKg;
+        if (minReps === null || eff.reps < minReps) minReps = eff.reps;
+      }
     }
     if (topWeight !== null || minReps !== null) {
       return { weightKg: topWeight, minReps };
@@ -55,6 +59,7 @@ export function computeRoutineSlotCues(
   configsById: Map<string, ExerciseConfig>,
   catalogById: Map<string, CatalogExercise>,
   unit: WeightUnit = 'kg',
+  gym: GymProfile | null = null,
 ): RoutineSlotCoachCue[] {
   return routine.slots.map((slot) => {
     const savedConfig = configsById.get(slot.exerciseId);
@@ -76,14 +81,16 @@ export function computeRoutineSlotCues(
         };
 
     const meta = catalogById.get(slot.exerciseId);
-    const prescription = nextPrescription(sessions, effectiveConfig, slot, null, {
+    const prescription = nextPrescription(sessions, effectiveConfig, slot, gym, {
       equipment: meta?.equipment,
       unit,
     });
     const prev = findLatestWorkingSnapshot(slot.exerciseId, sessions);
+    const hasHistory = prev.weightKg !== null || prev.minReps !== null;
 
     let kind: CoachCueKind = 'hold';
     let label = 'Hold';
+    let repDirection: 'up' | 'down' | undefined;
 
     if (effectiveConfig.progression?.policy !== 'off') {
       if (
@@ -106,8 +113,9 @@ export function computeRoutineSlotCues(
         label = `↗ Weight · ${formatWeight(prescription.weightKg, unit)}`;
       } else if (prev.minReps != null && prescription.reps !== prev.minReps) {
         kind = 'adjust_reps';
+        repDirection = prescription.reps < prev.minReps ? 'down' : 'up';
         label =
-          prescription.reps < prev.minReps
+          repDirection === 'down'
             ? `↘ Reps · ${prescription.reps}`
             : `↗ Reps · ${prescription.reps}`;
       }
@@ -120,6 +128,8 @@ export function computeRoutineSlotCues(
       label,
       targetWeightKg: prescription.weightKg,
       targetReps: prescription.reps,
+      hasHistory,
+      repDirection,
     };
   });
 }

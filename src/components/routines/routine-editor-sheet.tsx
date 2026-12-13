@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ChevronDown,
@@ -65,12 +65,20 @@ function RoutineEditorSheetInner({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const [shareStatusIsError, setShareStatusIsError] = useState(false);
+  const shareMenuRef = useRef<HTMLDivElement | null>(null);
+  const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
+  const routineFolders = useLiveQuery(() => db.routineFolders.toArray(), [], []);
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const activeGym = useLiveQuery(
+    () => (settings?.activeGymId ? db.gymProfiles.get(settings.activeGymId) : undefined),
+    [settings?.activeGymId],
+  );
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().toArray(),
     [],
     [],
   );
@@ -78,6 +86,35 @@ function RoutineEditorSheetInner({
   const unit = settings?.weightUnit ?? 'kg';
   const effortScale = settings?.effortScale ?? 'rir';
   const effectiveBodyMapSex = bodyMapSex ?? settings?.bodyMapSex ?? 'male';
+
+  useEffect(() => {
+    if (!shareMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        setShareMenuOpen(false);
+        shareTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (shareMenuRef.current && !shareMenuRef.current.contains(e.target as Node)) {
+        setShareMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [shareMenuOpen]);
+
+  useEffect(() => {
+    if (!shareStatus) return;
+    const id = window.setTimeout(() => setShareStatus(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [shareStatus]);
 
   useEffect(() => {
     if (providedCatalog || !open) return;
@@ -145,12 +182,18 @@ function RoutineEditorSheetInner({
       updatedAt: 0,
     };
     return new Map(
-      computeRoutineSlotCues(draftRoutine, workouts ?? [], cfgMap, catalogById, unit).map((c) => [
-        c.slotId,
-        c,
-      ]),
+      computeRoutineSlotCues(
+        draftRoutine,
+        workouts ?? [],
+        cfgMap,
+        catalogById,
+        unit,
+        activeGym ?? null,
+      )
+        .filter((c) => c.hasHistory)
+        .map((c) => [c.slotId, c]),
     );
-  }, [initialRoutine?.id, initialRoutine?.folderId, name, slots, workouts, exerciseConfigs, catalogById, unit]);
+  }, [initialRoutine?.id, initialRoutine?.folderId, name, slots, workouts, exerciseConfigs, catalogById, unit, activeGym]);
 
   const totalWorkingSets = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0),
@@ -218,22 +261,35 @@ function RoutineEditorSheetInner({
       }
     }
     if (!copied) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand?.('copy');
-      document.body.removeChild(ta);
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand?.('copy') ?? false;
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
     }
     setShareMenuOpen(false);
-    setShareStatus('Copied Hevy-style routine text.');
+    if (copied) {
+      setShareStatusIsError(false);
+      setShareStatus('Copied Hevy-style routine text.');
+    } else {
+      setShareStatusIsError(true);
+      setShareStatus('Could not copy to clipboard — try Download JSON instead.');
+    }
   };
 
   const handleDownloadJson = () => {
     const snap = buildRoutineSnapshot();
-    const json = exportRoutinesJson([snap], []);
+    const matchingFolder = snap.folderId
+      ? (routineFolders ?? []).filter((f) => f.id === snap.folderId)
+      : [];
+    const json = exportRoutinesJson([snap], matchingFolder);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -243,6 +299,7 @@ function RoutineEditorSheetInner({
     a.click();
     URL.revokeObjectURL(url);
     setShareMenuOpen(false);
+    setShareStatusIsError(false);
     setShareStatus('Downloaded routine JSON.');
   };
 
@@ -274,7 +331,7 @@ function RoutineEditorSheetInner({
   };
 
   const dialogRef = useDialogA11y(open, onClose, {
-    suspended: pickerOpen || inspectExerciseId !== null,
+    suspended: pickerOpen || inspectExerciseId !== null || shareMenuOpen,
   });
 
   if (!open) return null;
@@ -303,10 +360,12 @@ function RoutineEditorSheetInner({
               placeholder="Routine name (e.g. Push A)"
               className="liquid-input-well flex-1 px-3.5 py-2 rounded-xl text-base font-semibold text-foreground"
             />
-            <div className="relative">
+            <div ref={shareMenuRef} className="relative">
               <button
+                ref={shareTriggerRef}
                 type="button"
                 aria-label="Export or share routine"
+                aria-haspopup="true"
                 aria-expanded={shareMenuOpen}
                 onClick={() => setShareMenuOpen((v) => !v)}
                 className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
@@ -353,7 +412,13 @@ function RoutineEditorSheetInner({
 
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {shareStatus ? (
-              <p className="text-xs text-cobalt font-medium">{shareStatus}</p>
+              <p
+                role="status"
+                aria-live="polite"
+                className={`text-xs font-medium ${shareStatusIsError ? 'text-destructive' : 'text-cobalt'}`}
+              >
+                {shareStatus}
+              </p>
             ) : null}
             {/* Exercises first */}
             <section className="space-y-2.5">
@@ -401,7 +466,11 @@ function RoutineEditorSheetInner({
                             <p className="text-xs text-muted-foreground tabular-nums flex flex-wrap items-center gap-1.5">
                               <span>
                                 {slot.sets} sets
-                                {slot.repsMin ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps` : ''}
+                                {slot.targetDurationSec && slot.targetDurationSec > 0
+                                  ? ` · ${slot.targetDurationSec}s hold`
+                                  : slot.repsMin
+                                    ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps`
+                                    : ''}
                                 {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
                               </span>
                               {coachCueBySlotId.get(slot.id) ? (
@@ -510,13 +579,29 @@ function RoutineEditorSheetInner({
                               <span className="text-muted-foreground">Rest (sec)</span>
                               <input
                                 type="number"
-                                min={15}
+                                min={0}
                                 step={15}
-                                value={slot.restSec ?? 90}
+                                placeholder="90"
+                                value={slot.restSec ?? ''}
                                 onChange={(e) =>
-                                  updateSlot(slot.id, { restSec: e.target.value ? Number(e.target.value) : null })
+                                  updateSlot(slot.id, {
+                                    restSec: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
+                                  })
                                 }
                                 className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
+                              />
+                            </label>
+                            <label className="col-span-2 sm:col-span-5 space-y-1">
+                              <span className="text-muted-foreground">Routine slot note</span>
+                              <input
+                                type="text"
+                                aria-label={`Routine note for ${slot.nameSnapshot}`}
+                                placeholder="Cues pinned to this routine slot (e.g. Pause 2s at bottom)…"
+                                value={slot.note ?? ''}
+                                onChange={(e) =>
+                                  updateSlot(slot.id, { note: e.target.value || null })
+                                }
+                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg"
                               />
                             </label>
                             <div className="col-span-2 sm:col-span-5 flex items-center justify-between pt-1">

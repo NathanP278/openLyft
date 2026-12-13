@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronLeft,
@@ -8,6 +8,7 @@ import {
   Flame,
   Moon,
   Plus,
+  X,
 } from 'lucide-react';
 import {
   buildCalendarDays,
@@ -58,6 +59,7 @@ export function GymCalendarPanel({
   const [viewYear, setViewYear] = useState<number>(refYear || 2026);
   const [viewMonth, setViewMonth] = useState<number>((refMonth || 1) - 1);
   const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
+  const dayButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const effectiveRestDays = useMemo(() => {
     const byDate = new Map<string, RestDayEntry>();
@@ -99,8 +101,12 @@ export function GymCalendarPanel({
       const y = Number(s.date.slice(0, 4));
       if (Number.isFinite(y) && y > 1990) years.add(y);
     }
+    for (const r of effectiveRestDays) {
+      const y = Number(r.date.slice(0, 4));
+      if (Number.isFinite(y) && y > 1990) years.add(y);
+    }
     return Array.from(years).sort((a, b) => b - a);
-  }, [sessions, refYear]);
+  }, [sessions, effectiveRestDays, refYear]);
 
   const stepMonth = (delta: -1 | 1) => {
     const d = new Date(Date.UTC(viewYear, viewMonth + delta, 1));
@@ -111,6 +117,23 @@ export function GymCalendarPanel({
 
   const selectedSessions = selectedDateIso ? (sessionsByDate.get(selectedDateIso) ?? []) : [];
   const selectedIsRest = selectedDateIso ? restDateSet.has(selectedDateIso) : false;
+  const selectedIsFuture = Boolean(selectedDateIso && selectedDateIso > referenceDateIso);
+
+  const handleDayKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const deltaMap: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    const delta = deltaMap[e.key];
+    if (delta === undefined) return;
+    const targetIdx = idx + delta;
+    if (targetIdx >= 0 && targetIdx < monthCells.length) {
+      e.preventDefault();
+      dayButtonRefs.current[targetIdx]?.focus();
+    }
+  };
 
   return (
     <section className="surface-glass-card rounded-3xl p-5 space-y-4">
@@ -196,16 +219,22 @@ export function GymCalendarPanel({
           </div>
 
           <div className="grid grid-cols-7 gap-1.5">
-            {monthCells.map((cell) => {
+            {monthCells.map((cell, idx) => {
               const isSelected = selectedDateIso === cell.dateIso;
               const trained = cell.workoutCount > 0;
               return (
                 <button
                   key={cell.dateIso}
+                  ref={(el) => {
+                    dayButtonRefs.current[idx] = el;
+                  }}
                   type="button"
                   aria-label={`${cell.dateIso}${trained ? `, ${cell.workoutCount} workout${cell.workoutCount === 1 ? '' : 's'}` : cell.isRestDay ? ', Rest day' : ''}`}
                   aria-pressed={isSelected}
-                  onClick={() => setSelectedDateIso(cell.dateIso)}
+                  onKeyDown={(e) => handleDayKeyDown(idx, e)}
+                  onClick={() =>
+                    setSelectedDateIso((prev) => (prev === cell.dateIso ? null : cell.dateIso))
+                  }
                   className={`relative h-10 rounded-xl flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
                     !cell.inMonth
                       ? 'opacity-35 text-muted-foreground'
@@ -232,11 +261,11 @@ export function GymCalendarPanel({
           {/* Selected Day Drawer */}
           {selectedDateIso ? (
             <div className="rounded-2xl bg-surface-sub/55 border border-border/50 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground tabular-nums">
                   {selectedDateIso}
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onToggleRestDay(selectedDateIso)}
@@ -247,11 +276,21 @@ export function GymCalendarPanel({
                   </button>
                   <button
                     type="button"
+                    disabled={selectedIsFuture}
+                    title={selectedIsFuture ? 'Cannot log workouts on future dates' : undefined}
                     onClick={() => onStartBacklogWorkout(selectedDateIso)}
-                    className="touch-target px-3 py-1 rounded-full liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1"
+                    className="touch-target px-3 py-1 rounded-full liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45"
                   >
                     <Plus className="w-3 h-3" aria-hidden="true" />
                     <span>Log workout for this day</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Close day details"
+                    onClick={() => setSelectedDateIso(null)}
+                    className="touch-target w-7 h-7 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -307,9 +346,15 @@ export function GymCalendarPanel({
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {MONTH_NAMES.map((monthLabel, mIdx) => {
-              const cells = buildCalendarDays(viewYear, mIdx, sessions, restDays, referenceDateIso);
-              const inMonthCells = cells.filter((c) => c.inMonth);
-              const trainedDays = inMonthCells.filter((c) => c.workoutCount > 0).length;
+              const cells = buildCalendarDays(viewYear, mIdx, sessions, effectiveRestDays, referenceDateIso);
+              const firstInMonthIdx = cells.findIndex((c) => c.inMonth);
+              let lastInMonthIdx = cells.length - 1;
+              while (lastInMonthIdx > firstInMonthIdx && !cells[lastInMonthIdx].inMonth) {
+                lastInMonthIdx -= 1;
+              }
+              const alignedCells =
+                firstInMonthIdx >= 0 ? cells.slice(0, lastInMonthIdx + 1) : [];
+              const trainedDays = alignedCells.filter((c) => c.inMonth && c.workoutCount > 0).length;
               return (
                 <button
                   key={monthLabel}
@@ -327,18 +372,22 @@ export function GymCalendarPanel({
                     </span>
                   </div>
                   <div className="grid grid-cols-7 gap-0.5">
-                    {inMonthCells.map((c) => (
-                      <span
-                        key={c.dateIso}
-                        className={`h-2 rounded-sm ${
-                          c.workoutCount > 0
-                            ? 'bg-cobalt'
-                            : c.isRestDay
-                              ? 'bg-amber/50'
-                              : 'bg-surface-sub'
-                        }`}
-                      />
-                    ))}
+                    {alignedCells.map((c) =>
+                      c.inMonth ? (
+                        <span
+                          key={c.dateIso}
+                          className={`h-2 rounded-sm ${
+                            c.workoutCount > 0
+                              ? 'bg-cobalt'
+                              : c.isRestDay
+                                ? 'bg-amber/50'
+                                : 'bg-surface-sub'
+                          }`}
+                        />
+                      ) : (
+                        <span key={c.dateIso} aria-hidden="true" className="h-2" />
+                      ),
+                    )}
                   </div>
                 </button>
               );

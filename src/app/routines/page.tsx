@@ -39,11 +39,15 @@ export default function RoutinesPage() {
   const folders = useLiveQuery(() => db.routineFolders.orderBy('order').toArray(), [], []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().toArray(),
     [],
     [],
   );
   const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+  const activeGym = useLiveQuery(
+    () => (settings?.activeGymId ? db.gymProfiles.get(settings.activeGymId) : undefined),
+    [settings?.activeGymId],
+  );
 
   const catalogById = useMemo(() => {
     const map = new Map<string, CatalogExercise>();
@@ -118,6 +122,7 @@ export default function RoutinesPage() {
         sessions={workouts ?? []}
         configsById={configsById}
         weeklyGoals={effectiveSettings.muscleWeeklyGoals}
+        activeGym={activeGym ?? null}
         onStartRoutine={(r) => void handleStartRoutine(r)}
         onEditRoutine={handleEditRoutine}
         onOpenImportWizard={() => setImportOpen(true)}
@@ -126,6 +131,7 @@ export default function RoutinesPage() {
       <RoutineEditorSheet
         open={editorOpen}
         initialRoutine={editingRoutine}
+        catalog={catalog.length > 0 ? catalog : undefined}
         bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setEditorOpen(false)}
       />

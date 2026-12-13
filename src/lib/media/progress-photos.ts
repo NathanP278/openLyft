@@ -26,13 +26,17 @@ async function loadImageSource(file: File): Promise<{
   cleanup: () => void;
 }> {
   if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(file);
-    return {
-      source: bitmap,
-      width: bitmap.width,
-      height: bitmap.height,
-      cleanup: () => bitmap.close?.(),
-    };
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close?.(),
+      };
+    } catch {
+      // Fall back to <img> decoding if createImageBitmap fails on EXIF/format quirks
+    }
   }
 
   return new Promise((resolve, reject) => {
@@ -71,24 +75,28 @@ export async function compressImageToWebp(
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(source, 0, 0, width, height);
+
+      const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
+      if (webpBlob && webpBlob.type === 'image/webp' && webpBlob.size > 0) {
+        return { blob: webpBlob, width, height, mimeType: 'image/webp' };
+      }
+
+      const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', quality);
+      if (jpegBlob && jpegBlob.size > 0) {
+        return { blob: jpegBlob, width, height, mimeType: 'image/jpeg' };
+      }
     }
 
-    const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
-    if (webpBlob && webpBlob.type === 'image/webp') {
-      return { blob: webpBlob, width, height, mimeType: 'image/webp' };
+    if (file.type === 'image/webp' || file.type === 'image/jpeg') {
+      return {
+        blob: new Blob([await file.arrayBuffer()], { type: file.type }),
+        width: origW,
+        height: origH,
+        mimeType: file.type,
+      };
     }
 
-    const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', quality);
-    if (jpegBlob) {
-      return { blob: jpegBlob, width, height, mimeType: 'image/jpeg' };
-    }
-
-    return {
-      blob: new Blob([await file.arrayBuffer()], { type: 'image/webp' }),
-      width,
-      height,
-      mimeType: 'image/webp',
-    };
+    throw new Error('Could not compress photo in this browser. Try a JPEG or WebP image.');
   } finally {
     cleanup();
   }

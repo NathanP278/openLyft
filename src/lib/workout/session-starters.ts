@@ -122,6 +122,7 @@ export function startWorkoutFromRoutine(
     return {
       id: generateId('wex'),
       exerciseId: slot.exerciseId,
+      routineSlotId: slot.id,
       nameSnapshot: slot.nameSnapshot,
       supersetGroupId: slot.supersetGroupId ?? null,
       supersetMode: slot.supersetMode ?? null,

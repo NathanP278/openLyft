@@ -51,9 +51,36 @@ export function computeMainExercises(
     const summary = computeExerciseSummary(exerciseId, filtered);
     if (summary.sessionCount <= 0) continue;
 
-    const sparkline = summary.historyPoints
-      .map((pt) => pt.bestE1rmKg ?? pt.topWeightKg)
+    const e1rmSeries = summary.historyPoints
+      .map((pt) => pt.bestE1rmKg)
       .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    const weightSeries = summary.historyPoints
+      .map((pt) => pt.topWeightKg)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    const durationSeries = summary.historyPoints
+      .map((pt) => pt.bestDurationSec)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    const repsSeries = summary.historyPoints
+      .map((pt) => pt.totalReps)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+
+    // Keep one consistent metric on the sparkline axis (never mix e1RM and raw weight)
+    const sparkline =
+      e1rmSeries.length >= 2
+        ? e1rmSeries
+        : weightSeries.length >= 2
+          ? weightSeries
+          : durationSeries.length >= 2
+            ? durationSeries
+            : repsSeries.length >= 2
+              ? repsSeries
+              : e1rmSeries.length > 0
+                ? e1rmSeries
+                : weightSeries.length > 0
+                  ? weightSeries
+                  : durationSeries.length > 0
+                    ? durationSeries
+                    : repsSeries;
 
     const latestVal = sparkline.length > 0 ? sparkline[sparkline.length - 1] : null;
     const firstVal = sparkline.length > 0 ? sparkline[0] : null;
@@ -70,7 +97,7 @@ export function computeMainExercises(
       sessionCount: summary.sessionCount,
       trend,
       sparkline,
-      latestE1rmKg: summary.bestE1rmKg ?? latestVal,
+      latestE1rmKg: summary.bestE1rmKg ?? (weightSeries[weightSeries.length - 1] ?? null),
     });
   }
 

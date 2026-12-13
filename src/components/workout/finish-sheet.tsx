@@ -9,6 +9,7 @@ import { GlassSwitch } from '@/components/ui/glass-switch';
 import {
   buildUpdatedRoutineFromDraft,
   hasRoutineDiverged,
+  summarizeRoutineDivergence,
 } from '@/lib/routines/divergence';
 import {
   DURATION_EXIT,
@@ -19,7 +20,6 @@ import {
 import {
   checkForgottenEndTime,
   computeActiveDurationSec,
-  computeRoutineDiff,
   finishActiveWorkout,
 } from '@/lib/workout/session-engine';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
@@ -75,18 +75,30 @@ function FinishSheetInner({
     () => (sourceRoutine ? hasRoutineDiverged(sourceRoutine, draft) : false),
     [sourceRoutine, draft],
   );
-  const routineDiff = useMemo(
-    () => (sourceRoutine && diverged ? computeRoutineDiff(draft, sourceRoutine, openedAt) : null),
+  const updatedRoutinePreview = useMemo(
+    () => (sourceRoutine && diverged ? buildUpdatedRoutineFromDraft(sourceRoutine, draft, openedAt) : null),
     [draft, sourceRoutine, diverged, openedAt],
+  );
+  const divergenceSummary = useMemo(
+    () =>
+      sourceRoutine && updatedRoutinePreview
+        ? summarizeRoutineDivergence(sourceRoutine, updatedRoutinePreview)
+        : [],
+    [sourceRoutine, updatedRoutinePreview],
   );
   const [routineChoice, setRoutineChoice] = useState<'keep' | 'update'>('keep');
 
-  const effectiveFinishedAt = trimToLastSet
-    ? forgotten.suggestedFinishedAt
-    : openedAt;
-  const { durationSec: elapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt, {
-    trimmedToLastSet: trimToLastSet,
+  const isReopened = Boolean(draft.reopenedFromWorkoutId);
+  const effectiveFinishedAt = isReopened
+    ? (draft.originalFinishedAt ?? openedAt)
+    : trimToLastSet
+      ? forgotten.suggestedFinishedAt
+      : openedAt;
+  const { durationSec: computedElapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt, {
+    trimmedToLastSet: !isReopened && trimToLastSet,
   });
+  const elapsedSec =
+    isReopened && draft.originalDurationSec != null ? draft.originalDurationSec : computedElapsedSec;
   const workingSets = countWorkingSets(draft);
   const volumeKg = computeWorkingVolumeKg(draft);
 
@@ -94,7 +106,7 @@ function FinishSheetInner({
     setSaving(true);
     try {
       const session = await finishActiveWorkout(draft, {
-        finishedAt: effectiveFinishedAt,
+        finishedAt: isReopened ? undefined : effectiveFinishedAt,
         name: name.trim() || draft.name,
         note: note.trim() || null,
       });
@@ -232,9 +244,9 @@ function FinishSheetInner({
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Routine changed during this workout</span>
               </p>
-              {routineDiff?.summary?.length ? (
+              {divergenceSummary.length > 0 ? (
                 <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
-                  {routineDiff.summary.slice(0, 4).map((line, i) => (
+                  {divergenceSummary.slice(0, 4).map((line, i) => (
                     <li key={i}>{line}</li>
                   ))}
                 </ul>

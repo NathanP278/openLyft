@@ -89,12 +89,18 @@ export function SetRow({
       ? `${prevHint.weightKg != null ? `${formatWeightNumber(prevHint.weightKg, unit)} ${unit}` : 'BW'} × ${prevHint.reps ?? '—'}`
       : '—';
 
+  const effectiveRir =
+    set.rir !== null && set.rir !== undefined
+      ? set.rir
+      : set.sides
+        ? (set.sides.L.rir ?? set.sides.R.rir ?? null)
+        : null;
   const effortDisplay =
-    set.rir === null || set.rir === undefined
+    effectiveRir === null || effectiveRir === undefined
       ? '—'
       : effortScale === 'rpe'
-        ? String(10 - set.rir)
-        : String(set.rir);
+        ? String(round2(10 - effectiveRir))
+        : String(effectiveRir);
 
   return (
     <div className="space-y-1.5">

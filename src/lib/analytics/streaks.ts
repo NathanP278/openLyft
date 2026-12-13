@@ -66,17 +66,24 @@ export function computeWeeklyStreak(
   restDays: RestDayEntry[],
   referenceDateIso: string,
 ): WeeklyStreakStats {
-  const uniqueRestDates = new Set(restDays.map((r) => r.date));
   const trainedWeeks = new Set<number>();
+  const trainedDates = new Set<string>();
   const refOrdinal = getIsoWeekOrdinal(referenceDateIso);
   let thisWeekWorkouts = 0;
 
   for (const s of sessions) {
-    if (!s.date) continue;
+    if (!s.date || s.date > referenceDateIso) continue;
+    trainedDates.add(s.date);
     const ord = getIsoWeekOrdinal(s.date);
     trainedWeeks.add(ord);
     if (ord === refOrdinal) thisWeekWorkouts += 1;
   }
+
+  const uniqueRestDates = new Set(
+    restDays
+      .map((r) => r.date)
+      .filter((d) => Boolean(d) && d <= referenceDateIso && !trainedDates.has(d)),
+  );
 
   // Active streak: if current week has a workout, count back from refOrdinal;
   // if current week is still in progress (0 workouts so far), count back from refOrdinal - 1.

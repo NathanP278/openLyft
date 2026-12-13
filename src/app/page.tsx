@@ -89,10 +89,11 @@ export default function HomePage() {
   );
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const weekStartIso = useMemo(() => getStartOfWeekIso(), []);
+  const todayRestEntry = useLiveQuery(() => db.restDays.get(todayIso), [todayIso]);
 
   const nextRoutine = useMemo(
-    () => getNextScheduledRoutine(effectiveSettings, routines ?? [], todayIso),
-    [effectiveSettings, routines, todayIso],
+    () => (todayRestEntry ? null : getNextScheduledRoutine(effectiveSettings, routines ?? [], todayIso)),
+    [todayRestEntry, effectiveSettings, routines, todayIso],
   );
 
   const catalogById = useMemo(() => {
@@ -217,9 +218,12 @@ export default function HomePage() {
   };
 
   const handleRestToday = async () => {
-    const previous = effectiveSettings;
-    const prevRest = await db.restDays.get(todayIso);
-    const updated = rescheduleDay(effectiveSettings, todayIso, 'rest');
+    const [freshSettings, prevRest] = await Promise.all([
+      db.userSettings.get('active'),
+      db.restDays.get(todayIso),
+    ]);
+    const previous = freshSettings ?? effectiveSettings;
+    const updated = rescheduleDay(previous, todayIso, 'rest');
     await db.userSettings.put(updated);
     await db.restDays.put({ date: todayIso, updatedAt: Date.now() });
     useUiStore.getState().showUndoToast('Marked today as a rest day', async () => {

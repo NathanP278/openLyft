@@ -35,9 +35,13 @@ export interface MonthlyReportViewProps {
 }
 
 function formatHours(sec: number): string {
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.round((sec % 3600) / 60);
-  return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+  const safe = Math.max(0, Math.round(sec));
+  const totalMins = Math.round(safe / 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h`;
+  return `${mins}m`;
 }
 
 function formatDelta(pct: number | null): string {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -122,6 +122,49 @@ export function ExerciseCard({
   const [notesOpen, setNotesOpen] = useState(false);
   const [pinnedDraft, setPinnedDraft] = useState<string | null>(null);
   const [sessionDraft, setSessionDraft] = useState<string | null>(null);
+  const pendingNotesRef = useRef<{
+    pinned: string | null;
+    session: string | null;
+    savePinned?: (note: string) => void;
+    saveSession?: (note: string) => void;
+  }>({
+    pinned: null,
+    session: null,
+    savePinned: onSavePinnedExerciseNote,
+    saveSession: onChangeSessionNote,
+  });
+
+  useEffect(() => {
+    pendingNotesRef.current = {
+      pinned: pinnedDraft,
+      session: sessionDraft,
+      savePinned: onSavePinnedExerciseNote,
+      saveSession: onChangeSessionNote,
+    };
+  }, [pinnedDraft, sessionDraft, onSavePinnedExerciseNote, onChangeSessionNote]);
+
+  useEffect(() => {
+    return () => {
+      const pending = pendingNotesRef.current;
+      if (pending.pinned !== null && pending.savePinned) {
+        pending.savePinned(pending.pinned);
+      }
+      if (pending.session !== null && pending.saveSession) {
+        pending.saveSession(pending.session);
+      }
+    };
+  }, []);
+
+  const flushNotes = () => {
+    if (pinnedDraft !== null && onSavePinnedExerciseNote) {
+      onSavePinnedExerciseNote(pinnedDraft);
+      setPinnedDraft(null);
+    }
+    if (sessionDraft !== null && onChangeSessionNote) {
+      onChangeSessionNote(sessionDraft);
+      setSessionDraft(null);
+    }
+  };
 
   const isCollapsed = manualToggle !== null ? manualToggle : allDone;
   const supersetBar = supersetBarClass(exercise.supersetGroupId);
@@ -134,8 +177,15 @@ export function ExerciseCard({
       <section
         data-testid={`exercise-card-${exercise.id}`}
         data-collapsed="true"
-        className="surface-glass-card rounded-2xl px-4 py-3"
+        className="relative surface-glass-card rounded-2xl px-4 py-3 overflow-hidden"
       >
+        {supersetBar ? (
+          <span
+            aria-hidden="true"
+            data-superset-bar={exercise.supersetGroupId ?? undefined}
+            className={`absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full ${supersetBar}`}
+          />
+        ) : null}
         <button
           type="button"
           onClick={() => setManualToggle(false)}
@@ -263,7 +313,10 @@ export function ExerciseCard({
             {(onSavePinnedExerciseNote || onChangeSessionNote) ? (
               <button
                 type="button"
-                onClick={() => setNotesOpen((v) => !v)}
+                onClick={() => {
+                  if (notesOpen) flushNotes();
+                  setNotesOpen((v) => !v);
+                }}
                 aria-expanded={notesOpen}
                 className="touch-target inline-flex items-center gap-1.5 rounded-full surface-glass-pill px-3 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
               >
@@ -287,6 +340,9 @@ export function ExerciseCard({
                     type="text"
                     value={pinnedDraft ?? pinnedExerciseNote}
                     onChange={(e) => setPinnedDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
                     onBlur={() => {
                       if (pinnedDraft !== null) {
                         onSavePinnedExerciseNote(pinnedDraft);
@@ -317,6 +373,9 @@ export function ExerciseCard({
                     type="text"
                     value={sessionDraft ?? (exercise.note ?? '')}
                     onChange={(e) => setSessionDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
                     onBlur={() => {
                       if (sessionDraft !== null) {
                         onChangeSessionNote(sessionDraft);
@@ -364,7 +423,7 @@ export function ExerciseCard({
             workingIndex={workingIndices[idx]}
             totalSets={exercise.sets.length}
             unit={unit}
-            prevHint={prevHints[idx]}
+            prevHint={set.phase === 'warmup' ? undefined : prevHints[workingIndices[idx] - 1]}
             showEffort={showEffort}
             effortScale={effortScale}
             showIntensifiers={showIntensifiers}

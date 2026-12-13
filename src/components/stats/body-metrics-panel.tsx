@@ -2,10 +2,12 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, ChevronDown, ChevronUp, Columns2, Lock, Plus, Ruler, Scale, Trash2 } from 'lucide-react';
+import { Camera, ChevronDown, ChevronUp, Columns2, Lock, Plus, Ruler, Scale, Trash2, X } from 'lucide-react';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { compressImageToWebp } from '@/lib/media/progress-photos';
 import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
+import { useUiStore } from '@/stores/ui-store';
 import {
   formatWeight,
   getTodayIsoDate,
@@ -58,16 +60,30 @@ async function saveWeighIn(weightKg: number, note: string): Promise<void> {
   void maybeAutoSyncSuite('weight');
 }
 
-function summarizeMeasurement(entry: BodyMeasurementEntry): string {
-  const u = entry.unit ?? 'cm';
+function extractMeasurementParts(
+  entry: BodyMeasurementEntry,
+  displayUnit: 'cm' | 'in',
+): string[] {
+  const savedUnit = entry.unit ?? 'cm';
   const parts: string[] = [];
   for (const pt of MEASUREMENT_POINTS) {
-    const val = entry.values?.[pt.key] ?? (entry[pt.cmField] as number | null | undefined);
-    if (typeof val === 'number' && Number.isFinite(val)) {
-      parts.push(`${pt.label} ${val}${u}`);
+    const rawCm = entry[pt.cmField] as number | null | undefined;
+    const rawVal = entry.values?.[pt.key];
+    let cm: number | null = null;
+    if (typeof rawCm === 'number' && Number.isFinite(rawCm)) {
+      cm = rawCm;
+    } else if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+      cm = savedUnit === 'in' ? rawVal * 2.54 : rawVal;
+    }
+    if (cm !== null) {
+      const shown =
+        displayUnit === savedUnit && typeof rawVal === 'number' && Number.isFinite(rawVal)
+          ? round2(rawVal)
+          : round2(displayUnit === 'in' ? cm / 2.54 : cm);
+      parts.push(`${pt.label} ${shown}${displayUnit}`);
     }
   }
-  return parts.slice(0, 4).join(' · ') || 'Logged';
+  return parts;
 }
 
 export interface BodyMetricsPanelProps {
@@ -114,28 +130,92 @@ function LocalPhotoImg({
   );
 }
 
+function PhotoLightbox({
+  photo,
+  onClose,
+}: {
+  photo: ProgressPhotoRecord | null;
+  onClose: () => void;
+}) {
+  const dialogRef = useDialogA11y(Boolean(photo), onClose);
+  if (!photo) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Progress photo from ${photo.date}`}
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="relative max-w-lg w-full surface-elevated-sheet rounded-3xl p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-foreground capitalize">
+            {photo.pose} · {photo.date}
+          </span>
+          <button
+            type="button"
+            aria-label="Close photo preview"
+            onClick={onClose}
+            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+        <LocalPhotoImg
+          blob={photo.blob}
+          alt={`${photo.pose} progress photo (${photo.date}) full size`}
+          className="w-full max-h-[75dvh] object-contain rounded-2xl bg-surface-sub"
+        />
+      </div>
+    </div>
+  );
+}
+
 export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
   const [weightInput, setWeightInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [tapeOpen, setTapeOpen] = useState(false);
-  const [tapeUnit, setTapeUnit] = useState<'cm' | 'in'>(unit === 'lb' ? 'in' : 'cm');
+  const [tapeUnitOverride, setTapeUnitOverride] = useState<'cm' | 'in' | null>(null);
+  const tapeUnit: 'cm' | 'in' = tapeUnitOverride ?? (unit === 'lb' ? 'in' : 'cm');
   const [tapeDraft, setTapeDraft] = useState<Partial<Record<MeasurementPoint, string>>>({});
+  const [expandedMeasId, setExpandedMeasId] = useState<string | null>(null);
   const [poseFilter, setPoseFilter] = useState<ProgressPhotoPose>('front');
   const [compareOpen, setCompareOpen] = useState(false);
   const [beforePhotoId, setBeforePhotoId] = useState<string>('');
   const [afterPhotoId, setAfterPhotoId] = useState<string>('');
+  const [lightboxPhoto, setLightboxPhoto] = useState<ProgressPhotoRecord | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
-  const weightLogs = useLiveQuery(
-    () => db.weightLogs.orderBy('date').reverse().limit(30).toArray(),
-    [],
-    [],
+  const rawWeightLogs = useLiveQuery(() => db.weightLogs.toArray(), [], []);
+  const weightLogs = useMemo(
+    () =>
+      [...(rawWeightLogs ?? [])]
+        .sort(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '') ||
+            (b.createdAt ?? 0) - (a.createdAt ?? 0),
+        )
+        .slice(0, 30),
+    [rawWeightLogs],
   );
-  const measurements = useLiveQuery(
-    () => db.bodyMeasurements.orderBy('date').reverse().limit(12).toArray(),
-    [],
-    [],
+  const rawMeasurements = useLiveQuery(() => db.bodyMeasurements.toArray(), [], []);
+  const measurements = useMemo(
+    () =>
+      [...(rawMeasurements ?? [])]
+        .sort(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            (b.recordedAt ?? b.createdAt ?? 0) - (a.recordedAt ?? a.createdAt ?? 0),
+        )
+        .slice(0, 12),
+    [rawMeasurements],
   );
   const allPhotos = useLiveQuery(
     () => db.progressPhotos.orderBy('createdAt').reverse().toArray(),
@@ -147,6 +227,26 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
     () => (allPhotos ?? []).filter((p) => p.pose === poseFilter),
     [allPhotos, poseFilter],
   );
+
+  const photoOptionLabels = useMemo(() => {
+    const countsByDate = new Map<string, number>();
+    for (const p of filteredPhotos) {
+      countsByDate.set(p.date, (countsByDate.get(p.date) ?? 0) + 1);
+    }
+    const seenByDate = new Map<string, number>();
+    const map = new Map<string, string>();
+    for (const p of filteredPhotos) {
+      const total = countsByDate.get(p.date) ?? 1;
+      if (total > 1) {
+        const idx = (seenByDate.get(p.date) ?? 0) + 1;
+        seenByDate.set(p.date, idx);
+        map.set(p.id, `${p.date} (#${idx})`);
+      } else {
+        map.set(p.id, p.date);
+      }
+    }
+    return map;
+  }, [filteredPhotos]);
 
   const handleLogWeight = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,8 +321,12 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
     }
   };
 
-  const handleDeletePhoto = async (id: string) => {
-    await db.progressPhotos.delete(id);
+  const handleDeletePhoto = async (photo: ProgressPhotoRecord) => {
+    await db.progressPhotos.delete(photo.id);
+    if (lightboxPhoto?.id === photo.id) setLightboxPhoto(null);
+    useUiStore.getState().showUndoToast(`Deleted ${photo.pose} photo (${photo.date})`, async () => {
+      await db.progressPhotos.put(photo);
+    });
   };
 
   const effectiveBeforePhoto =
@@ -356,7 +460,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                     key={u}
                     type="button"
                     aria-pressed={tapeUnit === u}
-                    onClick={() => setTapeUnit(u)}
+                    onClick={() => setTapeUnitOverride(u)}
                     className={`touch-target px-3 py-1 rounded-full text-xs font-semibold ${
                       tapeUnit === u ? 'liquid-pill-primary' : 'text-muted-foreground'
                     }`}
@@ -397,14 +501,37 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           </form>
         ) : null}
 
-        {(measurements ?? []).length > 0 ? (
+        {measurements.length > 0 ? (
           <div className="divide-y divide-border/40 text-xs tabular-nums">
-            {(measurements ?? []).slice(0, 5).map((m) => (
-              <div key={m.id} className="py-2 flex items-center justify-between gap-2">
-                <span className="text-muted-foreground shrink-0">{m.date}</span>
-                <span className="text-foreground truncate">{summarizeMeasurement(m)}</span>
-              </div>
-            ))}
+            {measurements.slice(0, 5).map((m) => {
+              const parts = extractMeasurementParts(m, tapeUnit);
+              const isExpanded = expandedMeasId === m.id;
+              const visible = isExpanded ? parts : parts.slice(0, 4);
+              const remaining = parts.length - visible.length;
+              return (
+                <div key={m.id} className="py-2 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-muted-foreground shrink-0">{m.date}</span>
+                    <div className="text-right space-y-1 min-w-0">
+                      <span className="text-foreground break-words">
+                        {visible.join(' · ') || 'Logged'}
+                      </span>
+                      {parts.length > 4 ? (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedMeasId(isExpanded ? null : m.id)}
+                            className="text-[11px] font-medium text-cobalt hover:underline"
+                          >
+                            {isExpanded ? 'Show less' : `+${remaining} more`}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
@@ -442,14 +569,14 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               </button>
             ) : null}
 
-            <label className="touch-target px-3.5 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer">
+            <label className="touch-target px-3.5 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{photoBusy ? 'Saving…' : 'Add Photo'}</span>
               <input
                 type="file"
                 accept="image/*"
                 onChange={(e) => void handlePhotoUpload(e)}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
@@ -496,7 +623,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 >
                   {filteredPhotos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.date}
+                      {photoOptionLabels.get(p.id) ?? p.date}
                     </option>
                   ))}
                 </select>
@@ -519,7 +646,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 >
                   {filteredPhotos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.date}
+                      {photoOptionLabels.get(p.id) ?? p.date}
                     </option>
                   ))}
                 </select>
@@ -545,17 +672,24 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
                 data-testid="progress-photo-card"
                 className="rounded-2xl overflow-hidden border border-border/50 bg-surface-sub/40"
               >
-                <LocalPhotoImg
-                  blob={photo.blob}
-                  alt={`${photo.pose} progress photo (${photo.date})`}
-                  className="w-full aspect-[3/4] object-cover"
-                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxPhoto(photo)}
+                  aria-label={`View ${photo.pose} photo from ${photo.date}`}
+                  className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                >
+                  <LocalPhotoImg
+                    blob={photo.blob}
+                    alt={`${photo.pose} progress photo (${photo.date})`}
+                    className="w-full aspect-[3/4] object-cover"
+                  />
+                </button>
                 <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] tabular-nums">
                   <span className="text-muted-foreground">{photo.date}</span>
                   <button
                     type="button"
                     aria-label={`Delete photo from ${photo.date}`}
-                    onClick={() => void handleDeletePhoto(photo.id)}
+                    onClick={() => void handleDeletePhoto(photo)}
                     className="text-coral hover:opacity-80"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -566,6 +700,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           </div>
         )}
       </section>
+
+      <PhotoLightbox photo={lightboxPhoto} onClose={() => setLightboxPhoto(null)} />
     </div>
   );
 }

@@ -38,6 +38,7 @@ export interface WorkoutSet {
 export interface WorkoutExercise {
   id: string;
   exerciseId: string;
+  routineSlotId?: string | null;
   nameSnapshot: string;
   supersetGroupId?: string | null;
   supersetMode?: 'superset' | 'jump' | null;
@@ -88,6 +89,8 @@ export interface ActiveWorkoutDraft {
   holdEndsAt?: number | null;
   holdTotalSec?: number | null;
   reopenedFromWorkoutId?: string | null;
+  originalFinishedAt?: number | null;
+  originalDurationSec?: number | null;
   updatedAt: number;
 }
 

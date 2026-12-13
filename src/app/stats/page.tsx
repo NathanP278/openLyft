@@ -19,6 +19,7 @@ import {
   reopenFinishedWorkout,
   startFreestyleWorkout,
 } from '@/lib/workout/session-engine';
+import { materializeTrainingDay } from '@/lib/workout/training-days';
 import { getTodayIsoDate } from '@/lib/units';
 import { useUiStore } from '@/stores/ui-store';
 import { MonthlyReportView } from '@/components/stats/monthly-report-view';
@@ -95,7 +96,7 @@ function StatsPageContent() {
     return Math.max(referenceNowMs, latest);
   }, [referenceNowMs, sessions]);
 
-  const todayIso = useMemo(() => getTodayIsoDate(new Date(effectiveNowMs)), [effectiveNowMs]);
+  const todayIso = useMemo(() => getTodayIsoDate(new Date(referenceNowMs)), [referenceNowMs]);
 
   const scheduledRestDates = useMemo(() => {
     const out: string[] = [];
@@ -138,6 +139,8 @@ function StatsPageContent() {
         exercises: session.exercises.map((ex) => ({
           ...ex,
           id: generateId('wex'),
+          note: null,
+          swappedFrom: null,
           sets: ex.sets.map((s) => ({
             ...s,
             id: generateId('set'),
@@ -162,24 +165,66 @@ function StatsPageContent() {
   const handleSaveSessionAsRoutine = async (session: WorkoutSession) => {
     const now = Date.now();
     const existingCount = await db.routines.count();
+    // Coalesce mid-workout swap splits before generating routine slots
+    const coalesced: Array<{
+      ex: WorkoutSession['exercises'][number];
+      workSets: number;
+      warmupSets: number;
+    }> = [];
+    for (let i = 0; i < session.exercises.length; i++) {
+      const cur = session.exercises[i];
+      const next = session.exercises[i + 1];
+      if (next && next.swappedFrom === cur.exerciseId) {
+        coalesced.push({
+          ex: next,
+          workSets:
+            cur.sets.filter((s) => s.phase !== 'warmup').length +
+            next.sets.filter((s) => s.phase !== 'warmup').length,
+          warmupSets:
+            cur.sets.filter((s) => s.phase === 'warmup').length +
+            next.sets.filter((s) => s.phase === 'warmup').length,
+        });
+        i += 1;
+      } else {
+        coalesced.push({
+          ex: cur,
+          workSets: cur.sets.filter((s) => s.phase !== 'warmup').length,
+          warmupSets: cur.sets.filter((s) => s.phase === 'warmup').length,
+        });
+      }
+    }
+
     const routine: Routine = {
       id: generateId('rtn'),
       name: session.name || 'Saved Routine',
       folderId: null,
       order: existingCount,
       note: session.note ?? null,
-      slots: session.exercises.map((ex) => ({
-        id: generateId('slot'),
-        exerciseId: ex.exerciseId,
-        nameSnapshot: ex.nameSnapshot,
-        sets: Math.max(1, ex.sets.filter((s) => s.phase !== 'warmup').length),
-        warmupSets: ex.sets.filter((s) => s.phase === 'warmup').length,
-        repsMin: ex.sets.find((s) => s.phase !== 'warmup')?.reps ?? 8,
-        repsMax: ex.sets.find((s) => s.phase !== 'warmup')?.reps ?? 12,
-        restSec: effectiveSettings.defaultRestSec ?? 90,
-        supersetGroupId: ex.supersetGroupId ?? null,
-        supersetMode: ex.supersetMode ?? null,
-      })),
+      slots: coalesced.map(({ ex, workSets, warmupSets }) => {
+        const workList = ex.sets.filter((s) => s.phase !== 'warmup');
+        const firstWork = workList[0];
+        const firstDur = firstWork?.sides
+          ? (firstWork.sides.L.durationSec ?? firstWork.sides.R.durationSec ?? null)
+          : (firstWork?.durationSec ?? null);
+        const firstReps = firstWork?.sides
+          ? (firstWork.sides.L.reps ?? firstWork.sides.R.reps ?? null)
+          : (firstWork?.reps ?? null);
+        const isHold = firstDur != null && firstDur > 0 && firstReps == null;
+        const firstRest = workList.find((s) => s.restSecOverride != null)?.restSecOverride;
+        return {
+          id: generateId('slot'),
+          exerciseId: ex.exerciseId,
+          nameSnapshot: ex.nameSnapshot,
+          sets: Math.max(1, workSets),
+          warmupSets,
+          repsMin: isHold ? null : (firstReps ?? 8),
+          repsMax: isHold ? null : (firstReps ?? 12),
+          targetDurationSec: isHold ? firstDur : null,
+          restSec: firstRest ?? effectiveSettings.defaultRestSec ?? 90,
+          supersetGroupId: ex.supersetGroupId ?? null,
+          supersetMode: ex.supersetMode ?? null,
+        };
+      }),
       createdAt: now,
       updatedAt: now,
     };
@@ -190,7 +235,18 @@ function StatsPageContent() {
     });
   };
 
+  const handleDeleteSession = async (session: WorkoutSession) => {
+    setSelectedSession(null);
+    await db.workouts.delete(session.id);
+    await materializeTrainingDay(session.date);
+    useUiStore.getState().showUndoToast(`Deleted "${session.name}"`, async () => {
+      await db.workouts.put({ ...session, updatedAt: Date.now() });
+      await materializeTrainingDay(session.date);
+    });
+  };
+
   const handleStartBacklogWorkout = (dateIso: string) => {
+    if (dateIso > todayIso) return;
     void startWithGuard(`Log workout (${dateIso})`, async () => {
       const now = Date.now();
       const draft = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId, now);
@@ -205,15 +261,19 @@ function StatsPageContent() {
   };
 
   const handleToggleRestDay = async (dateIso: string) => {
-    const existing = await db.restDays.get(dateIso);
-    const hasOverrideRest = effectiveSettings.dayOverrides?.[dateIso] === 'rest';
+    const [existing, freshSettings] = await Promise.all([
+      db.restDays.get(dateIso),
+      db.userSettings.get('active'),
+    ]);
+    const currentSettings = freshSettings ?? effectiveSettings;
+    const hasOverrideRest = currentSettings.dayOverrides?.[dateIso] === 'rest';
     if (existing || hasOverrideRest) {
       if (existing) await db.restDays.delete(dateIso);
       if (hasOverrideRest) {
-        const nextOverrides = { ...(effectiveSettings.dayOverrides ?? {}) };
+        const nextOverrides = { ...(currentSettings.dayOverrides ?? {}) };
         delete nextOverrides[dateIso];
         await db.userSettings.put({
-          ...effectiveSettings,
+          ...currentSettings,
           dayOverrides: nextOverrides,
           updatedAt: Date.now(),
         });
@@ -353,6 +413,7 @@ function StatsPageContent() {
         onEdit={handleEditSession}
         onRepeat={handleRepeatSession}
         onSaveAsRoutine={(s) => void handleSaveSessionAsRoutine(s)}
+        onDelete={(s) => void handleDeleteSession(s)}
         onInspectExercise={(id) => {
           setSelectedSession(null);
           setInspectExerciseId(id);

@@ -19,10 +19,18 @@ function formatDeltaLabel(pct: number | null | undefined): string {
 }
 
 function formatDuration(sec: number): string {
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.round((sec % 3600) / 60);
+  const safe = Math.max(0, Math.round(sec));
+  const totalMins = Math.round(safe / 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
   if (hrs <= 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
   return `${hrs}h ${mins}m`;
+}
+
+function deltaColor(pct: number | null | undefined, mutedColor: string): string {
+  if (pct == null || !Number.isFinite(pct) || pct === 0) return mutedColor;
+  return pct > 0 ? '#4caf79' : '#e06c75';
 }
 
 function drawRoundedRect(
@@ -60,7 +68,7 @@ export async function renderShareCardPng(
   canvas.height = CARD_H;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    return new Blob([], { type: 'image/png' });
+    throw new Error('Could not initialize canvas to export share card.');
   }
 
   const bgMode: ShareCardBackground =
@@ -103,10 +111,30 @@ export async function renderShareCardPng(
 
   if (slide === 'overview') {
     const cards = [
-      { label: 'WORKOUTS', value: String(report.workoutCount), delta: formatDeltaLabel(report.workoutsDeltaPct) },
-      { label: 'TOTAL TIME', value: formatDuration(report.totalDurationSec), delta: formatDeltaLabel(report.durationDeltaPct) },
-      { label: 'VOLUME', value: formatWeight(report.totalVolumeKg, unit), delta: formatDeltaLabel(report.volumeDeltaPct) },
-      { label: 'WORKING SETS', value: String(report.totalWorkingSets), delta: formatDeltaLabel(report.setsDeltaPct) },
+      {
+        label: 'WORKOUTS',
+        value: String(report.workoutCount),
+        deltaPct: report.workoutsDeltaPct,
+        delta: formatDeltaLabel(report.workoutsDeltaPct),
+      },
+      {
+        label: 'TOTAL TIME',
+        value: formatDuration(report.totalDurationSec),
+        deltaPct: report.durationDeltaPct,
+        delta: formatDeltaLabel(report.durationDeltaPct),
+      },
+      {
+        label: 'VOLUME',
+        value: formatWeight(report.totalVolumeKg, unit),
+        deltaPct: report.volumeDeltaPct,
+        delta: formatDeltaLabel(report.volumeDeltaPct),
+      },
+      {
+        label: 'WORKING SETS',
+        value: String(report.totalWorkingSets),
+        deltaPct: report.setsDeltaPct,
+        delta: formatDeltaLabel(report.setsDeltaPct),
+      },
     ];
     cards.forEach((c, idx) => {
       const col = idx % 2;
@@ -128,7 +156,7 @@ export async function renderShareCardPng(
       ctx.font = '700 54px system-ui, sans-serif';
       ctx.fillText(c.value, x + 36, y + 138);
 
-      ctx.fillStyle = '#4caf79';
+      ctx.fillStyle = deltaColor(c.deltaPct, fgMuted);
       ctx.font = '600 22px system-ui, sans-serif';
       ctx.fillText(c.delta, x + 36, y + 188);
     });
@@ -181,23 +209,34 @@ export async function renderShareCardPng(
         drawRoundedRect(ctx, 80, y, 920, 96, 24);
         ctx.fillStyle = cardBg;
         ctx.fill();
+        ctx.strokeStyle = cardBorder;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
-        // Gold medal badge
-        ctx.fillStyle = '#e8c547';
+        // PR-type accent medal badge
+        const badgeColor =
+          pr.kind === '1rm' ? '#e8c547' : pr.kind === 'session-volume' ? '#6c8eff' : '#4caf79';
+        const badgeText =
+          pr.kind === '1rm' ? '1RM' : pr.kind === 'session-volume' ? 'VOL' : 'RM';
+        ctx.fillStyle = badgeColor;
         ctx.beginPath();
-        ctx.arc(124, y + 48, 22, 0, Math.PI * 2);
+        ctx.arc(130, y + 48, 28, 0, Math.PI * 2);
         ctx.fill();
+        ctx.save();
         ctx.fillStyle = '#14171d';
-        ctx.font = '700 20px system-ui, sans-serif';
-        ctx.fillText('PR', 110, y + 55);
+        ctx.font = '800 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, 130, y + 49);
+        ctx.restore();
 
         ctx.fillStyle = fgPrimary;
         ctx.font = '700 30px system-ui, sans-serif';
-        ctx.fillText(pr.exerciseName, 166, y + 42, 800);
+        ctx.fillText(pr.exerciseName, 178, y + 42, 790);
 
-        ctx.fillStyle = '#e8c547';
+        ctx.fillStyle = badgeColor;
         ctx.font = '600 24px system-ui, sans-serif';
-        ctx.fillText(pr.detail, 166, y + 78, 800);
+        ctx.fillText(pr.detail, 178, y + 78, 790);
       });
     }
   } else {
@@ -213,33 +252,46 @@ export async function renderShareCardPng(
     ctx.font = '600 32px system-ui, sans-serif';
     ctx.fillText(`${report.longestWeeklyStreak}-week consistency streak`, 80, 445);
 
-    // Draw exact month day grid for YYYY-MM reports, or 12-month bar summary for Quarter/Year
+    // Draw exact month day grid (Monday-aligned with weekday headers) for YYYY-MM reports, or 12-month bar summary for Quarter/Year
     const monthMatch = /^(\d{4})-(\d{2})$/.exec(report.periodKey);
     if (monthMatch) {
-      const daysInMonth = new Date(
-        Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]), 0),
-      ).getUTCDate();
+      const yearNum = Number(monthMatch[1]);
+      const monthNum = Number(monthMatch[2]);
+      const daysInMonth = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
+      const firstOfMonth = new Date(Date.UTC(yearNum, monthNum - 1, 1));
+      const startOffset = (firstOfMonth.getUTCDay() + 6) % 7; // Monday = 0
       const activeDayNums = new Set(
         report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
       );
       const cols = 7;
       const cellW = 112;
-      const cellH = 88;
+      const cellH = 82;
       const gap = 18;
+      const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = fgMuted;
+      ctx.font = '700 24px system-ui, sans-serif';
+      weekdays.forEach((wd, colIdx) => {
+        const cx = 80 + colIdx * (cellW + gap) + cellW / 2;
+        ctx.fillText(wd, cx, 505);
+      });
       for (let day = 1; day <= daysInMonth; day++) {
-        const idx = day - 1;
+        const idx = startOffset + (day - 1);
         const col = idx % cols;
         const row = Math.floor(idx / cols);
         const x = 80 + col * (cellW + gap);
-        const y = 510 + row * (cellH + gap);
+        const y = 536 + row * (cellH + gap);
         const active = activeDayNums.has(day);
         drawRoundedRect(ctx, x, y, cellW, cellH, 20);
         ctx.fillStyle = active ? '#6c8eff' : cardBg;
         ctx.fill();
         ctx.fillStyle = active ? '#ffffff' : fgMuted;
         ctx.font = '700 28px system-ui, sans-serif';
-        ctx.fillText(String(day), x + 38, y + 54);
+        ctx.fillText(String(day), x + cellW / 2, y + cellH / 2 + 1);
       }
+      ctx.restore();
     } else {
       const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const countByMonth = new Map<number, number>();
@@ -276,11 +328,17 @@ export async function renderShareCardPng(
   ctx.font = '600 26px system-ui, sans-serif';
   ctx.fillText('openLyft · Offline-First Gym Tracker', 80, CARD_H - 72);
 
-  return new Promise<Blob>((resolve) => {
-    if (typeof canvas.toBlob === 'function') {
-      canvas.toBlob((blob) => resolve(blob ?? new Blob([], { type: 'image/png' })), 'image/png');
-    } else {
-      resolve(new Blob([], { type: 'image/png' }));
+  return new Promise<Blob>((resolve, reject) => {
+    if (typeof canvas.toBlob !== 'function') {
+      reject(new Error('This browser does not support PNG canvas export.'));
+      return;
     }
+    canvas.toBlob((blob) => {
+      if (!blob || blob.size === 0) {
+        reject(new Error('Could not encode share card PNG.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/png');
   });
 }

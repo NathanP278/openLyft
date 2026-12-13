@@ -533,4 +533,39 @@ describe('active workout session engine & training-day materializer', () => {
     expect(finDate.getDate()).toBe(1);
     expect(saved.finishedAt - saved.startedAt).toBe(2700_000);
   });
+
+  it('preserves exact timestamps on midnight-crossing live workouts and preserves duration on reopened workouts', async () => {
+    // Live workout started at 23:30 on Dec 10 and finished at 00:15 on Dec 11 (45m)
+    const lateStart = new Date(2026, 11, 10, 23, 30, 0).getTime();
+    const afterMidnightFinish = new Date(2026, 11, 11, 0, 15, 0).getTime();
+    const midnightDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-10',
+      startedAt: lateStart,
+      pausedSec: 0,
+      name: 'Late Night Push',
+      updatedAt: lateStart,
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Bench',
+          sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true, completedAt: afterMidnightFinish }],
+        },
+      ],
+    };
+    const saved = await finishActiveWorkout(midnightDraft, { finishedAt: afterMidnightFinish });
+    expect(saved.startedAt).toBe(lateStart);
+    expect(saved.finishedAt).toBe(afterMidnightFinish);
+    expect(saved.durationSec).toBe(2700);
+
+    // Reopening 4 days later and finishing without explicit finishedAt preserves original 45m duration
+    const fourDaysLater = afterMidnightFinish + 4 * 86_400_000;
+    const reopened = await reopenFinishedWorkout(saved.id, fourDaysLater);
+    expect(reopened.originalDurationSec).toBe(2700);
+    expect(checkForgottenEndTime(reopened, fourDaysLater).shouldPrompt).toBe(false);
+    const resaved = await finishActiveWorkout(reopened);
+    expect(resaved.durationSec).toBe(2700);
+    expect(resaved.finishedAt).toBe(afterMidnightFinish);
+  });
 });

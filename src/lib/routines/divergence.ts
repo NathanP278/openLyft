@@ -77,7 +77,25 @@ export function buildUpdatedRoutineFromDraft(
 
     const workingCount = Math.max(1, item.combinedWorkSets);
     const warmupCount = item.combinedWarmupSets;
-    const firstRest = ex.sets.find((s) => s.phase !== 'warmup' && s.restSecOverride != null)?.restSecOverride;
+    const workSets = ex.sets.filter((s) => s.phase !== 'warmup');
+    const firstRest = workSets.find((s) => s.restSecOverride != null)?.restSecOverride;
+    const sameExerciseAsFallback = fallbackSlot?.exerciseId === ex.exerciseId;
+
+    const isHoldExercise =
+      workSets.length > 0 &&
+      workSets.every((s) => {
+        const hasDur = s.sides
+          ? (s.sides.L.durationSec ?? 0) > 0 || (s.sides.R.durationSec ?? 0) > 0
+          : (s.durationSec ?? 0) > 0;
+        const hasReps = s.sides
+          ? s.sides.L.reps != null || s.sides.R.reps != null
+          : s.reps != null;
+        return hasDur && !hasReps;
+      });
+
+    const firstHoldSec = workSets[0]?.sides
+      ? (workSets[0].sides.L.durationSec ?? workSets[0].sides.R.durationSec ?? null)
+      : (workSets[0]?.durationSec ?? null);
 
     return {
       id: fallbackSlot?.id ?? generateId('slot'),
@@ -85,15 +103,19 @@ export function buildUpdatedRoutineFromDraft(
       nameSnapshot: ex.nameSnapshot,
       sets: workingCount,
       warmupSets: warmupCount,
-      repsMin: fallbackSlot?.repsMin ?? 8,
-      repsMax: fallbackSlot?.repsMax ?? 12,
-      targetWeightKg: fallbackSlot?.exerciseId === ex.exerciseId ? (fallbackSlot.targetWeightKg ?? null) : null,
-      targetDurationSec: fallbackSlot?.targetDurationSec ?? null,
+      repsMin: isHoldExercise ? null : (fallbackSlot?.repsMin ?? 8),
+      repsMax: isHoldExercise ? null : (fallbackSlot?.repsMax ?? 12),
+      targetWeightKg: sameExerciseAsFallback ? (fallbackSlot.targetWeightKg ?? null) : null,
+      targetDurationSec: isHoldExercise
+        ? (firstHoldSec ?? (sameExerciseAsFallback ? (fallbackSlot.targetDurationSec ?? 30) : 30))
+        : sameExerciseAsFallback
+          ? (fallbackSlot.targetDurationSec ?? null)
+          : null,
       targetRir: fallbackSlot?.targetRir ?? null,
       restSec: firstRest ?? fallbackSlot?.restSec ?? 90,
       supersetGroupId: ex.supersetGroupId ?? null,
       supersetMode: ex.supersetGroupId ? (ex.supersetMode ?? 'superset') : null,
-      note: fallbackSlot?.exerciseId === ex.exerciseId ? (fallbackSlot.note ?? null) : null,
+      note: sameExerciseAsFallback ? (fallbackSlot.note ?? null) : null,
     };
   });
 
@@ -102,4 +124,33 @@ export function buildUpdatedRoutineFromDraft(
     slots,
     updatedAt: nowMs,
   };
+}
+
+export function summarizeRoutineDivergence(routine: Routine, updatedRoutine: Routine): string[] {
+  const summary: string[] = [];
+  if (updatedRoutine.slots.length !== routine.slots.length) {
+    summary.push(`Exercises changed (${routine.slots.length} → ${updatedRoutine.slots.length})`);
+  }
+  const maxLen = Math.max(routine.slots.length, updatedRoutine.slots.length);
+  for (let i = 0; i < maxLen; i++) {
+    const prev = routine.slots[i];
+    const next = updatedRoutine.slots[i];
+    if (!prev && next) {
+      summary.push(`Added ${next.nameSnapshot}`);
+    } else if (prev && !next) {
+      summary.push(`Removed ${prev.nameSnapshot}`);
+    } else if (prev && next) {
+      if (prev.exerciseId !== next.exerciseId) {
+        summary.push(`Swapped ${prev.nameSnapshot} → ${next.nameSnapshot}`);
+      } else {
+        if (prev.sets !== next.sets) {
+          summary.push(`${next.nameSnapshot}: ${prev.sets} → ${next.sets} sets`);
+        }
+        if ((prev.supersetGroupId ?? null) !== (next.supersetGroupId ?? null)) {
+          summary.push(`${next.nameSnapshot}: superset grouping updated`);
+        }
+      }
+    }
+  }
+  return summary;
 }

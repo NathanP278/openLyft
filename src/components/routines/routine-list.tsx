@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Edit3, FileUp, Play, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import {
@@ -14,26 +14,31 @@ import {
 import { STARTER_PROGRAMS, installStarterProgram } from '@/lib/routines/starters';
 import { useUiStore } from '@/stores/ui-store';
 import type { WeightUnit } from '@/lib/units';
-import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
+import type { CatalogExercise, ExerciseConfig, GymProfile, MuscleSlug } from '@/types/exercise';
 import type { Routine, RoutineFolder, WorkoutSession } from '@/types/workout';
 
-async function copyTextWithFallback(text: string): Promise<void> {
+async function copyTextWithFallback(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
-      return;
+      return true;
     } catch {
       // Fall back to textarea copy when clipboard API is denied or insecure
     }
   }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand?.('copy');
-  document.body.removeChild(ta);
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand?.('copy') ?? false;
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function downloadJsonFile(json: string, filename: string): void {
@@ -54,6 +59,7 @@ export interface RoutineListProps {
   sessions?: WorkoutSession[];
   configsById?: Map<string, ExerciseConfig>;
   weeklyGoals?: Partial<Record<MuscleSlug, number>>;
+  activeGym?: GymProfile | null;
   onStartRoutine: (routine: Routine) => void;
   onEditRoutine: (routine: Routine) => void;
   onOpenImportWizard?: () => void;
@@ -67,6 +73,7 @@ export function RoutineList({
   sessions = [],
   configsById = new Map(),
   weeklyGoals = {},
+  activeGym = null,
   onStartRoutine,
   onEditRoutine,
   onOpenImportWizard,
@@ -74,6 +81,64 @@ export function RoutineList({
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [shareOpenId, setShareOpenId] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [shareNoticeIsError, setShareNoticeIsError] = useState(false);
+  const sharePopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!shareOpenId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShareOpenId(null);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (sharePopoverRef.current && !sharePopoverRef.current.contains(e.target as Node)) {
+        setShareOpenId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [shareOpenId]);
+
+  useEffect(() => {
+    if (!shareNotice) return;
+    const id = window.setTimeout(() => setShareNotice(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [shareNotice]);
+
+  const routineMetricsById = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        upWeightCount: number;
+        repsUpCount: number;
+        repsDownCount: number;
+        deloadCount: number;
+        goalChips: ReturnType<typeof computeRoutineGoalChips>;
+      }
+    >();
+    for (const routine of routines) {
+      const cues =
+        sessions.length > 0
+          ? computeRoutineSlotCues(routine, sessions, configsById, catalogById, weightUnit, activeGym)
+          : [];
+      const goalChips =
+        catalogById.size > 0 ? computeRoutineGoalChips(routine, catalogById, weeklyGoals) : [];
+      map.set(routine.id, {
+        upWeightCount: cues.filter((c) => c.kind === 'up_weight').length,
+        repsUpCount: cues.filter((c) => c.kind === 'adjust_reps' && c.repDirection !== 'down').length,
+        repsDownCount: cues.filter((c) => c.kind === 'adjust_reps' && c.repDirection === 'down').length,
+        deloadCount: cues.filter((c) => c.kind === 'deload').length,
+        goalChips,
+      });
+    }
+    return map;
+  }, [routines, sessions, configsById, catalogById, weightUnit, activeGym, weeklyGoals]);
 
   const handleDuplicate = async (routine: Routine) => {
     const now = Date.now();
@@ -137,9 +202,15 @@ export function RoutineList({
 
   const handleCopyRoutineText = async (routine: Routine) => {
     const text = exportRoutineAsHevyText(routine, catalogById, weightUnit);
-    await copyTextWithFallback(text);
+    const copied = await copyTextWithFallback(text);
     setShareOpenId(null);
-    setShareNotice(`Copied "${routine.name}" as Hevy-style routine text.`);
+    if (copied) {
+      setShareNoticeIsError(false);
+      setShareNotice(`Copied "${routine.name}" as Hevy-style routine text.`);
+    } else {
+      setShareNoticeIsError(true);
+      setShareNotice('Could not copy to clipboard — try Download JSON instead.');
+    }
   };
 
   const handleDownloadRoutineJson = (routine: Routine) => {
@@ -150,6 +221,7 @@ export function RoutineList({
     const slug = routine.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'routine';
     downloadJsonFile(json, `openlyft-routine-${slug}.json`);
     setShareOpenId(null);
+    setShareNoticeIsError(false);
     setShareNotice(`Downloaded "${routine.name}" JSON.`);
   };
 
@@ -175,7 +247,13 @@ export function RoutineList({
           ) : null}
         </div>
         {shareNotice ? (
-          <p className="text-xs text-cobalt font-medium">{shareNotice}</p>
+          <p
+            role="status"
+            aria-live="polite"
+            className={`text-xs font-medium ${shareNoticeIsError ? 'text-destructive' : 'text-cobalt'}`}
+          >
+            {shareNotice}
+          </p>
         ) : null}
 
         {routines.length === 0 ? (
@@ -190,17 +268,15 @@ export function RoutineList({
             {routines.map((routine) => {
               const workingSets = routine.slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0);
               const folderLabel = routine.folderId ? folderNameById.get(routine.folderId) : null;
-              const cues =
-                sessions.length > 0
-                  ? computeRoutineSlotCues(routine, sessions, configsById, catalogById, weightUnit)
-                  : [];
-              const upWeightCount = cues.filter((c) => c.kind === 'up_weight').length;
-              const adjustRepsCount = cues.filter((c) => c.kind === 'adjust_reps').length;
-              const deloadCount = cues.filter((c) => c.kind === 'deload').length;
-              const goalChips =
-                catalogById.size > 0
-                  ? computeRoutineGoalChips(routine, catalogById, weeklyGoals)
-                  : [];
+              const metrics = routineMetricsById.get(routine.id);
+              const upWeightCount = metrics?.upWeightCount ?? 0;
+              const repsUpCount = metrics?.repsUpCount ?? 0;
+              const repsDownCount = metrics?.repsDownCount ?? 0;
+              const adjustRepsCount = repsUpCount + repsDownCount;
+              const deloadCount = metrics?.deloadCount ?? 0;
+              const goalChips = metrics?.goalChips ?? [];
+              const repsArrow =
+                repsUpCount > 0 && repsDownCount > 0 ? '↕' : repsDownCount > 0 ? '↘' : '↗';
               return (
                 <article
                   key={routine.id}
@@ -234,7 +310,7 @@ export function RoutineList({
                         ) : null}
                         {adjustRepsCount > 0 ? (
                           <span className="rounded-full bg-cobalt/15 text-cobalt px-2 py-0.5 font-semibold">
-                            ↗ Reps ({adjustRepsCount})
+                            {repsArrow} Reps ({adjustRepsCount})
                           </span>
                         ) : null}
                         {deloadCount > 0 ? (
@@ -257,20 +333,27 @@ export function RoutineList({
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => onStartRoutine(routine)}
+                      onClick={() => {
+                        setShareOpenId(null);
+                        onStartRoutine(routine);
+                      }}
                       className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                       <span>Start</span>
                     </button>
 
-                    <div className="flex items-center gap-1 relative">
+                    <div
+                      ref={shareOpenId === routine.id ? sharePopoverRef : undefined}
+                      className="flex items-center gap-1 relative"
+                    >
                       <button
                         type="button"
                         onClick={() =>
                           setShareOpenId((prev) => (prev === routine.id ? null : routine.id))
                         }
                         aria-label={`Export or share ${routine.name}`}
+                        aria-haspopup="true"
                         aria-expanded={shareOpenId === routine.id}
                         className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                       >
@@ -298,7 +381,10 @@ export function RoutineList({
                       ) : null}
                       <button
                         type="button"
-                        onClick={() => onEditRoutine(routine)}
+                        onClick={() => {
+                          setShareOpenId(null);
+                          onEditRoutine(routine);
+                        }}
                         aria-label={`Edit ${routine.name}`}
                         className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                       >
@@ -306,7 +392,10 @@ export function RoutineList({
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDuplicate(routine)}
+                        onClick={() => {
+                          setShareOpenId(null);
+                          void handleDuplicate(routine);
+                        }}
                         aria-label={`Duplicate ${routine.name}`}
                         className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                       >
@@ -314,7 +403,10 @@ export function RoutineList({
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(routine)}
+                        onClick={() => {
+                          setShareOpenId(null);
+                          void handleDelete(routine);
+                        }}
                         aria-label={`Delete ${routine.name}`}
                         className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-coral/85 hover:text-coral"
                       >

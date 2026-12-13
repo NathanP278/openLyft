@@ -24,9 +24,26 @@ const BACKGROUNDS: ReadonlyArray<{ id: ShareCardBackground; label: string }> = [
 ];
 
 function formatDurationCompact(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  const safe = Math.max(0, Math.round(sec));
+  const totalMins = Math.round(safe / 60);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+function formatPreviewDelta(pct: number | null | undefined): { text: string; toneClass: string } {
+  if (pct == null || !Number.isFinite(pct)) {
+    return { text: '— vs prev', toneClass: 'opacity-60' };
+  }
+  if (pct > 0) {
+    return { text: `+${pct}% vs prev`, toneClass: 'text-emerald' };
+  }
+  if (pct < 0) {
+    return { text: `${pct}% vs prev`, toneClass: 'text-coral' };
+  }
+  return { text: '0% vs prev', toneClass: 'opacity-65' };
 }
 
 export interface ShareCardCarouselProps {
@@ -45,6 +62,7 @@ export function ShareCardCarousel({
   const [activeSlide, setActiveSlide] = useState<ShareSlideKind>('overview');
   const [background, setBackground] = useState<ShareCardBackground>('dark');
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const dialogRef = useDialogA11y(open, onClose);
 
@@ -54,6 +72,9 @@ export function ShareCardCarousel({
   const daysInMonth = monthMatch
     ? new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]), 0)).getUTCDate()
     : null;
+  const monthStartOffset = monthMatch
+    ? (new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1)).getUTCDay() + 6) % 7
+    : 0;
 
   const activeDayNums = new Set(
     report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
@@ -70,6 +91,7 @@ export function ShareCardCarousel({
 
   const handleExport = async (useNativeShare: boolean) => {
     setExporting(true);
+    setExportError(null);
     try {
       const blob = await renderShareCardPng(activeSlide, report, unit, { background });
       const filename = `openlyft-${report.periodKey}-${activeSlide}.png`;
@@ -93,12 +115,41 @@ export function ShareCardCarousel({
       a.download = filename;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      // Ignore user-cancelled share sheet
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (!isAbort) {
+        setExportError(err instanceof Error ? err.message : 'Failed to export share card PNG.');
+      }
     } finally {
       setExporting(false);
     }
   };
+
+  const tileSurfaceClass = background === 'light' ? 'bg-slate-900/5' : 'bg-white/10';
+  const inactiveCellClass =
+    background === 'light' ? 'bg-slate-900/10 text-slate-500' : 'bg-white/10 opacity-55';
+  const overviewCards = [
+    {
+      label: 'WORKOUTS',
+      value: String(report.workoutCount),
+      delta: formatPreviewDelta(report.workoutsDeltaPct),
+    },
+    {
+      label: 'DURATION',
+      value: formatDurationCompact(report.totalDurationSec),
+      delta: formatPreviewDelta(report.durationDeltaPct),
+    },
+    {
+      label: 'VOLUME',
+      value: formatWeight(report.totalVolumeKg, unit),
+      delta: formatPreviewDelta(report.volumeDeltaPct),
+    },
+    {
+      label: 'SETS',
+      value: String(report.totalWorkingSets),
+      delta: formatPreviewDelta(report.setsDeltaPct),
+    },
+  ];
 
   return (
     <div
@@ -166,7 +217,7 @@ export function ShareCardCarousel({
             background === 'light'
               ? 'bg-slate-50 text-slate-900 border-slate-200'
               : background === 'transparent'
-                ? 'bg-transparent text-foreground border-dashed border-border'
+                ? 'bg-slate-900/75 text-white border-dashed border-white/30'
                 : 'bg-[#1e2229] text-white border-white/10'
           }`}
         >
@@ -179,22 +230,13 @@ export function ShareCardCarousel({
 
           {activeSlide === 'overview' ? (
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="opacity-70 text-[11px]">WORKOUTS</p>
-                <p className="text-lg font-bold">{report.workoutCount}</p>
-              </div>
-              <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="opacity-70 text-[11px]">DURATION</p>
-                <p className="text-lg font-bold">{formatDurationCompact(report.totalDurationSec)}</p>
-              </div>
-              <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="opacity-70 text-[11px]">VOLUME</p>
-                <p className="text-lg font-bold">{formatWeight(report.totalVolumeKg, unit)}</p>
-              </div>
-              <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="opacity-70 text-[11px]">SETS</p>
-                <p className="text-lg font-bold">{report.totalWorkingSets}</p>
-              </div>
+              {overviewCards.map((c) => (
+                <div key={c.label} className={`rounded-xl ${tileSurfaceClass} p-2.5 space-y-0.5`}>
+                  <p className="opacity-70 text-[11px]">{c.label}</p>
+                  <p className="text-lg font-bold">{c.value}</p>
+                  <p className={`text-[10px] font-semibold ${c.delta.toneClass}`}>{c.delta.text}</p>
+                </div>
+              ))}
             </div>
           ) : activeSlide === 'prs' ? (
             <div className="space-y-1.5 text-xs">
@@ -202,7 +244,10 @@ export function ShareCardCarousel({
                 <p className="opacity-70">No new PRs logged in this period yet.</p>
               ) : (
                 report.prs.slice(0, 5).map((pr) => (
-                  <div key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`} className="flex items-center gap-1.5 truncate">
+                  <div
+                    key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`}
+                    className={`flex items-center gap-1.5 truncate rounded-xl ${tileSurfaceClass} px-2.5 py-1.5`}
+                  >
                     <Trophy className="w-3.5 h-3.5 text-amber shrink-0" aria-hidden="true" />
                     <span className="font-semibold truncate">{pr.exerciseName}</span>
                     <span className="text-amber shrink-0">· {pr.detail}</span>
@@ -219,19 +264,27 @@ export function ShareCardCarousel({
                 </p>
               </div>
               {daysInMonth !== null ? (
-                <div className="grid grid-cols-7 gap-1">
-                  {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => (
-                    <span
-                      key={day}
-                      className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
-                        activeDayNums.has(day)
-                          ? 'bg-cobalt text-white'
-                          : 'bg-white/10 opacity-50'
-                      }`}
-                    >
-                      {day}
-                    </span>
-                  ))}
+                <div className="space-y-1">
+                  <div className="grid grid-cols-7 gap-1 text-center text-[9px] font-semibold opacity-65">
+                    {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((wd, idx) => (
+                      <span key={idx}>{wd}</span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {Array.from({ length: monthStartOffset }, (_, i) => (
+                      <span key={`pad-${i}`} aria-hidden="true" className="h-5" />
+                    ))}
+                    {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => (
+                      <span
+                        key={day}
+                        className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
+                          activeDayNums.has(day) ? 'bg-cobalt text-white' : inactiveCellClass
+                        }`}
+                      >
+                        {day}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-4 gap-1.5">
@@ -241,7 +294,7 @@ export function ShareCardCarousel({
                       <div
                         key={label}
                         className={`rounded-lg px-2 py-1 text-[10px] flex items-center justify-between ${
-                          count > 0 ? 'bg-cobalt text-white font-semibold' : 'bg-white/10 opacity-55'
+                          count > 0 ? 'bg-cobalt text-white font-semibold' : inactiveCellClass
                         }`}
                       >
                         <span>{label}</span>
@@ -256,6 +309,12 @@ export function ShareCardCarousel({
 
           <p className="text-[11px] opacity-65">openLyft · Offline-First Gym Tracker</p>
         </div>
+
+        {exportError ? (
+          <p role="alert" className="text-xs text-coral">
+            {exportError}
+          </p>
+        ) : null}
 
         <div className="flex gap-2">
           <button
