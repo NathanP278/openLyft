@@ -3,14 +3,21 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { LayoutGroup, MotionConfig } from 'motion/react';
-import { Settings } from 'lucide-react';
+import { Activity, Monitor, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
 import { BottomNav } from './bottom-nav';
 import { CommandPalette } from './command-palette';
 import { DesktopSidebar } from './desktop-sidebar';
 import { UndoToast } from './undo-toast';
 import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
 import { LiveSessionPill } from '@/components/workout/live-session-pill';
+import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
+import { useOptionalTheme } from '@/components/theme/theme-provider';
+import { db } from '@/lib/db/openlyft-db';
+import { computeActiveDurationSec, startFreestyleWorkout } from '@/lib/workout/session-engine';
+import { useTimerStore } from '@/lib/pwa/timer-store';
+import { useUiStore } from '@/stores/ui-store';
 import {
   isCloudSyncEnabled,
   isLocalOnlyMode,
@@ -51,6 +58,137 @@ export async function awaitInitialSyncWithTimeout(
 
 export interface AppShellProps {
   children: React.ReactNode;
+}
+
+function DesktopTopBar({
+  pathname,
+  onQuickStart,
+}: {
+  pathname: string;
+  onQuickStart: () => void;
+}) {
+  const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
+  const themeCtx = useOptionalTheme();
+  const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
+  const timerMode = useTimerStore((s) => s.mode);
+  const timerEndsAt = useTimerStore((s) => s.endsAt);
+  const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
+  const [nowMs, setNowMs] = useState(0);
+
+  useEffect(() => {
+    if (!activeDraft) return;
+    if (
+      useTimerStore.getState().mode === 'idle' &&
+      (activeDraft.restEndsAt || activeDraft.holdEndsAt)
+    ) {
+      hydrateFromDraft(activeDraft);
+    }
+  }, [activeDraft, hydrateFromDraft]);
+
+  useEffect(() => {
+    if (!activeDraft) return;
+    const tick = () => setNowMs(Date.now());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [activeDraft]);
+
+  const pageOwnsPrimaryCta =
+    pathname === '/' ||
+    pathname === '/routines' ||
+    pathname.startsWith('/routines/') ||
+    pathname === '/exercises' ||
+    pathname.startsWith('/exercises/');
+
+  const cycleTheme = () => {
+    if (!themeCtx) return;
+    triggerHaptic(6);
+    const next =
+      themeCtx.theme === 'dark' ? 'light' : themeCtx.theme === 'light' ? 'system' : 'dark';
+    themeCtx.setTheme(next);
+  };
+
+  let timerDisplay = '';
+  if (activeDraft) {
+    const { durationSec } =
+      nowMs > 0 ? computeActiveDurationSec(activeDraft, nowMs) : { durationSec: 0 };
+    const m = Math.floor(durationSec / 60);
+    const s = durationSec % 60;
+    timerDisplay =
+      timerMode !== 'idle' && timerEndsAt && nowMs > 0
+        ? timerEndsAt > nowMs
+          ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
+          : `Rest +${formatOvertimeMs(nowMs - timerEndsAt)}`
+        : `${activeDraft.pausedAt ? 'Paused ' : ''}${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  const ThemeIcon =
+    themeCtx?.theme === 'light' ? Sun : themeCtx?.theme === 'system' ? Monitor : Moon;
+
+  return (
+    <header
+      data-testid="desktop-top-bar"
+      className="hidden lg:flex h-14 sticky top-0 z-30 border-b border-border bg-background/95 px-6 items-center justify-between gap-4 shrink-0"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic(6);
+          setCommandPaletteOpen(true);
+        }}
+        className="w-64 h-9 px-3 rounded-lg bg-surface-sub border border-border hover:border-border-focus text-xs text-muted-foreground hover:text-foreground flex items-center justify-between gap-2 transition-colors"
+      >
+        <span className="inline-flex items-center gap-2 truncate">
+          <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Quick jump…</span>
+        </span>
+        <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border text-muted-foreground">
+          ⌘K
+        </kbd>
+      </button>
+
+      <div className="flex items-center gap-2">
+        {activeDraft ? (
+          <Link
+            href="/workout"
+            data-testid="desktop-live-session-link"
+            className="h-9 px-3.5 rounded-lg bg-card border border-cobalt/40 hover:border-cobalt/75 text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald shrink-0" aria-hidden="true" />
+            <Activity className="w-3.5 h-3.5 text-cobalt shrink-0" aria-hidden="true" />
+            <span className="truncate max-w-[180px]">{activeDraft.name}</span>
+            <span className="font-semibold text-cobalt tabular-nums">{timerDisplay}</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onQuickStart}
+            aria-label="Start Workout"
+            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+              pageOwnsPrimaryCta
+                ? 'liquid-pill-glass text-foreground'
+                : 'liquid-pill-primary'
+            }`}
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
+            <span>Quick Workout</span>
+          </button>
+        )}
+
+        {themeCtx && (
+          <button
+            type="button"
+            onClick={cycleTheme}
+            aria-label={`Switch theme (current: ${themeCtx.theme})`}
+            title={`Theme: ${themeCtx.theme}`}
+            className="h-9 w-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            <ThemeIcon className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </header>
+  );
 }
 
 export function AppShell({ children }: AppShellProps) {
@@ -189,42 +327,56 @@ export function AppShell({ children }: AppShellProps) {
     };
   }, []);
 
-  const handleQuickStart = () => {
+  const handleQuickStart = async () => {
+    const existing = await db.activeWorkout.get('current');
+    if (!existing) {
+      const settings = await db.userSettings.get('active');
+      const draft = startFreestyleWorkout('Freestyle Workout', settings?.activeGymId ?? null);
+      await db.activeWorkout.put(draft);
+    }
     router.push('/workout');
   };
 
   return (
     <MotionConfig reducedMotion="user" transition={SPRING_EXPRESSIVE}>
       <LayoutGroup id="openlyft-root">
-        <div className="min-h-dvh bg-background text-foreground lg:flex lg:items-start">
+        <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-background text-foreground lg:flex lg:items-start">
           {/* Safe-area top fill without live backdrop-filter */}
           <div
             aria-hidden="true"
-            className="fixed top-0 left-0 right-0 z-40 h-[env(safe-area-inset-top)] bg-background/90 pointer-events-none"
+            className="fixed top-0 left-0 right-0 z-40 h-[env(safe-area-inset-top)] bg-background/95 pointer-events-none"
           />
 
-          <DesktopSidebar onQuickStart={handleQuickStart} />
+          <DesktopSidebar onQuickStart={() => void handleQuickStart()} />
 
           <div
             data-testid="app-shell-container"
-            className={`flex-1 min-w-0 w-full max-w-6xl mx-auto min-h-dvh flex flex-col relative pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+            className={`flex-1 min-w-0 w-full lg:w-auto min-h-dvh flex flex-col relative pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
               isWorkoutRoute
                 ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pb-8'
                 : 'pb-[calc(6.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8'
             }`}
           >
+            {/* Desktop sticky top bar (edge-to-edge beside docked sidebar) */}
+            {!isWorkoutRoute && (
+              <DesktopTopBar
+                pathname={pathname}
+                onQuickStart={() => void handleQuickStart()}
+              />
+            )}
+
             {/* Mobile top header with brand mark & Settings icon */}
             {!isWorkoutRoute && (
-              <header className="lg:hidden flex items-center justify-between px-4 sm:px-6 pt-3 pb-1">
+              <header className="lg:hidden h-14 border-b border-border flex items-center justify-between px-4 sm:px-6 shrink-0">
                 <Link
                   href="/"
                   onClick={() => triggerHaptic(6)}
-                  className="inline-flex items-center gap-2 rounded-full py-1 pr-2"
+                  className="inline-flex items-center gap-2 rounded-lg py-1 pr-2"
                 >
-                  <span className="w-7 h-7 rounded-full liquid-pill-primary flex items-center justify-center text-[11px] font-bold tracking-tight shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-cobalt text-primary-foreground flex items-center justify-center text-[11px] font-bold tracking-tight shrink-0">
                     oL
                   </span>
-                  <span className="text-sm font-bold tracking-tight text-foreground">
+                  <span className="text-sm font-semibold tracking-tight text-foreground">
                     openLyft
                   </span>
                 </Link>
@@ -233,7 +385,7 @@ export function AppShell({ children }: AppShellProps) {
                   href="/settings"
                   onClick={() => triggerHaptic(8)}
                   aria-label="Settings"
-                  className="touch-target tactile-press w-9 h-9 rounded-full liquid-pill-glass flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  className="touch-target tactile-press w-9 h-9 rounded-lg liquid-pill-glass flex items-center justify-center text-muted-foreground hover:text-foreground"
                 >
                   <Settings className="w-4 h-4" aria-hidden="true" />
                 </Link>
@@ -244,15 +396,18 @@ export function AppShell({ children }: AppShellProps) {
             <CommandPalette />
 
             <main
-              style={{ viewTransitionName: 'route-stage' }}
-              className="flex-1 flex flex-col w-full"
+              className={
+                isWorkoutRoute
+                  ? 'flex-1 min-w-0 flex flex-col w-full'
+                  : 'flex-1 min-w-0 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6'
+              }
             >
               {children}
             </main>
 
             <UndoToast />
             <LiveSessionPill />
-            <BottomNav onQuickStart={handleQuickStart} />
+            <BottomNav onQuickStart={() => void handleQuickStart()} />
           </div>
         </div>
       </LayoutGroup>

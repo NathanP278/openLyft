@@ -11,7 +11,7 @@ import {
   TrendingUp,
   Dumbbell,
 } from 'lucide-react';
-import { SPRING_PILL, SPRING_SNAPPY, triggerHaptic } from '@/lib/motion';
+import { SPRING_PILL, triggerHaptic } from '@/lib/motion';
 
 export interface BottomNavProps {
   onQuickStart?: () => void;
@@ -64,26 +64,26 @@ export function BottomNav({ onQuickStart }: BottomNavProps) {
         key={item.href}
         href={item.href}
         onClick={() => triggerHaptic(8)}
-        className={`touch-target tactile-press relative flex flex-col items-center justify-center flex-1 min-w-0 min-h-[44px] py-1.5 rounded-full ${
+        className={`touch-target tactile-press relative flex flex-col items-center justify-center flex-1 min-w-0 min-h-[44px] py-1.5 rounded-lg ${
           active
             ? 'text-foreground font-semibold'
             : 'text-muted-foreground hover:text-foreground'
         }`}
         aria-current={active ? 'page' : undefined}
       >
-        <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
+        <span className="relative flex items-center justify-center w-11 h-7 rounded-lg mb-0.5">
           {active && (
             <motion.span
               layoutId="bottom-nav-active-pill"
               transition={SPRING_PILL}
               aria-hidden="true"
-              className="absolute inset-0 rounded-full bg-foreground/14 border border-border-focus liquid-glass-active-pill"
+              className="absolute inset-0 rounded-lg bg-surface-elevated border border-border-focus/60"
             />
           )}
           <Icon
             aria-hidden="true"
-            className={`relative z-10 w-[19px] h-[19px] transition-transform duration-200 ${
-              active ? 'stroke-[2.25] scale-110' : 'stroke-[1.75]'
+            className={`relative z-10 w-[18px] h-[18px] ${
+              active ? 'text-cobalt stroke-[2]' : 'stroke-[1.75]'
             }`}
           />
         </span>
@@ -95,36 +95,30 @@ export function BottomNav({ onQuickStart }: BottomNavProps) {
   };
 
   return (
-    <div
-      style={{ viewTransitionName: 'bottom-chrome' }}
-      className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-40 pointer-events-none lg:hidden bg-gradient-to-t from-background/92 via-background/55 to-transparent pt-5"
-    >
+    <div className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-30 pointer-events-none lg:hidden bg-gradient-to-t from-background/95 via-background/60 to-transparent pt-4">
       <div className="pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-6">
         <nav
           data-testid="bottom-nav"
           aria-label="Bottom Navigation"
-          className="pointer-events-auto max-w-2xl mx-auto border border-border surface-floating-bar rounded-full"
+          className="pointer-events-auto max-w-2xl mx-auto border border-border surface-floating-bar rounded-2xl"
         >
-          <div className="h-[62px] px-2.5 sm:px-4 flex items-center justify-between gap-1">
+          <div className="h-[60px] px-2 sm:px-3.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
               {NAV_ITEMS_LEFT.map(renderNavLink)}
             </div>
 
-            <div className="px-2 sm:px-4 shrink-0">
-              <motion.button
+            <div className="px-2 sm:px-3 shrink-0">
+              <button
                 type="button"
                 onClick={handleQuickStart}
                 aria-label="Quick start workout"
-                whileHover={{ scale: 1.05, y: -1.5 }}
-                whileTap={{ scale: 0.93 }}
-                transition={SPRING_SNAPPY}
-                className="group touch-target w-11 h-11 rounded-full liquid-pill-primary flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="touch-target w-11 h-11 rounded-xl liquid-pill-primary flex items-center justify-center"
               >
                 <Plus
-                  className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:rotate-90"
+                  className="w-5 h-5 stroke-[2.25]"
                   aria-hidden="true"
                 />
-              </motion.button>
+              </button>
             </div>
 
             <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">

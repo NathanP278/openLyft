@@ -41,6 +41,8 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
   it('renders 4 mobile BottomNav tabs + quick start FAB and hides cleanly on /workout', () => {
     const { rerender } = render(<BottomNav />);
     expect(screen.getByTestId('bottom-nav')).toBeInTheDocument();
+    // BottomNav outer wrapper stays at z-30 so z-50 modals never render behind it
+    expect(screen.getByTestId('bottom-nav').closest('.mobile-bottom-chrome')?.className).toContain('z-30');
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Routines' })).toHaveAttribute('href', '/routines');
     expect(screen.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/stats');

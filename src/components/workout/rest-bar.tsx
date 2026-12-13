@@ -100,7 +100,7 @@ export function RestBar({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={isTestEnvironment() ? undefined : { opacity: 0, y: 20, scale: 0.97 }}
           transition={SPRING_SHEET}
-          className="fixed left-4 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-3xl px-4 py-3 space-y-2"
+          className="mobile-bottom-chrome fixed left-4 right-4 lg:left-[calc(232px+1rem)] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-xl px-4 py-3 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -122,14 +122,14 @@ export function RestBar({
               <button
                 type="button"
                 onClick={() => handleAdjust(-15)}
-                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+                className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-semibold tabular-nums"
               >
                 -15s
               </button>
               <button
                 type="button"
                 onClick={() => handleAdjust(15)}
-                className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold tabular-nums"
+                className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-semibold tabular-nums"
               >
                 +15s
               </button>
@@ -137,7 +137,7 @@ export function RestBar({
                 type="button"
                 onClick={handleSkip}
                 aria-label="Skip timer"
-                className="touch-target px-3 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
+                className="touch-target px-3 py-1.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
               >
                 <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Skip</span>
@@ -145,7 +145,7 @@ export function RestBar({
             </div>
           </div>
 
-          <div className="h-1 w-full rounded-full bg-surface-sub overflow-hidden">
+          <div className="h-1 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
             <div
               className={`h-full w-full rounded-full origin-left transition-transform duration-200 motion-reduce:transition-none ${
                 tick.expired ? 'bg-amber' : 'bg-cobalt'

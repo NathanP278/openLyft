@@ -55,11 +55,11 @@ export function LiveSessionPill() {
   return (
     <div
       data-testid="live-session-pill"
-      className="fixed left-4 right-4 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:left-auto lg:right-6 z-30 flex justify-center lg:justify-end pointer-events-none"
+      className="mobile-bottom-chrome fixed left-4 right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:hidden z-20 flex justify-center pointer-events-none"
     >
       <Link
         href="/workout"
-        className="pointer-events-auto touch-target surface-floating-bar rounded-full px-4 py-2.5 flex items-center gap-3 max-w-sm w-full lg:w-auto"
+        className="pointer-events-auto touch-target surface-floating-bar rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 max-w-sm w-full"
       >
         <span className="w-2.5 h-2.5 rounded-full bg-emerald shrink-0" aria-hidden="true" />
         <Activity className="w-4 h-4 text-cobalt shrink-0" aria-hidden="true" />

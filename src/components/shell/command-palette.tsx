@@ -76,7 +76,7 @@ export function CommandPalette() {
     const items: PaletteAction[] = [
       {
         id: 'go-home',
-        label: 'Home Cockpit',
+        label: 'Home',
         section: 'Navigate',
         keywords: 'dashboard start overview today',
         icon: LayoutGrid,
@@ -218,9 +218,9 @@ export function CommandPalette() {
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: -8, scale: 0.97 }}
             transition={SPRING_SHEET}
             onClick={(e) => e.stopPropagation()}
-            className="surface-elevated-sheet w-full max-w-lg rounded-3xl overflow-hidden"
+            className="surface-elevated-sheet w-full max-w-lg rounded-xl overflow-hidden"
           >
-            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border/60">
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border">
               <Search className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
               <input
                 ref={inputRef}
@@ -233,19 +233,19 @@ export function CommandPalette() {
                 onKeyDown={handleInputKeyDown}
                 placeholder="Jump to a route, action, or theme..."
                 aria-label="Search commands"
-                className="bg-transparent flex-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                className="bg-transparent flex-1 text-sm text-foreground placeholder:text-muted-foreground rounded-md"
               />
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Close command menu"
-                className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+                className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="max-h-[52dvh] overflow-y-auto p-2 space-y-1">
+            <div className="max-h-[52dvh] overflow-y-auto p-2 space-y-0.5">
               {filtered.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-muted-foreground">
                   No matching commands for &ldquo;{query}&rdquo;.
@@ -263,10 +263,10 @@ export function CommandPalette() {
                         triggerHaptic(8);
                         item.run();
                       }}
-                      className={`w-full px-3.5 py-2.5 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors ${
+                      className={`w-full px-3 py-2 rounded-lg text-left flex items-center justify-between gap-3 transition-colors ${
                         active
-                          ? 'bg-surface-sub text-foreground'
-                          : 'text-foreground/90 hover:bg-surface-sub/60'
+                          ? 'bg-surface-elevated text-foreground'
+                          : 'text-foreground/90 hover:bg-surface-elevated/60'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">

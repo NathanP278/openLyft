@@ -111,13 +111,13 @@ export function PwaRegister() {
   }
 
   return (
-    <div className="fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] inset-x-0 lg:left-[240px] z-50 flex flex-col items-center gap-2 px-4 pointer-events-none">
+    <div className="fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] lg:top-16 inset-x-0 lg:left-[232px] z-50 flex flex-col items-center gap-2 px-4 pointer-events-none">
       {isOffline && (
         <aside
           role="status"
           aria-live="polite"
           data-testid="offline-status-pill"
-          className="surface-floating-bar px-3.5 py-1.5 rounded-full text-foreground text-xs font-medium flex items-center gap-2 select-none whitespace-nowrap"
+          className="surface-floating-bar px-3.5 py-1.5 rounded-lg text-foreground text-xs font-medium flex items-center gap-2 select-none whitespace-nowrap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-amber animate-pulse" aria-hidden="true" />
           <span>Offline Mode — Local workout storage active</span>
@@ -129,9 +129,9 @@ export function PwaRegister() {
           role="note"
           aria-label="Install openLyft for 7-day storage protection"
           data-testid="ios-a2hs-nudge"
-          className="surface-floating-bar pointer-events-auto w-full max-w-md rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-foreground"
+          className="surface-floating-bar pointer-events-auto w-full max-w-md rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-foreground"
         >
-          <span className="w-7 h-7 rounded-full surface-glass-pill flex items-center justify-center text-cobalt shrink-0">
+          <span className="w-7 h-7 rounded-lg surface-glass-pill flex items-center justify-center text-cobalt shrink-0">
             <Share className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
           <p className="flex-1 leading-snug text-muted-foreground">
@@ -142,7 +142,7 @@ export function PwaRegister() {
             type="button"
             onClick={dismissIosNudge}
             aria-label="Dismiss Add to Home Screen notice"
-            className="touch-target tactile-press p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-sub shrink-0"
+            className="touch-target tactile-press p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated shrink-0"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
