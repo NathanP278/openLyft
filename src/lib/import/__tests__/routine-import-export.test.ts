@@ -193,4 +193,47 @@ describe('routine export & import (JSON & Hevy-style shareable text)', () => {
     expect(new Set(routines.map((r) => r.id)).size).toBe(3);
     expect(routines.every((r) => r.folderId === 'fld_orig_1')).toBe(true);
   });
+
+  it('parses bulleted inline routine lines without overwriting Exercise 1 and accurately counts mergedFolders', async () => {
+    const bulletedText = [
+      'Push Express',
+      '- Barbell Bench Press - 4x8 @ 80kg, Rest 90s',
+      '- Dumbbell Row - 3x10',
+    ].join('\n');
+    expect(isRoutineTemplateText(bulletedText)).toBe(true);
+    const parsed = parseRoutineTemplateText(bulletedText);
+    expect(parsed.routines).toHaveLength(1);
+    expect(parsed.routines[0].slots).toHaveLength(2);
+    expect(parsed.routines[0].slots[0].sourceName).toBe('Barbell Bench Press');
+    expect(parsed.routines[0].slots[0].sets).toBe(4);
+    expect(parsed.routines[0].slots[0].restSec).toBe(90);
+    expect(parsed.routines[0].slots[1].sourceName).toBe('Dumbbell Row');
+    expect(parsed.routines[0].slots[1].sets).toBe(3);
+
+    // Sets-only routine text also round-trips cleanly
+    const setsOnlyText = exportRoutineAsHevyText(
+      {
+        ...SAMPLE_ROUTINE,
+        slots: [{ id: 's_only', exerciseId: 'barbell-bench-press', nameSnapshot: 'Barbell Bench Press', sets: 5 }],
+      },
+      CATALOG_MAP,
+      'kg',
+    );
+    expect(isRoutineTemplateText(setsOnlyText)).toBe(true);
+
+    // Two routines referencing a brand-new folder must report createdFolders=1, mergedFolders=0
+    const twoNewJson = exportRoutinesJson(
+      [
+        { ...SAMPLE_ROUTINE, id: 'r_a', name: 'Push A', folderId: 'fld_new' },
+        { ...SAMPLE_ROUTINE, id: 'r_b', name: 'Push B', folderId: 'fld_new' },
+      ],
+      [{ id: 'fld_new', name: 'Brand New Split', order: 0, createdAt: 1, updatedAt: 1 }],
+    );
+    const inspected = inspectImportInput({ fileName: 'two.json', text: twoNewJson }, CATALOG);
+    expect(inspected.kind).toBe('routine');
+    if (inspected.kind !== 'routine') return;
+    const res = await commitRoutineImport(inspected.preview, {}, CATALOG);
+    expect(res.createdFolders).toBe(1);
+    expect(res.mergedFolders).toBe(0);
+  });
 });

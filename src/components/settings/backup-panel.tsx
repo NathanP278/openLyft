@@ -16,7 +16,7 @@ import {
   exportAllRoutinesAsHevyText,
   exportRoutinesJson,
 } from '@/lib/export/routine-export';
-import type { WeightUnit } from '@/lib/units';
+import { getTodayIsoDate, type WeightUnit } from '@/lib/units';
 
 type WorkoutExportFormat =
   | 'hevy-csv'
@@ -46,90 +46,125 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
   const [unitOverride, setUnitOverride] = useState<WeightUnit | null>(null);
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [status, setStatus] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
 
   const effectiveUnit = unitOverride ?? weightUnit;
   const unitDisabled = exportFormat === 'json-backup';
 
-  async function handleExportSelectedWorkouts() {
-    const today = new Date().toISOString().slice(0, 10);
-    if (exportFormat === 'json-backup') {
-      const json = await exportBackupJson();
-      downloadBlob(json, `openlyft-backup-${today}.json`, 'application/json');
-      setStatus('Exported full openLyft JSON backup (canonical kg).');
-      return;
-    }
+  const setOkStatus = (msg: string) => {
+    setStatusIsError(false);
+    setStatus(msg);
+  };
+  const setErrStatus = (err: unknown, fallback: string) => {
+    setStatusIsError(true);
+    setStatus(err instanceof Error ? err.message : fallback);
+  };
 
-    if (exportFormat === 'garmin-fit') {
-      const latest = await db.workouts.orderBy('startedAt').reverse().first();
-      if (!latest) {
-        setStatus('Log a workout first to export a Garmin .FIT file.');
+  async function handleExportSelectedWorkouts() {
+    try {
+      const today = getTodayIsoDate();
+      if (exportFormat === 'json-backup') {
+        const json = await exportBackupJson();
+        downloadBlob(json, `openlyft-backup-${today}.json`, 'application/json');
+        setOkStatus('Exported full openLyft JSON backup (canonical kg).');
         return;
       }
-      const catalog = await loadExerciseCatalog().catch(() => []);
-      const catalogById = new Map(catalog.map((c) => [c.id, c]));
-      const bytes = encodeWorkoutFit(latest, { unit: effectiveUnit, catalogById });
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      downloadBlob(copy.buffer, `openlyft-${latest.date}.fit`, 'application/octet-stream');
-      setStatus(`Exported "${latest.name}" (${latest.date}) as Garmin .FIT.`);
-      return;
-    }
 
-    const sessions = await db.workouts.toArray();
-    if (exportFormat === 'hevy-csv') {
-      const csv = exportHevyCsv(sessions, effectiveUnit);
-      downloadBlob(csv, `openlyft-hevy-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
-      setStatus(`Exported ${sessions.length} workout(s) in Hevy CSV (${effectiveUnit}).`);
-      return;
-    }
+      if (exportFormat === 'garmin-fit') {
+        const latest = await db.workouts.orderBy('startedAt').reverse().first();
+        if (!latest) {
+          setOkStatus('Log a workout first to export a Garmin .FIT file.');
+          return;
+        }
+        const catalog = await loadExerciseCatalog().catch(() => []);
+        const catalogById = new Map(catalog.map((c) => [c.id, c]));
+        const bytes = encodeWorkoutFit(latest, { unit: effectiveUnit, catalogById });
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        downloadBlob(copy.buffer, `openlyft-${latest.date}.fit`, 'application/octet-stream');
+        setOkStatus(`Exported "${latest.name}" (${latest.date}) as Garmin .FIT.`);
+        return;
+      }
 
-    if (exportFormat === 'strong-csv') {
-      const csv = exportStrongCsv(sessions, effectiveUnit);
-      const unitTag = effectiveUnit === 'lb' ? 'lbs' : 'kg';
-      downloadBlob(csv, `openlyft-strong-${unitTag}-${today}.csv`, 'text/csv;charset=utf-8');
-      setStatus(`Exported ${sessions.length} workout(s) in Strong CSV (${effectiveUnit}).`);
-      return;
-    }
+      const sessions = await db.workouts.toArray();
+      if (sessions.length === 0) {
+        setOkStatus('No workouts logged yet to export.');
+        return;
+      }
 
-    if (exportFormat === 'fitnotes-csv') {
-      const [catalog, customs] = await Promise.all([
-        loadExerciseCatalog().catch(() => []),
-        db.customExercises.toArray(),
-      ]);
-      const catalogById = new Map([...catalog, ...customs].map((c) => [c.id, c]));
-      const csv = exportFitNotesCsv(sessions, effectiveUnit, catalogById);
-      downloadBlob(csv, `openlyft-fitnotes-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
-      setStatus(`Exported ${sessions.length} workout(s) in FitNotes CSV (${effectiveUnit}).`);
-      return;
-    }
+      if (exportFormat === 'hevy-csv') {
+        const csv = exportHevyCsv(sessions, effectiveUnit);
+        downloadBlob(csv, `openlyft-hevy-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
+        setOkStatus(`Exported ${sessions.length} workout(s) in Hevy CSV (${effectiveUnit}).`);
+        return;
+      }
 
-    const csv = exportWorkoutsCsv(sessions, effectiveUnit);
-    downloadBlob(csv, `openlyft-workouts-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
-    setStatus(`Exported ${sessions.length} workout(s) as formula-safe OpenLyft CSV (${effectiveUnit}).`);
+      if (exportFormat === 'strong-csv') {
+        const csv = exportStrongCsv(sessions, effectiveUnit);
+        const unitTag = effectiveUnit === 'lb' ? 'lbs' : 'kg';
+        downloadBlob(csv, `openlyft-strong-${unitTag}-${today}.csv`, 'text/csv;charset=utf-8');
+        setOkStatus(`Exported ${sessions.length} workout(s) in Strong CSV (${effectiveUnit}).`);
+        return;
+      }
+
+      if (exportFormat === 'fitnotes-csv') {
+        const [catalog, customs] = await Promise.all([
+          loadExerciseCatalog().catch(() => []),
+          db.customExercises.toArray(),
+        ]);
+        const catalogById = new Map([...catalog, ...customs].map((c) => [c.id, c]));
+        const csv = exportFitNotesCsv(sessions, effectiveUnit, catalogById);
+        downloadBlob(csv, `openlyft-fitnotes-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
+        setOkStatus(`Exported ${sessions.length} workout(s) in FitNotes CSV (${effectiveUnit}).`);
+        return;
+      }
+
+      const csv = exportWorkoutsCsv(sessions, effectiveUnit);
+      downloadBlob(csv, `openlyft-workouts-${effectiveUnit}-${today}.csv`, 'text/csv;charset=utf-8');
+      setOkStatus(`Exported ${sessions.length} workout(s) as formula-safe OpenLyft CSV (${effectiveUnit}).`);
+    } catch (err) {
+      setErrStatus(err, 'Failed to export workouts.');
+    }
   }
 
   async function handleExportRoutinesJson() {
-    const [routines, folders] = await Promise.all([
-      db.routines.orderBy('order').toArray(),
-      db.routineFolders.orderBy('order').toArray(),
-    ]);
-    const today = new Date().toISOString().slice(0, 10);
-    const json = exportRoutinesJson(routines, folders);
-    downloadBlob(json, `openlyft-routines-${today}.json`, 'application/json');
-    setStatus(`Exported ${routines.length} routine(s) and ${folders.length} folder(s) as JSON.`);
+    try {
+      const [routines, folders] = await Promise.all([
+        db.routines.orderBy('order').toArray(),
+        db.routineFolders.orderBy('order').toArray(),
+      ]);
+      if (routines.length === 0) {
+        setOkStatus('No routines saved yet to export.');
+        return;
+      }
+      const today = getTodayIsoDate();
+      const json = exportRoutinesJson(routines, folders);
+      downloadBlob(json, `openlyft-routines-${today}.json`, 'application/json');
+      setOkStatus(`Exported ${routines.length} routine(s) and ${folders.length} folder(s) as JSON.`);
+    } catch (err) {
+      setErrStatus(err, 'Failed to export routines JSON.');
+    }
   }
 
   async function handleExportRoutinesText() {
-    const [routines, catalog, customs] = await Promise.all([
-      db.routines.orderBy('order').toArray(),
-      loadExerciseCatalog().catch(() => []),
-      db.customExercises.toArray(),
-    ]);
-    const catalogById = new Map([...catalog, ...customs].map((c) => [c.id, c]));
-    const text = exportAllRoutinesAsHevyText(routines, catalogById, effectiveUnit);
-    const today = new Date().toISOString().slice(0, 10);
-    downloadBlob(text, `openlyft-routines-${today}.txt`, 'text/plain;charset=utf-8');
-    setStatus(`Exported ${routines.length} routine(s) as Hevy-style shareable text.`);
+    try {
+      const [routines, catalog, customs] = await Promise.all([
+        db.routines.orderBy('order').toArray(),
+        loadExerciseCatalog().catch(() => []),
+        db.customExercises.toArray(),
+      ]);
+      if (routines.length === 0) {
+        setOkStatus('No routines saved yet to export.');
+        return;
+      }
+      const catalogById = new Map([...catalog, ...customs].map((c) => [c.id, c]));
+      const text = exportAllRoutinesAsHevyText(routines, catalogById, effectiveUnit);
+      const today = getTodayIsoDate();
+      downloadBlob(text, `openlyft-routines-${today}.txt`, 'text/plain;charset=utf-8');
+      setOkStatus(`Exported ${routines.length} routine(s) as Hevy-style shareable text.`);
+    } catch (err) {
+      setErrStatus(err, 'Failed to export routines text.');
+    }
   }
 
   async function handleRestoreJson(e: React.ChangeEvent<HTMLInputElement>) {
@@ -138,21 +173,30 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
     try {
       const text = await file.text();
       const res = await importBackupJson(text, restoreMode);
-      setStatus(
+      setOkStatus(
         `Restored backup (${restoreMode}): ${res.counts.workouts ?? 0} workouts, ${res.counts.routines ?? 0} routines.`,
       );
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : 'Failed to restore openLyft backup.');
+      setErrStatus(err, 'Failed to restore openLyft backup.');
     } finally {
       e.target.value = '';
     }
   }
 
   async function handleExportWeighInsCsv() {
-    const weights = await db.weightLogs.toArray();
-    const csv = exportWeighInsCsv(weights);
-    downloadBlob(csv, 'openlyft-weigh-ins.csv', 'text/csv;charset=utf-8');
-    setStatus(`Exported ${weights.length} weigh-ins in openCalory CSV format.`);
+    try {
+      const weights = await db.weightLogs.toArray();
+      if (weights.length === 0) {
+        setOkStatus('No weigh-ins logged yet to export.');
+        return;
+      }
+      const today = getTodayIsoDate();
+      const csv = exportWeighInsCsv(weights);
+      downloadBlob(csv, `openlyft-weigh-ins-${today}.csv`, 'text/csv;charset=utf-8');
+      setOkStatus(`Exported ${weights.length} weigh-in(s) in openCalory CSV format.`);
+    } catch (err) {
+      setErrStatus(err, 'Failed to export weigh-ins CSV.');
+    }
   }
 
   return (
@@ -228,31 +272,34 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
       </div>
 
       {/* Export Routines + Weigh-Ins CSV */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
-        <button
-          type="button"
-          onClick={() => void handleExportRoutinesJson()}
-          className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
-        >
-          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          Routines JSON
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleExportRoutinesText()}
-          className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
-        >
-          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-          Shareable Text
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleExportWeighInsCsv()}
-          className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-          Weigh-Ins CSV
-        </button>
+      <div className="space-y-2 border-t border-border/50 pt-3">
+        <div className="text-xs font-semibold text-foreground">Export Routines &amp; Weigh-Ins</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExportRoutinesJson()}
+            className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Routines JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportRoutinesText()}
+            className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            Routines Shareable Text
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportWeighInsCsv()}
+            className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+            Weigh-Ins CSV
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border/50 pt-3">
@@ -274,19 +321,27 @@ export function BackupPanel({ weightUnit, onOpenImportWizard }: BackupPanelProps
             ))}
           </div>
         </div>
-        <label className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground cursor-pointer">
+        <label className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           Restore openLyft JSON
           <input
             type="file"
             accept=".json"
             onChange={handleRestoreJson}
-            className="hidden"
+            className="sr-only"
           />
         </label>
       </div>
 
-      {status && <p className="text-xs text-muted-foreground">{status}</p>}
+      {status && (
+        <p
+          role="status"
+          aria-live="polite"
+          className={`text-xs ${statusIsError ? 'text-destructive font-medium' : 'text-muted-foreground'}`}
+        >
+          {status}
+        </p>
+      )}
     </section>
   );
 }

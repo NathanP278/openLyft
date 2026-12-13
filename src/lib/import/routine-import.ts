@@ -10,6 +10,7 @@ import {
 } from './exercise-matcher';
 import { isHevyText } from './hevy';
 import {
+  isPoundUnit,
   parseDurationSeconds,
   round2,
   type ImportedRoutine,
@@ -21,11 +22,19 @@ import {
 
 function makeSlug(name: string): string {
   const base = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 48);
-  return base || 'custom-exercise';
+  if (base) return base;
+  let h = 2166136261;
+  const trimmed = name.trim();
+  for (let i = 0; i < trimmed.length; i++) {
+    h = Math.imul(h ^ trimmed.charCodeAt(i), 16777619) >>> 0;
+  }
+  return trimmed ? `ex-${h.toString(36)}` : 'custom-exercise';
 }
 
 export function isOpenLyftRoutinesJson(text: string): boolean {
@@ -129,6 +138,8 @@ export function parseOpenLyftRoutinesJson(text: string): {
 }
 
 const PRESCRIPTION_RE = /\b\d+\s*[x×]\s*(?:\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?|\d+\s*s\s*hold)\b/i;
+const DETAIL_LINE_RE =
+  /^\d+\s*(?:[x×]\s*(?:\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?|\d+\s*s\s*hold)|sets?\b)/i;
 
 export function isRoutineTemplateText(text: string): boolean {
   const trimmed = text.replace(/^\uFEFF/, '').trim();
@@ -144,7 +155,9 @@ export function isRoutineTemplateText(text: string): boolean {
   ) {
     return false;
   }
-  return PRESCRIPTION_RE.test(trimmed);
+  if (PRESCRIPTION_RE.test(trimmed)) return true;
+  // Also recognize OpenLyft's sets-only routine text ("1. Exercise\n   3 sets")
+  return /^\s*\d+\.\s+\S/m.test(trimmed) && /^\s*\d+\s*sets?\b/im.test(trimmed);
 }
 
 function parseSlotDetailLine(detail: string, slot: ImportedRoutineSlot): void {
@@ -170,10 +183,10 @@ function parseSlotDetailLine(detail: string, slot: ImportedRoutineSlot): void {
     slot.sets = Math.max(1, Number(setsOnlyMatch[1]));
   }
 
-  const weightMatch = /@\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\b/i.exec(detail);
+  const weightMatch = /@\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb|pounds?)\b/i.exec(detail);
   if (weightMatch) {
     const val = Number(weightMatch[1].replace(',', '.'));
-    slot.targetWeightKg = weightMatch[2].toLowerCase().startsWith('lb')
+    slot.targetWeightKg = isPoundUnit(weightMatch[2])
       ? round2(lbToKg(val))
       : round2(val);
   }
@@ -183,7 +196,7 @@ function parseSlotDetailLine(detail: string, slot: ImportedRoutineSlot): void {
     slot.targetRir = round2(Number(rirMatch[1].replace(',', '.')));
   }
 
-  const restMatch = /\bRest\s+([0-9hms:\s]+?)(?:\s*·|$)/i.exec(detail);
+  const restMatch = /\bRest\s+([0-9hms:\s]+?)(?:\s*[·,|;]|$)/i.exec(detail);
   if (restMatch) {
     const sec = parseDurationSeconds(restMatch[1].trim());
     if (sec > 0) slot.restSec = sec;
@@ -223,8 +236,8 @@ function parseSingleRoutineBlock(blockText: string): ImportedRoutine | null {
       continue;
     }
 
-    // Detail line belonging to currentSlot (starts with prescription like "4 × 6–8 reps ...")
-    if (currentSlot && (PRESCRIPTION_RE.test(line) || /^\d+\s*sets?\b/i.test(line)) && !/^\d+\.\s+/.test(line)) {
+    // Detail line belonging to currentSlot (starts with prescription like "4 × 6–8 reps ..." or "3 sets")
+    if (currentSlot && DETAIL_LINE_RE.test(line)) {
       parseSlotDetailLine(line, currentSlot);
       continue;
     }
@@ -370,7 +383,11 @@ export async function commitRoutineImport(
 
   const catalogById = new Map(catalog.map((c) => [c.id, c]));
   const customById = new Map(existingCustom.map((c) => [c.id, c]));
-  const customByNorm = new Map(existingCustom.map((c) => [normalizeExerciseKey(c.name), c]));
+  const customByNorm = new Map<string, CustomExercise>();
+  for (const c of existingCustom) {
+    const cNorm = normalizeExerciseKey(c.name);
+    if (cNorm) customByNorm.set(cNorm, c);
+  }
   const now = Date.now();
   const newCustoms: CustomExercise[] = [];
 
@@ -400,7 +417,7 @@ export async function commitRoutineImport(
     }
 
     const norm = normalizeExerciseKey(match.sourceName);
-    const existing = customByNorm.get(norm);
+    const existing = norm ? customByNorm.get(norm) : undefined;
     if (existing) {
       resolvedExercise.set(match.sourceKey, { exerciseId: existing.id, displayName: existing.name });
       continue;
@@ -419,12 +436,14 @@ export async function commitRoutineImport(
       updatedAt: now,
     };
     customById.set(created.id, created);
-    customByNorm.set(norm, created);
+    if (norm) customByNorm.set(norm, created);
     newCustoms.push(created);
     resolvedExercise.set(match.sourceKey, { exerciseId: created.id, displayName: created.name });
   }
 
   // Merge folders by case-insensitive name
+  const existingFolderIds = new Set(existingFolders.map((f) => f.id));
+  const mergedFolderIds = new Set<string>();
   const folderByLowerName = new Map<string, RoutineFolder>();
   for (const f of existingFolders) {
     folderByLowerName.set(f.name.trim().toLowerCase(), f);
@@ -432,7 +451,6 @@ export async function commitRoutineImport(
 
   const folderIdMap = new Map<string, string>(); // sourceFolderId -> targetFolderId
   const newFolders: RoutineFolder[] = [];
-  let mergedFolders = 0;
   let createdFolders = 0;
   let nextFolderOrder = existingFolders.length;
 
@@ -441,7 +459,9 @@ export async function commitRoutineImport(
     const existing = folderByLowerName.get(key);
     if (existing) {
       if (sourceId) folderIdMap.set(sourceId, existing.id);
-      mergedFolders += 1;
+      if (existingFolderIds.has(existing.id)) {
+        mergedFolderIds.add(existing.id);
+      }
       return existing.id;
     }
     const created: RoutineFolder = {
@@ -523,15 +543,21 @@ export async function commitRoutineImport(
     });
   }
 
+  const referencedIds = new Set<string>();
+  for (const r of routinesToInsert) {
+    for (const s of r.slots) referencedIds.add(s.exerciseId);
+  }
+  const usedNewCustoms = newCustoms.filter((c) => referencedIds.has(c.id));
+
   await db.transaction('rw', [db.customExercises, db.routineFolders, db.routines], async () => {
-    if (newCustoms.length > 0) await db.customExercises.bulkPut(newCustoms);
+    if (usedNewCustoms.length > 0) await db.customExercises.bulkPut(usedNewCustoms);
     if (newFolders.length > 0) await db.routineFolders.bulkPut(newFolders);
     if (routinesToInsert.length > 0) await db.routines.bulkPut(routinesToInsert);
   });
 
   return {
     importedRoutines: routinesToInsert.length,
-    mergedFolders,
+    mergedFolders: mergedFolderIds.size,
     createdFolders,
   };
 }

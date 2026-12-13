@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseDelimitedRows,
   parseFlexibleDate,
@@ -41,19 +42,30 @@ export function parseAlphaProgressionCsv(text: string): RawImportParseResult {
   const workoutCol = headerIndex(headers, ['workout']);
   const exCol = headerIndex(headers, ['exercise']);
   const setCol = headerIndex(headers, ['set', 'set number']);
-  const weightCol = headerIndex(headers, ['weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)']);
+  const weightCol = headerIndex(headers, [
+    'weight',
+    'weight (kg)',
+    'weight (kgs)',
+    'weight (lbs)',
+    'weight (lb)',
+    'weight (pounds)',
+  ]);
   const repsCol = headerIndex(headers, ['reps']);
   const rirCol = headerIndex(headers, ['rir', 'target rir']);
   const rpeCol = headerIndex(headers, ['rpe']);
   const unitCol = headerIndex(headers, ['unit', 'weight unit']);
   const noteCol = headerIndex(headers, ['notes', 'note']);
 
-  const defaultIsLb = weightCol >= 0 && headers[weightCol].toLowerCase().includes('lb');
+  const defaultIsLb = weightCol >= 0 && isPoundUnit(headers[weightCol]);
   const get = (row: string[], idx: number): string => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
 
+  interface AlphaBlock {
+    exercise: ImportedExercise;
+    seenOrders: Set<number>;
+  }
   interface Bucket {
     workout: ImportedWorkout;
-    blocks: ImportedExercise[];
+    blocks: AlphaBlock[];
   }
   const buckets = new Map<string, Bucket>();
 
@@ -83,21 +95,28 @@ export function parseAlphaProgressionCsv(text: string): RawImportParseResult {
       buckets.set(key, bucket);
     }
 
-    const lastEx = bucket.blocks[bucket.blocks.length - 1];
-    let ex: ImportedExercise;
-    if (lastEx && lastEx.sourceName === exName) {
-      ex = lastEx;
-    } else {
-      ex = { sourceName: exName, sets: [] };
-      bucket.blocks.push(ex);
-    }
-
     const setCode = get(r, setCol).toUpperCase();
+    const numericOrder = /^\d+$/.test(setCode) ? Number(setCode) : null;
+    const lastBlock = bucket.blocks[bucket.blocks.length - 1];
+    let block: AlphaBlock;
+    if (
+      lastBlock &&
+      lastBlock.exercise.sourceName === exName &&
+      !(numericOrder !== null && lastBlock.seenOrders.has(numericOrder))
+    ) {
+      block = lastBlock;
+    } else {
+      block = { exercise: { sourceName: exName, sets: [] }, seenOrders: new Set<number>() };
+      bucket.blocks.push(block);
+    }
+    if (numericOrder !== null) block.seenOrders.add(numericOrder);
+    const ex = block.exercise;
+
     const phase: ImportedSet['phase'] = setCode === 'W' || setCode.startsWith('WARM') ? 'warmup' : 'work';
     const type: ImportedSet['type'] = setCode === 'D' ? 'drop' : setCode === 'F' ? 'failure' : 'normal';
 
     const rowUnit = get(r, unitCol).toLowerCase();
-    const isLb = rowUnit ? rowUnit.startsWith('lb') : defaultIsLb;
+    const isLb = rowUnit ? isPoundUnit(rowUnit) : defaultIsLb;
     const rawW = parseCsvNumber(get(r, weightCol));
     const reps = parseCsvNumber(get(r, repsCol));
     const rawRir = parseCsvNumber(get(r, rirCol));
@@ -119,7 +138,9 @@ export function parseAlphaProgressionCsv(text: string): RawImportParseResult {
 
   const workouts = Array.from(buckets.values())
     .map((b) => {
-      b.workout.exercises = b.blocks.filter((e) => e.sets.length > 0);
+      b.workout.exercises = b.blocks
+        .map((blk) => blk.exercise)
+        .filter((e) => e.sets.length > 0);
       b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
       return b.workout;
     })

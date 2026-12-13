@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseDelimitedRows,
   parseFlexibleDate,
@@ -37,7 +38,14 @@ export function parseJefitCsv(text: string): RawImportParseResult {
   const timeCol = headerIndex(headers, ['starttime', 'start_time', 'time']);
   const exCol = headerIndex(headers, ['ename', 'exercise name', 'exercise']);
   const logsCol = headerIndex(headers, ['logs']);
-  const weightCol = headerIndex(headers, ['weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)']);
+  const weightCol = headerIndex(headers, [
+    'weight',
+    'weight (kg)',
+    'weight (kgs)',
+    'weight (lbs)',
+    'weight (lb)',
+    'weight (pounds)',
+  ]);
   const repsCol = headerIndex(headers, ['reps']);
   const unitCol = headerIndex(headers, ['unit', 'weight unit']);
   const noteCol = headerIndex(headers, ['note', 'notes', 'comment']);
@@ -92,13 +100,13 @@ export function parseJefitCsv(text: string): RawImportParseResult {
     const note = get(r, noteCol) || null;
 
     if (logsRaw) {
-      const defaultPackedLb = rowUnit ? rowUnit.startsWith('lb') : weightHeader.includes('lb');
-      const tokenRe = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)?\s*[x×]\s*(\d+)/gi;
+      const defaultPackedLb = rowUnit ? isPoundUnit(rowUnit) : isPoundUnit(weightHeader);
+      const tokenRe = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb|pounds?)?\s*[x×]\s*(\d+)/gi;
       let m: RegExpExecArray | null;
       while ((m = tokenRe.exec(logsRaw)) !== null) {
         const w = parseCsvNumber(m[1]);
         const tokUnit = (m[2] ?? '').toLowerCase();
-        const isLb = tokUnit ? tokUnit.startsWith('lb') : defaultPackedLb;
+        const isLb = tokUnit ? isPoundUnit(tokUnit) : defaultPackedLb;
         const set: ImportedSet = {
           phase: 'work',
           type: 'normal',
@@ -111,7 +119,7 @@ export function parseJefitCsv(text: string): RawImportParseResult {
     } else {
       const rawW = parseCsvNumber(get(r, weightCol));
       const rawR = parseCsvNumber(get(r, repsCol));
-      const isLb = rowUnit ? rowUnit.startsWith('lb') : weightHeader.includes('lb');
+      const isLb = rowUnit ? isPoundUnit(rowUnit) : isPoundUnit(weightHeader);
       if (rawW != null || rawR != null) {
         ex.sets.push({
           phase: 'work',

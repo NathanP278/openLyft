@@ -2,6 +2,7 @@ import { lbToKg } from '@/lib/units';
 import { readSqliteTables } from './sqlite-reader';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   mapCategoryToMuscle,
   parseCsvNumber,
   parseCsvRows,
@@ -45,12 +46,12 @@ export function parseFitNotesCsv(text: string): RawImportParseResult {
   const timeCol = findCol(headers, (h) => h === 'time');
   const commentCol = findCol(headers, (h) => h === 'comment');
 
-  const isLbs = weightCol >= 0 && headers[weightCol].toLowerCase().includes('lb');
+  const isLbs = weightCol >= 0 && isPoundUnit(headers[weightCol]);
   const get = (row: string[], idx: number): string => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
 
   interface DayBucket {
     workout: ImportedWorkout;
-    exMap: Map<string, ImportedExercise>;
+    blocks: ImportedExercise[];
   }
   const byDay = new Map<string, DayBucket>();
 
@@ -72,20 +73,22 @@ export function parseFitNotesCsv(text: string): RawImportParseResult {
           name: `FitNotes (${dateInfo.date})`,
           exercises: [],
         },
-        exMap: new Map(),
+        blocks: [],
       };
       byDay.set(dateInfo.date, bucket);
     }
 
-    let ex = bucket.exMap.get(exName);
-    if (!ex) {
+    const lastEx = bucket.blocks[bucket.blocks.length - 1];
+    let ex: ImportedExercise;
+    if (lastEx && lastEx.sourceName === exName) {
+      ex = lastEx;
+    } else {
       ex = {
         sourceName: exName,
         primaryMuscleHint: mapCategoryToMuscle(get(r, catCol)),
         sets: [],
       };
-      bucket.exMap.set(exName, ex);
-      bucket.workout.exercises.push(ex);
+      bucket.blocks.push(ex);
     }
 
     const rawW = parseCsvNumber(get(r, weightCol));
@@ -96,9 +99,9 @@ export function parseFitNotesCsv(text: string): RawImportParseResult {
     const distUnit = get(r, distUnitCol).toLowerCase();
     let distanceM: number | null = null;
     if (rawDist != null && rawDist > 0) {
-      distanceM = distUnit.startsWith('mi')
+      distanceM = /^(?:mi|mile)/.test(distUnit)
         ? Math.round(rawDist * 1609.344)
-        : distUnit.startsWith('km')
+        : /^(?:km|kilomet)/.test(distUnit)
           ? Math.round(rawDist * 1000)
           : Math.round(rawDist);
     }
@@ -116,6 +119,7 @@ export function parseFitNotesCsv(text: string): RawImportParseResult {
 
   const workouts = Array.from(byDay.values())
     .map((b) => {
+      b.workout.exercises = b.blocks.filter((e) => e.sets.length > 0);
       b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
       return b.workout;
     })
@@ -161,14 +165,25 @@ export function parseFitNotesSqlite(bytes: Uint8Array): RawImportParseResult {
 
   interface DayBucket {
     workout: ImportedWorkout;
-    exMap: Map<string, ImportedExercise>;
+    blocks: ImportedExercise[];
   }
   const byDay = new Map<string, DayBucket>();
 
   for (const log of logs) {
     const reps = Math.trunc(asNum(log.reps));
     const durationSec = Math.trunc(asNum(log.duration_seconds));
-    if (reps <= 0 && durationSec <= 0) continue;
+    const rawDist = asNum(log.distance);
+    const distUnitId = Math.trunc(asNum(log.distance_unit_id));
+    // FitNotes SQLite distance_unit_id: 1 = km, 2 = mi, 3 = m (default m if unknown)
+    const distanceM =
+      rawDist > 0
+        ? distUnitId === 1
+          ? Math.round(rawDist * 1000)
+          : distUnitId === 2
+            ? Math.round(rawDist * 1609.344)
+            : Math.round(rawDist)
+        : null;
+    if (reps <= 0 && durationSec <= 0 && distanceM == null) continue;
 
     const dateInfo = parseFlexibleDate(asStr(log.date));
     if (!dateInfo) continue;
@@ -188,29 +203,32 @@ export function parseFitNotesSqlite(bytes: Uint8Array): RawImportParseResult {
           name: `FitNotes (${dateInfo.date})`,
           exercises: [],
         },
-        exMap: new Map(),
+        blocks: [],
       };
       byDay.set(dateInfo.date, bucket);
     }
 
-    let ex = bucket.exMap.get(exInfo.name);
-    if (!ex) {
+    const lastEx = bucket.blocks[bucket.blocks.length - 1];
+    let ex: ImportedExercise;
+    if (lastEx && lastEx.sourceName === exInfo.name) {
+      ex = lastEx;
+    } else {
       ex = {
         sourceName: exInfo.name,
         primaryMuscleHint: exInfo.muscle,
         sets: [],
       };
-      bucket.exMap.set(exInfo.name, ex);
-      bucket.workout.exercises.push(ex);
+      bucket.blocks.push(ex);
     }
 
     const weightKg = round2(asNum(log.metric_weight));
     ex.sets.push({
       phase: 'work',
       type: 'normal',
-      weightKg: weightKg > 0 ? weightKg : 0,
+      weightKg: weightKg > 0 ? weightKg : null,
       reps: reps > 0 ? reps : null,
       durationSec: durationSec > 0 ? durationSec : null,
+      distanceM,
       note: asStr(log.comment).trim() || null,
     });
   }
@@ -228,7 +246,7 @@ export function parseFitNotesSqlite(bytes: Uint8Array): RawImportParseResult {
     for (const m of measRows) {
       if (asStr(m.name).trim().toLowerCase() === 'bodyweight') {
         bwId = Math.trunc(asNum(m._id));
-        inLb = (units.get(Math.trunc(asNum(m.unit_id))) ?? '').startsWith('lb');
+        inLb = isPoundUnit(units.get(Math.trunc(asNum(m.unit_id))) ?? '');
         break;
       }
     }
@@ -248,6 +266,7 @@ export function parseFitNotesSqlite(bytes: Uint8Array): RawImportParseResult {
 
   const workouts = Array.from(byDay.values())
     .map((b) => {
+      b.workout.exercises = b.blocks.filter((e) => e.sets.length > 0);
       b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
       return b.workout;
     })

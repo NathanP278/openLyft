@@ -30,7 +30,16 @@ export function exportRoutineAsHevyText(
   lines.push('');
 
   const supersetLetters = new Map<string, string>();
-  let nextLetterCode = 65; // 'A'
+  let nextSupersetIdx = 0;
+  const supersetLabel = (idx: number): string => {
+    let n = idx;
+    let out = '';
+    do {
+      out = String.fromCharCode(65 + (n % 26)) + out;
+      n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return out;
+  };
 
   routine.slots.forEach((slot, idx) => {
     const resolvedName =
@@ -40,7 +49,7 @@ export function exportRoutineAsHevyText(
     if (slot.supersetGroupId) {
       let letter = supersetLetters.get(slot.supersetGroupId);
       if (!letter) {
-        letter = String.fromCharCode(nextLetterCode++);
+        letter = supersetLabel(nextSupersetIdx++);
         supersetLetters.set(slot.supersetGroupId, letter);
       }
       supersetTag = ` [Superset ${letter}]`;
@@ -55,6 +64,8 @@ export function exportRoutineAsHevyText(
       parts.push(`${slot.sets} × ${slot.repsMin}–${slot.repsMax} reps`);
     } else if (slot.repsMin != null) {
       parts.push(`${slot.sets} × ${slot.repsMin} reps`);
+    } else if (slot.repsMax != null) {
+      parts.push(`${slot.sets} × ${slot.repsMax} reps`);
     } else {
       parts.push(`${slot.sets} sets`);
     }

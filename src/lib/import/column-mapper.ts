@@ -2,6 +2,7 @@ import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
   detectCsvDelimiter,
+  isPoundUnit,
   mapCategoryToMuscle,
   parseCsvNumber,
   parseDelimitedRows,
@@ -111,6 +112,17 @@ function pickHeader(headers: string[], patterns: RegExp[], used: Set<string>): s
   return undefined;
 }
 
+function disambiguateHeaders(rawHeaders: string[]): string[] {
+  const seen = new Map<string, number>();
+  return rawHeaders.map((raw, idx) => {
+    const base = raw.trim() || `Column ${idx + 1}`;
+    const lower = base.toLowerCase();
+    const count = seen.get(lower) ?? 0;
+    seen.set(lower, count + 1);
+    return count === 0 ? base : `${base} (${count + 1})`;
+  });
+}
+
 export function autoGuessColumnMapping(headers: string[]): Partial<ColumnMapping> {
   const used = new Set<string>();
   const mapping: Partial<ColumnMapping> = {};
@@ -146,7 +158,7 @@ export function autoGuessColumnMapping(headers: string[]): Partial<ColumnMapping
   mapping.endTime = pickHeader(headers, [/end[\s_]*time/], used);
 
   const weightHeader = (mapping.weight ?? '').toLowerCase();
-  mapping.defaultWeightUnit = weightHeader.includes('lb') ? 'lb' : 'kg';
+  mapping.defaultWeightUnit = isPoundUnit(weightHeader) ? 'lb' : 'kg';
 
   return mapping;
 }
@@ -154,8 +166,18 @@ export function autoGuessColumnMapping(headers: string[]): Partial<ColumnMapping
 export function buildColumnMappingRequest(fileName: string, rawText: string): ColumnMappingRequest {
   const delimiter = detectDelimiter(rawText);
   const rows = parseDelimitedRows(rawText, delimiter);
-  const headers = (rows[0] ?? []).map((h) => h.trim());
+  const rawHeaders = rows[0] ?? [];
   const sampleRows = rows.slice(1, 6);
+  // Drop trailing blank header columns that have no data in sample rows
+  let lastNonEmpty = rawHeaders.length - 1;
+  while (
+    lastNonEmpty >= 0 &&
+    !rawHeaders[lastNonEmpty].trim() &&
+    sampleRows.every((r) => !(r[lastNonEmpty] ?? '').trim())
+  ) {
+    lastNonEmpty -= 1;
+  }
+  const headers = disambiguateHeaders(rawHeaders.slice(0, lastNonEmpty + 1));
   const preset = findMatchingColumnPreset(headers);
   const suggestedMapping = preset ? { ...preset.mapping } : autoGuessColumnMapping(headers);
 
@@ -195,7 +217,7 @@ export function parseWithColumnMapping(
     return { format: 'mapped-csv', workouts: [], weights: [] };
   }
 
-  const headers = rows[0].map((h) => h.trim());
+  const headers = disambiguateHeaders(rows[0]);
   const indexOf = (colName?: string): number => {
     if (!colName) return -1;
     const exact = headers.indexOf(colName);
@@ -235,15 +257,24 @@ export function parseWithColumnMapping(
     const r = rows[i];
     const dateRaw = get(r, dateCol);
     const startRaw = get(r, startCol);
+    const endRaw = get(r, endCol);
+    const combinedStart =
+      startRaw && dateRaw && !dateRaw.includes(':') && /^\d{1,2}:\d{2}/.test(startRaw)
+        ? `${dateRaw} ${startRaw}`
+        : startRaw;
     const dateInfo =
-      (startRaw ? parseFlexibleDate(startRaw) : null) ??
+      (combinedStart ? parseFlexibleDate(combinedStart) : null) ??
       parseFlexibleDate(dateRaw);
     const exName = get(r, exCol);
     if (!dateInfo || !exName) continue;
 
-    const endInfo = parseFlexibleDate(get(r, endCol));
+    const combinedEnd =
+      endRaw && /^\d{1,2}:\d{2}/.test(endRaw) ? `${dateInfo.date} ${endRaw}` : endRaw;
+    const endInfo = parseFlexibleDate(combinedEnd);
     const workoutName = get(r, workoutCol) || `Imported Workout (${dateInfo.date})`;
-    const bucketKey = `${dateInfo.date}|${workoutName}|${startRaw || ''}`;
+    const hasExplicitTime =
+      Boolean(startRaw) || /\d{1,2}:\d{2}/.test(dateRaw);
+    const bucketKey = `${dateInfo.date}|${workoutName}|${hasExplicitTime ? dateInfo.ms : ''}`;
 
     let bucket = buckets.get(bucketKey);
     if (!bucket) {
@@ -299,7 +330,7 @@ export function parseWithColumnMapping(
           : 'normal';
 
     const rowUnit = get(r, weightUnitCol).toLowerCase();
-    const isLb = rowUnit ? rowUnit.startsWith('lb') : mapping.defaultWeightUnit === 'lb';
+    const isLb = rowUnit ? isPoundUnit(rowUnit) : mapping.defaultWeightUnit === 'lb';
     const rawW = parseCsvNumber(get(r, weightCol));
     const rawR = parseCsvNumber(get(r, repsCol));
     const rawRir = parseCsvNumber(get(r, rirCol));
@@ -310,8 +341,8 @@ export function parseWithColumnMapping(
 
     let distanceM: number | null = null;
     if (rawDist != null && rawDist > 0) {
-      if (distHeader.includes('mi')) distanceM = Math.round(rawDist * 1609.344);
-      else if (distHeader.includes('km')) distanceM = Math.round(rawDist * 1000);
+      if (/\b(?:mi|miles?)\b/.test(distHeader)) distanceM = Math.round(rawDist * 1609.344);
+      else if (/\b(?:km|kilomet)/.test(distHeader)) distanceM = Math.round(rawDist * 1000);
       else distanceM = Math.round(rawDist);
     }
 

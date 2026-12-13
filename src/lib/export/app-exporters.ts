@@ -1,5 +1,6 @@
 import { kgToLb, round2, type WeightUnit } from '@/lib/units';
 import { escapeCsvField } from '@/lib/export/csv-export';
+import { rirToRpe } from '@/lib/import/types';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { WorkoutSession, WorkoutSet } from '@/types/workout';
 
@@ -157,8 +158,9 @@ function formatStrongTimestamp(sessionDate: string, d: Date): string {
 
 function formatStrongDuration(sec: number): string {
   const safe = Math.max(0, Math.round(sec));
-  const hrs = Math.floor(safe / 3600);
-  const mins = Math.round((safe % 3600) / 60);
+  const totalMins = Math.round(safe / 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
   if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
   if (hrs > 0) return `${hrs}h`;
   return `${mins}m`;
@@ -230,7 +232,7 @@ export function exportHevyCsv(
                 : row.type === 'failure'
                   ? 'failure'
                   : 'normal';
-          const rpe = row.rir != null ? round2(10 - row.rir) : null;
+          const rpe = rirToRpe(row.rir);
           lines.push(
             csvRow([
               session.name,
@@ -303,7 +305,7 @@ export function exportStrongCsv(
             setOrder = String(workingOrder);
           }
 
-          const rpe = row.rir != null ? round2(10 - row.rir) : null;
+          const rpe = rirToRpe(row.rir);
           lines.push(
             csvRow([
               dateStr,

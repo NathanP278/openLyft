@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseDelimitedRows,
   parseFlexibleDate,
@@ -45,9 +46,13 @@ export function parseOpenLyftCsv(text: string): RawImportParseResult {
     return idx != null && idx < row.length ? row[idx].trim() : '';
   };
 
+  interface OpenLyftBlock {
+    exercise: ImportedExercise;
+    seenOrders: Set<number>;
+  }
   interface Bucket {
     workout: ImportedWorkout;
-    blocks: ImportedExercise[];
+    blocks: OpenLyftBlock[];
   }
   const buckets = new Map<string, Bucket>();
 
@@ -78,14 +83,22 @@ export function parseOpenLyftCsv(text: string): RawImportParseResult {
       buckets.set(key, bucket);
     }
 
+    const rawSetOrder = parseCsvNumber(get(r, 'set_order'));
+    const setOrder = rawSetOrder != null ? Math.trunc(rawSetOrder) : null;
     const lastBlock = bucket.blocks[bucket.blocks.length - 1];
-    let ex: ImportedExercise;
-    if (lastBlock && lastBlock.sourceName === exName) {
-      ex = lastBlock;
+    let block: OpenLyftBlock;
+    if (
+      lastBlock &&
+      lastBlock.exercise.sourceName === exName &&
+      !(setOrder !== null && lastBlock.seenOrders.has(setOrder))
+    ) {
+      block = lastBlock;
     } else {
-      ex = { sourceName: exName, sets: [] };
-      bucket.blocks.push(ex);
+      block = { exercise: { sourceName: exName, sets: [] }, seenOrders: new Set<number>() };
+      bucket.blocks.push(block);
     }
+    if (setOrder !== null) block.seenOrders.add(setOrder);
+    const ex = block.exercise;
 
     const phaseRaw = get(r, 'phase').toLowerCase();
     const phase: ImportedSet['phase'] = phaseRaw === 'warmup' ? 'warmup' : 'work';
@@ -102,7 +115,7 @@ export function parseOpenLyftCsv(text: string): RawImportParseResult {
               : 'normal';
 
     const unit = get(r, 'unit').toLowerCase();
-    const isLb = unit.startsWith('lb');
+    const isLb = isPoundUnit(unit);
     const rawW = parseCsvNumber(get(r, 'weight'));
     const weightKg = rawW != null ? round2(isLb ? lbToKg(rawW) : rawW) : null;
     const rawReps = parseCsvNumber(get(r, 'reps'));
@@ -179,7 +192,9 @@ export function parseOpenLyftCsv(text: string): RawImportParseResult {
 
   const workouts = Array.from(buckets.values())
     .map((b) => {
-      b.workout.exercises = b.blocks.filter((e) => e.sets.length > 0);
+      b.workout.exercises = b.blocks
+        .map((blk) => blk.exercise)
+        .filter((e) => e.sets.length > 0);
       b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
       return b.workout;
     })

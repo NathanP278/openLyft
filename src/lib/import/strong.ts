@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseCsvRows,
   parseDurationSeconds,
@@ -37,7 +38,14 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
   const durationCol = findCol(headers, ['duration']);
   const exCol = findCol(headers, ['exercise name']);
   const setOrderCol = findCol(headers, ['set order']);
-  const weightCol = findCol(headers, ['weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)']);
+  const weightCol = findCol(headers, [
+    'weight',
+    'weight (kg)',
+    'weight (kgs)',
+    'weight (lbs)',
+    'weight (lb)',
+    'weight (pounds)',
+  ]);
   const weightUnitCol = findCol(headers, ['weight unit']);
   const repsCol = findCol(headers, ['reps']);
   const distCol = findCol(headers, ['distance', 'distance (km)', 'distance (mi)', 'distance (m)']);
@@ -50,14 +58,19 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
   const weightHeader = weightCol >= 0 ? headers[weightCol].toLowerCase() : '';
   const distHeader = distCol >= 0 ? headers[distCol].toLowerCase() : '';
   const defaultIsLbs =
-    weightHeader.includes('lb') ||
-    (!weightHeader.includes('kg') && /\blbs?\b|_lb/i.test(fileName));
+    isPoundUnit(weightHeader) ||
+    (!weightHeader.includes('kg') && /\blbs?\b|_lb|\bpounds?\b/i.test(fileName));
 
   const get = (row: string[], idx: number): string => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
 
+  interface StrongBlock {
+    sourceName: string;
+    exercise: ImportedExercise;
+    seenOrders: Set<number>;
+  }
   interface Bucket {
     workout: ImportedWorkout;
-    exMap: Map<string, ImportedExercise>;
+    blocks: StrongBlock[];
   }
   const buckets = new Map<string, Bucket>();
 
@@ -68,7 +81,7 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
     if (!dateInfo || !exName) continue;
 
     const setOrder = get(r, setOrderCol).toUpperCase();
-    if (setOrder === 'REST' || setOrder === 'NOTE') continue;
+    if (setOrder === 'NOTE' || /^REST\b/.test(setOrder)) continue;
 
     const workoutName = get(r, nameCol) || 'Strong Workout';
     const durationSec = parseDurationSeconds(get(r, durationCol));
@@ -87,22 +100,31 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
           note: get(r, workoutNoteCol) || null,
           exercises: [],
         },
-        exMap: new Map(),
+        blocks: [],
       };
       buckets.set(bucketKey, bucket);
     }
 
-    let ex = bucket.exMap.get(exName);
-    if (!ex) {
-      ex = { sourceName: exName, sets: [] };
-      bucket.exMap.set(exName, ex);
-      bucket.workout.exercises.push(ex);
+    const numericOrder = /^\d+$/.test(setOrder) ? Number(setOrder) : null;
+    const lastBlock = bucket.blocks[bucket.blocks.length - 1];
+    let block = lastBlock;
+    if (
+      !block ||
+      block.sourceName !== exName ||
+      (numericOrder !== null && block.seenOrders.has(numericOrder))
+    ) {
+      block = {
+        sourceName: exName,
+        exercise: { sourceName: exName, sets: [] },
+        seenOrders: new Set<number>(),
+      };
+      bucket.blocks.push(block);
     }
+    if (numericOrder !== null) block.seenOrders.add(numericOrder);
+    const ex = block.exercise;
 
     const rowWeightUnit = get(r, weightUnitCol).toLowerCase();
-    const rowIsLbs = rowWeightUnit
-      ? rowWeightUnit.startsWith('lb')
-      : defaultIsLbs;
+    const rowIsLbs = rowWeightUnit ? isPoundUnit(rowWeightUnit) : defaultIsLbs;
     const rawW = parseCsvNumber(get(r, weightCol));
     const weightKg = rawW != null ? round2(rowIsLbs ? lbToKg(rawW) : rawW) : null;
     const reps = parseCsvNumber(get(r, repsCol));
@@ -117,9 +139,15 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
     const rowDistUnit = get(r, distUnitCol).toLowerCase();
     let distanceM: number | null = null;
     if (dist != null && dist > 0) {
-      if (rowDistUnit.startsWith('km') || (!rowDistUnit && distHeader.includes('km'))) {
+      if (
+        /^(?:km|kilomet)/.test(rowDistUnit) ||
+        (!rowDistUnit && /\b(?:km|kilomet)/.test(distHeader))
+      ) {
         distanceM = Math.round(dist * 1000);
-      } else if (rowDistUnit.startsWith('mi') || (!rowDistUnit && distHeader.includes('mi'))) {
+      } else if (
+        /^(?:mi|mile)/.test(rowDistUnit) ||
+        (!rowDistUnit && /\b(?:mi|miles?)\b/.test(distHeader))
+      ) {
         distanceM = Math.round(dist * 1609.344);
       } else {
         distanceM = Math.round(dist);
@@ -140,6 +168,9 @@ export function parseStrongCsv(text: string, fileName = ''): RawImportParseResul
 
   const workouts = Array.from(buckets.values())
     .map((b) => {
+      b.workout.exercises = b.blocks
+        .map((blk) => blk.exercise)
+        .filter((e) => e.sets.length > 0);
       b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
       return b.workout;
     })

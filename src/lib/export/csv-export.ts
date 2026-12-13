@@ -1,4 +1,5 @@
 import { kgToLb, round2, type WeightUnit } from '@/lib/units';
+import { rirToRpe } from '@/lib/import/types';
 import type { WeightLogEntry } from '@/types/suite';
 import type { WorkoutSession, WorkoutSet } from '@/types/workout';
 
@@ -91,7 +92,7 @@ export function exportWorkoutsCsv(
                 side.durationSec ?? null,
                 s.distanceM ?? null,
                 rir,
-                rir != null ? round2(10 - rir) : null,
+                rirToRpe(rir),
                 sideKey,
                 s.note ?? ex.note ?? null,
               ]),
@@ -119,7 +120,7 @@ export function exportWorkoutsCsv(
             s.durationSec ?? null,
             s.distanceM ?? null,
             rir,
-            rir != null ? round2(10 - rir) : null,
+            rirToRpe(rir),
             null,
             s.note ?? ex.note ?? null,
           ]),

@@ -176,6 +176,18 @@ export type ParseOrMapResult =
 
 export const LB_TO_KG_FACTOR = 0.45359237;
 
+export function isPoundUnit(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  const s = raw.trim().toLowerCase();
+  if (!s) return false;
+  return /\blbs?\b|\bpounds?\b/i.test(s) || s.startsWith('lb') || s.startsWith('pound');
+}
+
+export function rirToRpe(rir: number | null | undefined): number | null {
+  if (rir == null || !Number.isFinite(rir)) return null;
+  return round2(Math.max(5, Math.min(10, 10 - rir)));
+}
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -232,21 +244,49 @@ export function parseFlexibleDate(raw: string | undefined | null): { date: strin
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if (isoMatch) {
     const [, y, mo, da, hh, mm, ss] = isoMatch;
+    const year = Number(y);
+    const month = Number(mo);
+    const day = Number(da);
     const d = new Date(
-      Number(y),
-      Number(mo) - 1,
-      Number(da),
+      year,
+      month - 1,
+      day,
       hh ? Number(hh) : 12,
       mm ? Number(mm) : 0,
       ss ? Number(ss) : 0,
     );
-    if (!Number.isNaN(d.getTime())) {
+    if (
+      !Number.isNaN(d.getTime()) &&
+      d.getFullYear() === year &&
+      d.getMonth() === month - 1 &&
+      d.getDate() === day
+    ) {
       return { date: `${y}-${mo}-${da}`, ms: d.getTime() };
     }
+    return null;
   }
 
-  // Hevy style: "10 Dec 2026, 09:00" or "10 Dec 2026 09:00"
-  const cleaned = s.replace(/,/g, ' ').replace(/\s+/g, ' ');
+  // Hevy / natural style: "10 Dec 2026, 09:00", "Monday, Dec 10, 2026 at 9:00am", "12/10/2026"
+  const cleaned = s
+    .replace(/,/g, ' ')
+    .replace(/\bat\b/gi, ' ')
+    .replace(/(\d)(am|pm)\b/gi, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Guard against V8 Date.parse false positives like "Bench Press 2" or "Leg Press 45"
+  const monthToken =
+    '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const hasMonthWithDayOrYear = new RegExp(
+    `(?:\\b\\d{1,2}\\s+${monthToken}\\b|\\b${monthToken}\\s+\\d{1,4}\\b)`,
+    'i',
+  ).test(cleaned);
+  const hasNumericDate = /\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/.test(cleaned);
+
+  if (!hasMonthWithDayOrYear && !hasNumericDate) {
+    return null;
+  }
+
   const parsed = Date.parse(cleaned);
   if (Number.isFinite(parsed)) {
     const d = new Date(parsed);
@@ -265,19 +305,19 @@ export function parseDurationSeconds(raw: string | undefined | null): number {
   // HH:MM:SS or MM:SS
   const colonParts = s.split(':').map((p) => Number(p));
   if (colonParts.length >= 2 && colonParts.every((n) => Number.isFinite(n))) {
-    if (colonParts.length === 3) return colonParts[0] * 3600 + colonParts[1] * 60 + colonParts[2];
-    return colonParts[0] * 60 + colonParts[1];
+    if (colonParts.length === 3) return Math.round(colonParts[0] * 3600 + colonParts[1] * 60 + colonParts[2]);
+    return Math.round(colonParts[0] * 60 + colonParts[1]);
   }
 
-  // "1h 15m 30s" or "45m"
+  // "1h 15m 30s", "1.5h", or "45m"
   let total = 0;
-  const h = /(\d+)\s*h/.exec(s);
-  const m = /(\d+)\s*m/.exec(s);
-  const sec = /(\d+)\s*s/.exec(s);
-  if (h) total += Number(h[1]) * 3600;
-  if (m) total += Number(m[1]) * 60;
-  if (sec) total += Number(sec[1]);
-  return total;
+  const h = /(\d+(?:[.,]\d+)?)\s*h/.exec(s);
+  const m = /(\d+(?:[.,]\d+)?)\s*m/.exec(s);
+  const sec = /(\d+(?:[.,]\d+)?)\s*s/.exec(s);
+  if (h) total += Number(h[1].replace(',', '.')) * 3600;
+  if (m) total += Number(m[1].replace(',', '.')) * 60;
+  if (sec) total += Number(sec[1].replace(',', '.'));
+  return Math.round(total);
 }
 
 export function detectCsvDelimiter(rawText: string): ',' | ';' | '\t' {

@@ -360,4 +360,76 @@ describe('multi-app workout importers', () => {
     expect(preview.format).toBe('hevy-text');
     expect(preview.workouts[0].exercises[0].sets[0].durationSec).toBe(3900);
   });
+
+  it('preserves distinct non-Latin exercise keys, ignores Strong Rest Timer rows, handles pounds, avoids V8 date false positives, and keeps multiline CSVs out of Hevy Text', async () => {
+    // Non-Latin exercise names get distinct keys and never collide into one custom exercise
+    const nonLatinCsv = [
+      'Date,Workout Name,Duration,Exercise Name,Set Order,Weight (pounds),Reps,Distance,Seconds,Notes,Workout Notes,RPE',
+      '2026-12-10 09:00:00,Intl,45m,ベンチプレス,1,135,8,0,0,,,8',
+      '2026-12-10 09:00:00,Intl,45m,ベンチプレス,Rest Timer,0,0,0,90,,,',
+      '2026-12-10 09:00:00,Intl,45m,スクワット,1,225,5,0,0,,,8.5',
+    ].join('\n');
+    const nlPreview = detectAndParseImport({ fileName: 'strong-intl.csv', text: nonLatinCsv }, MOCK_CATALOG);
+    expect(nlPreview.format).toBe('strong-csv');
+    expect(nlPreview.exerciseMatches).toHaveLength(2);
+    expect(new Set(nlPreview.exerciseMatches.map((m) => m.sourceKey)).size).toBe(2);
+    // Rest Timer row skipped, pounds converted to kg
+    expect(nlPreview.workouts[0].exercises[0].sets).toHaveLength(1);
+    expect(nlPreview.workouts[0].exercises[0].sets[0].weightKg).toBeCloseTo(61.23, 1);
+
+    const res1 = await commitImportPreview(nlPreview, {}, MOCK_CATALOG);
+    expect(res1.importedWorkouts).toBe(1);
+    expect(res1.createdCustomExercises).toBe(2);
+    // Re-importing same duplicate does NOT create orphaned custom exercises
+    const res2 = await commitImportPreview(nlPreview, {}, MOCK_CATALOG);
+    expect(res2.importedWorkouts).toBe(0);
+    expect(res2.createdCustomExercises).toBe(0);
+
+    // Hevy text: real "at 9:00am" date parses, and "Bench Press 2" is NOT misread as a date
+    const hevyText = [
+      'Upper Power',
+      'Monday, Dec 10, 2026 at 9:00am',
+      '',
+      'Bench Press 2',
+      'Set 1: 80 kg x 5',
+      'Farmer Carry',
+      'Set 1: 20 kg x 50 m',
+      'Plank',
+      'Set 1: 20 kg x 60s',
+    ].join('\n');
+    const htPreview = detectAndParseImport({ fileName: 'hevy.txt', text: hevyText }, MOCK_CATALOG);
+    expect(htPreview.format).toBe('hevy-text');
+    expect(htPreview.workouts).toHaveLength(1);
+    expect(htPreview.workouts[0].date).toBe('2026-12-10');
+    expect(htPreview.workouts[0].exercises[0].sourceName).toBe('Bench Press 2');
+    expect(htPreview.workouts[0].exercises[1].sets[0].reps).toBeNull();
+    expect(htPreview.workouts[0].exercises[1].sets[0].distanceM).toBe(50);
+    expect(htPreview.workouts[0].exercises[2].sets[0].reps).toBeNull();
+    expect(htPreview.workouts[0].exercises[2].sets[0].durationSec).toBe(60);
+
+    // Multiline CSV note containing "Set 1:" must stay hevy-csv, NOT hevy-text
+    const multilineHevyCsv = [
+      'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe',
+      `"Push",10 Dec 2026 09:00,10 Dec 2026 10:00,"Notes:\nSet 1: felt great",Barbell Bench Press,,,0,normal,80,8,,,8`,
+    ].join('\n');
+    const mlPreview = detectAndParseImport({ fileName: 'hevy.csv', text: multilineHevyCsv }, MOCK_CATALOG);
+    expect(mlPreview.format).toBe('hevy-csv');
+    expect(mlPreview.workouts).toHaveLength(1);
+  });
+
+  it('does NOT drop a distinct same-day OpenLyft CSV workout whose sets are a subset of an earlier workout', async () => {
+    const csv = [
+      'date,workout_name,duration_sec,exercise,set_order,phase,set_type,weight,unit,reps,partial_reps,duration_sec_set,distance_m,rir,rpe,side,note',
+      '2026-12-10,Morning Push,2400,Barbell Bench Press,1,work,normal,100,kg,10,,,,2,8,,',
+      '2026-12-10,Morning Push,2400,Barbell Bench Press,2,work,normal,100,kg,10,,,,2,8,,',
+      '2026-12-10,Morning Push,2400,Barbell Bench Press,3,work,normal,100,kg,10,,,,2,8,,',
+      '2026-12-10,Afternoon Push,1500,Barbell Bench Press,1,work,normal,100,kg,10,,,,2,8,,',
+      '2026-12-10,Afternoon Push,1500,Barbell Bench Press,2,work,normal,100,kg,10,,,,2,8,,',
+    ].join('\n');
+    const preview = detectAndParseImport({ fileName: 'openlyft.csv', text: csv }, MOCK_CATALOG);
+    expect(preview.workouts).toHaveLength(2);
+    const res = await commitImportPreview(preview, {}, MOCK_CATALOG);
+    expect(res.importedWorkouts).toBe(2);
+    expect(res.skippedDuplicates).toBe(0);
+  });
 });

@@ -144,8 +144,8 @@ export function parseHevyCsv(text: string): RawImportParseResult {
     const rawDistKm = parseCsvNumber(get(r, 'distance_km'));
     const rawDistMi = parseCsvNumber(get(r, 'distance_miles'));
     let distanceM: number | null = null;
-    if (rawDistKm != null) distanceM = Math.round(rawDistKm * 1000);
-    else if (rawDistMi != null) distanceM = Math.round(rawDistMi * 1609.344);
+    if (rawDistKm != null && rawDistKm > 0) distanceM = Math.round(rawDistKm * 1000);
+    else if (rawDistMi != null && rawDistMi > 0) distanceM = Math.round(rawDistMi * 1609.344);
 
     const rpe = parseCsvNumber(get(r, 'rpe'));
     block.entries.push({
@@ -156,7 +156,7 @@ export function parseHevyCsv(text: string): RawImportParseResult {
         type,
         weightKg,
         reps: reps != null ? Math.round(reps) : null,
-        durationSec: durationSec != null ? Math.round(durationSec) : null,
+        durationSec: durationSec != null && durationSec > 0 ? Math.round(durationSec) : null,
         distanceM,
         rir: rpeToRir(rpe),
       },
@@ -188,7 +188,17 @@ export function parseHevyCsv(text: string): RawImportParseResult {
 const HEVY_TEXT_SET_RE = /^(?:Set\s+\d+|Warm\s*up(?:\s+set)?)\s*:\s*(.+)$/i;
 
 export function isHevyText(text: string): boolean {
-  const cleaned = text.replace(/^\uFEFF/, '');
+  const cleaned = text.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return false;
+  // Avoid matching tabular CSV/TSV files whose multiline notes happen to contain "Set 1:"
+  const firstLine = cleaned.split(/\r?\n/)[0] ?? '';
+  if (
+    firstLine.includes('\t') ||
+    (firstLine.match(/,/g) ?? []).length >= 2 ||
+    (firstLine.match(/;/g) ?? []).length >= 2
+  ) {
+    return false;
+  }
   return /^\s*(?:Set\s+\d+|Warm\s*up(?:\s+set)?)\s*:/im.test(cleaned);
 }
 
@@ -208,9 +218,11 @@ function parseHevyTextSetBody(line: string, body: string): ImportedSet {
     .trim();
 
   const bwPlusReps =
-    /(?:bw|bodyweight)\s*\+\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)/i.exec(stripped) ??
-    /\+\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)/i.exec(stripped);
-  const weightReps = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)/i.exec(stripped);
+    /(?:bw|bodyweight)\s*\+\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)\b(?!\s*(?:s\b|m\b|km\b|mi\b|miles?\b|h\b|:))/i.exec(stripped) ??
+    /\+\s*(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)\b(?!\s*(?:s\b|m\b|km\b|mi\b|miles?\b|h\b|:))/i.exec(stripped);
+  const weightReps =
+    /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\s*[x×]\s*(\d+)\b(?!\s*(?:s\b|m\b|km\b|mi\b|miles?\b|h\b|:))/i.exec(stripped);
+  const weightOnly = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)\b/i.exec(stripped);
   const bwReps = /(\d+)\s*reps?/i.exec(stripped);
   const rpeMatch = /rpe\s*(\d+(?:[.,]\d+)?)/i.exec(body);
 
@@ -224,8 +236,14 @@ function parseHevyTextSetBody(line: string, body: string): ImportedSet {
     const val = Number(weightReps[1].replace(',', '.'));
     weightKg = weightReps[2].toLowerCase().startsWith('lb') ? round2(lbToKg(val)) : round2(val);
     reps = Number(weightReps[3]);
-  } else if (bwReps) {
-    reps = Number(bwReps[1]);
+  } else {
+    if (weightOnly) {
+      const val = Number(weightOnly[1].replace(',', '.'));
+      weightKg = weightOnly[2].toLowerCase().startsWith('lb') ? round2(lbToKg(val)) : round2(val);
+    }
+    if (bwReps) {
+      reps = Number(bwReps[1]);
+    }
   }
 
   // Distance parsing: "2.5 km", "1.2 mi", "500 m" (ensure "m" is not followed by digits/letters like "1m 30s")
@@ -239,7 +257,7 @@ function parseHevyTextSetBody(line: string, body: string): ImportedSet {
     distanceM = Math.round(Number(distMi[1].replace(',', '.')) * 1609.344);
   } else if (distM && !/\b\d+\s*h\b/i.test(stripped) && !/\b\d+\s*s\b/i.test(stripped) && !/^\d+\s*m$/i.test(stripped)) {
     distanceM = Math.round(Number(distM[1].replace(',', '.')));
-  } else if (distM && /\s+m\b/i.test(stripped)) {
+  } else if (distM && /\s+m\b/i.test(stripped) && !/\b\d+\s*[hs]\b/i.test(stripped)) {
     // Explicit space before "m" like "500 m" denotes meters rather than compact "5m" duration
     distanceM = Math.round(Number(distM[1].replace(',', '.')));
   }

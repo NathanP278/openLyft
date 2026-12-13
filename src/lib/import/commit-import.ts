@@ -37,6 +37,7 @@ import {
 } from './column-mapper';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseCsvRows,
   parseFlexibleDate,
@@ -64,9 +65,9 @@ function parseGenericCsv(text: string): RawImportParseResult {
   if (dateCol < 0 || exCol < 0 || (weightCol < 0 && repsCol < 0)) {
     throw new Error('Unsupported CSV format: expected Date, Exercise, and Weight/Reps columns.');
   }
-  const isLb = weightCol >= 0 && headers[weightCol].includes('lb');
+  const isLb = weightCol >= 0 && isPoundUnit(headers[weightCol]);
 
-  const byDay = new Map<string, { workout: ImportedWorkout; exMap: Map<string, ImportedExercise> }>();
+  const byDay = new Map<string, { workout: ImportedWorkout; blocks: ImportedExercise[] }>();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     const dateInfo = parseFlexibleDate(r[dateCol]);
@@ -85,16 +86,18 @@ function parseGenericCsv(text: string): RawImportParseResult {
           name: `Imported Workout (${dateInfo.date})`,
           exercises: [],
         },
-        exMap: new Map(),
+        blocks: [],
       };
       byDay.set(dateInfo.date, bucket);
     }
 
-    let ex = bucket.exMap.get(exName);
-    if (!ex) {
+    const lastEx = bucket.blocks[bucket.blocks.length - 1];
+    let ex: ImportedExercise;
+    if (lastEx && lastEx.sourceName === exName) {
+      ex = lastEx;
+    } else {
       ex = { sourceName: exName, sets: [] };
-      bucket.exMap.set(exName, ex);
-      bucket.workout.exercises.push(ex);
+      bucket.blocks.push(ex);
     }
 
     const rawW = weightCol >= 0 ? parseCsvNumber(r[weightCol]) : null;
@@ -108,6 +111,7 @@ function parseGenericCsv(text: string): RawImportParseResult {
   }
 
   const workouts = Array.from(byDay.values()).map((b) => {
+    b.workout.exercises = b.blocks.filter((e) => e.sets.length > 0);
     b.workout.fingerprint = computeWorkoutFingerprint(b.workout.date, b.workout.exercises);
     return b.workout;
   });
@@ -198,13 +202,6 @@ export function inspectImportInput(
     throw new Error('Unrecognized JSON backup format. For openLyft JSON backups, use Restore Backup.');
   }
 
-  if (isHevyText(trimmed)) {
-    return {
-      kind: 'workout',
-      preview: buildWorkoutPreview(parseHevyText(trimmed), catalog, existingCustom),
-    };
-  }
-
   const rows = parseCsvRows(trimmed);
   const headers = rows[0] ?? [];
   if (isOpenLyftCsv(headers)) {
@@ -262,6 +259,13 @@ export function inspectImportInput(
     };
   }
 
+  if (isHevyText(trimmed)) {
+    return {
+      kind: 'workout',
+      preview: buildWorkoutPreview(parseHevyText(trimmed), catalog, existingCustom),
+    };
+  }
+
   if (isRoutineTemplateText(trimmed)) {
     const parsedRoutines = parseRoutineTemplateText(trimmed);
     if (parsedRoutines.routines.length > 0) {
@@ -304,11 +308,19 @@ export function detectAndParseImport(
 
 function makeSlug(name: string): string {
   const base = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 48);
-  return base || 'custom-exercise';
+  if (base) return base;
+  let h = 2166136261;
+  const trimmed = name.trim();
+  for (let i = 0; i < trimmed.length; i++) {
+    h = Math.imul(h ^ trimmed.charCodeAt(i), 16777619) >>> 0;
+  }
+  return trimmed ? `ex-${h.toString(36)}` : 'custom-exercise';
 }
 
 function existingSessionFingerprint(session: WorkoutSession): string {
@@ -484,21 +496,23 @@ export function isDuplicateImportedWorkout(
 
   const incomingTuples = flattenImportedWorkoutTuples(incoming, resolvedExercises);
 
-  if (
-    format === 'fitnotes-csv' ||
-    format === 'fitnotes-sqlite' ||
-    format === 'openlyft-csv'
-  ) {
-    const dayPool = sameDay.flatMap((ex) => flattenWorkoutSessionTuples(ex));
-    if (multisetCovered(incomingTuples, dayPool)) return true;
-  }
-
   for (const ex of sameDay) {
     const exTuples = flattenWorkoutSessionTuples(ex);
     if (
       incomingTuples.length > 0 &&
       incomingTuples.length === exTuples.length &&
       multisetCovered(incomingTuples, exTuples)
+    ) {
+      return true;
+    }
+  }
+
+  if (format === 'fitnotes-csv' || format === 'fitnotes-sqlite') {
+    const dayPool = sameDay.flatMap((ex) => flattenWorkoutSessionTuples(ex));
+    if (
+      incomingTuples.length > 0 &&
+      incomingTuples.length === dayPool.length &&
+      multisetCovered(incomingTuples, dayPool)
     ) {
       return true;
     }
@@ -532,7 +546,8 @@ export async function commitImportPreview(
   const customById = new Map<string, CustomExercise>();
   for (const c of existingCustom) {
     customById.set(c.id, c);
-    customByNormName.set(normalizeExerciseKey(c.name), c);
+    const cNorm = normalizeExerciseKey(c.name);
+    if (cNorm) customByNormName.set(cNorm, c);
   }
 
   const matchBySourceKey = new Map(preview.exerciseMatches.map((m) => [m.sourceKey, m]));
@@ -566,7 +581,7 @@ export async function commitImportPreview(
 
     // Create or reuse a CustomExercise
     const norm = normalizeExerciseKey(match.sourceName);
-    const existing = customByNormName.get(norm);
+    const existing = norm ? customByNormName.get(norm) : undefined;
     if (existing) {
       resolvedMap.set(match.sourceKey, { exerciseId: existing.id, displayName: existing.name });
       continue;
@@ -585,7 +600,7 @@ export async function commitImportPreview(
       createdAt: now,
       updatedAt: now,
     };
-    customByNormName.set(norm, created);
+    if (norm) customByNormName.set(norm, created);
     customById.set(created.id, created);
     newCustoms.push(created);
     resolvedMap.set(match.sourceKey, { exerciseId: created.id, displayName: created.name });
@@ -710,8 +725,16 @@ export async function commitImportPreview(
     });
   }
 
+  const referencedExerciseIds = new Set<string>();
+  for (const s of sessionsToInsert) {
+    for (const ex of s.exercises) {
+      referencedExerciseIds.add(ex.exerciseId);
+    }
+  }
+  const usedNewCustoms = newCustoms.filter((c) => referencedExerciseIds.has(c.id));
+
   await db.transaction('rw', [db.customExercises, db.workouts, db.weightLogs], async () => {
-    if (newCustoms.length > 0) await db.customExercises.bulkPut(newCustoms);
+    if (usedNewCustoms.length > 0) await db.customExercises.bulkPut(usedNewCustoms);
     if (sessionsToInsert.length > 0) await db.workouts.bulkPut(sessionsToInsert);
     if (weightsToInsert.length > 0) await db.weightLogs.bulkPut(weightsToInsert);
   });
@@ -723,7 +746,7 @@ export async function commitImportPreview(
   return {
     importedWorkouts: sessionsToInsert.length,
     skippedDuplicates,
-    createdCustomExercises: newCustoms.length,
+    createdCustomExercises: usedNewCustoms.length,
     importedWeights: weightsToInsert.length,
   };
 }

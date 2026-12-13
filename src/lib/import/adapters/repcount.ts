@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   mapCategoryToMuscle,
   parseCsvNumber,
   parseDelimitedRows,
@@ -46,15 +47,23 @@ export function parseRepCountCsv(text: string): RawImportParseResult {
   const workoutCol = headerIndex(headers, ['workout']);
   const exCol = headerIndex(headers, ['exercise']);
   const catCol = headerIndex(headers, ['category']);
-  const weightCol = headerIndex(headers, ['weight', 'weight (kg)', 'weight (lbs)', 'weight (lb)']);
+  const weightCol = headerIndex(headers, [
+    'weight',
+    'weight (kg)',
+    'weight (kgs)',
+    'weight (lbs)',
+    'weight (lb)',
+    'weight (pounds)',
+  ]);
   const unitCol = headerIndex(headers, ['unit', 'weight unit']);
   const repsCol = headerIndex(headers, ['reps']);
   const rpeCol = headerIndex(headers, ['rpe']);
   const setTypeCol = headerIndex(headers, ['set type']);
   const noteCol = headerIndex(headers, ['notes', 'note']);
   const durCol = headerIndex(headers, ['duration']);
+  const setDurCol = headerIndex(headers, ['time', 'set duration', 'seconds']);
 
-  const defaultIsLb = weightCol >= 0 && headers[weightCol].toLowerCase().includes('lb');
+  const defaultIsLb = weightCol >= 0 && isPoundUnit(headers[weightCol]);
   const get = (row: string[], idx: number): string => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
 
   interface Bucket {
@@ -114,16 +123,18 @@ export function parseRepCountCsv(text: string): RawImportParseResult {
           : 'normal';
 
     const rowUnit = get(r, unitCol).toLowerCase();
-    const isLb = rowUnit ? rowUnit.startsWith('lb') : defaultIsLb;
+    const isLb = rowUnit ? isPoundUnit(rowUnit) : defaultIsLb;
     const rawW = parseCsvNumber(get(r, weightCol));
     const reps = parseCsvNumber(get(r, repsCol));
     const rpe = parseCsvNumber(get(r, rpeCol));
+    const setDurSec = setDurCol >= 0 ? parseDurationSeconds(get(r, setDurCol)) : 0;
 
     ex.sets.push({
       phase,
       type,
       weightKg: rawW != null ? round2(isLb ? lbToKg(rawW) : rawW) : null,
       reps: reps != null ? Math.round(reps) : null,
+      durationSec: setDurSec > 0 ? setDurSec : null,
       rir: rpeToRir(rpe),
       note: get(r, noteCol) || null,
     });

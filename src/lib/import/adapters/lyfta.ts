@@ -1,6 +1,7 @@
 import { lbToKg } from '@/lib/units';
 import {
   computeWorkoutFingerprint,
+  isPoundUnit,
   parseCsvNumber,
   parseDelimitedRows,
   parseFlexibleDate,
@@ -23,7 +24,7 @@ function headerIndex(headers: string[], names: string[]): number {
 
 export function isLyftaCsv(headers: string[]): boolean {
   const h = new Set(headers.map((x) => x.trim().toLowerCase()));
-  if (h.has('exercise_title') || h.has('start_time') || h.has('workout_name')) return false;
+  if (h.has('exercise_title') || h.has('start_time') || h.has('set_order')) return false;
   const hasSetIndex = h.has('set index') || h.has('set_index');
   const hasExercise = h.has('exercise') || h.has('exercise name') || h.has('exercise_name');
   return hasSetIndex && hasExercise;
@@ -47,17 +48,26 @@ export function parseLyftaCsv(text: string): RawImportParseResult {
 
   const headers = rows[0];
   const dateCol = headerIndex(headers, ['date', 'workout date', 'workout_date']);
-  const workoutCol = headerIndex(headers, ['workout', 'workout name', 'title']);
+  const workoutCol = headerIndex(headers, ['workout', 'workout name', 'workout_name', 'title']);
   const exCol = headerIndex(headers, ['exercise', 'exercise name', 'exercise_name']);
   const setIdxCol = headerIndex(headers, ['set index', 'set_index']);
   const setTypeCol = headerIndex(headers, ['set type', 'set_type']);
-  const weightCol = headerIndex(headers, ['weight', 'weight_kg', 'weight (kg)', 'weight_lbs', 'weight (lbs)']);
+  const weightCol = headerIndex(headers, [
+    'weight',
+    'weight_kg',
+    'weight (kg)',
+    'weight (kgs)',
+    'weight_lbs',
+    'weight (lbs)',
+    'weight (lb)',
+    'weight (pounds)',
+  ]);
   const unitCol = headerIndex(headers, ['unit', 'weight unit']);
   const repsCol = headerIndex(headers, ['reps']);
   const rpeCol = headerIndex(headers, ['rpe']);
   const noteCol = headerIndex(headers, ['notes', 'note', 'exercise_notes']);
 
-  const defaultIsLb = weightCol >= 0 && headers[weightCol].toLowerCase().includes('lb');
+  const defaultIsLb = weightCol >= 0 && isPoundUnit(headers[weightCol]);
   const get = (row: string[], idx: number): string => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
 
   interface Bucket {
@@ -118,7 +128,7 @@ export function parseLyftaCsv(text: string): RawImportParseResult {
         : 'normal';
 
     const rowUnit = get(r, unitCol).toLowerCase();
-    const isLb = rowUnit ? rowUnit.startsWith('lb') : defaultIsLb;
+    const isLb = rowUnit ? isPoundUnit(rowUnit) : defaultIsLb;
     const rawW = parseCsvNumber(get(r, weightCol));
     const reps = parseCsvNumber(get(r, repsCol));
     const rpe = parseCsvNumber(get(r, rpeCol));

@@ -40,9 +40,11 @@ const EQUIPMENT_SUFFIXES = new Set([
 
 export function normalizeExerciseKey(raw: string): string {
   const base = raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
   if (!base) return '';
   return base
@@ -64,10 +66,20 @@ export function invertEquipmentName(raw: string): string {
   return normalizeExerciseKey(trimmed);
 }
 
+function stableShortHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h = Math.imul(h ^ input.charCodeAt(i), 16777619) >>> 0;
+  }
+  return h.toString(36);
+}
+
 export function buildSourceKey(sourceName: string, sourceId?: string): string {
   const cleanName = normalizeExerciseKey(sourceName);
   if (cleanName) return cleanName;
-  return sourceId ? `id:${sourceId.trim().toLowerCase()}` : 'unknown';
+  if (sourceId?.trim()) return `id:${sourceId.trim().toLowerCase()}`;
+  const trimmed = sourceName.trim();
+  return trimmed ? `raw:${stableShortHash(trimmed)}` : 'unknown';
 }
 
 export function loadRememberedMappings(): Record<string, string> {
@@ -132,12 +144,14 @@ export function buildExerciseMatches(
 ): ExerciseMatchCandidate[] {
   const allKnown: CatalogExercise[] = [...catalog, ...customExercises];
   const byId = new Map<string, CatalogExercise>();
+  const byIdLower = new Map<string, CatalogExercise>();
   const byExternalId = new Map<string, CatalogExercise>();
   const byNormalizedName = new Map<string, CatalogExercise>();
   const normalizedEntries: Array<{ key: string; ex: CatalogExercise }> = [];
 
   for (const ex of allKnown) {
     byId.set(ex.id, ex);
+    byIdLower.set(ex.id.toLowerCase(), ex);
     if (ex.openGymId) byExternalId.set(ex.openGymId.toLowerCase(), ex);
     if (ex.gymManeId) byExternalId.set(ex.gymManeId.toLowerCase(), ex);
 
@@ -181,8 +195,9 @@ export function buildExerciseMatches(
       }
 
       if (!matched && ex.sourceId) {
-        const cleanId = ex.sourceId.trim().toLowerCase();
-        const direct = byId.get(cleanId) ?? byExternalId.get(cleanId);
+        const rawId = ex.sourceId.trim();
+        const cleanId = rawId.toLowerCase();
+        const direct = byId.get(rawId) ?? byIdLower.get(cleanId) ?? byExternalId.get(cleanId);
         if (direct) {
           matched = direct;
           confidence = 'id';

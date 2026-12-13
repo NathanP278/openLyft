@@ -25,6 +25,26 @@ export interface ImportWizardSheetProps {
   onClose: () => void;
 }
 
+const FORMAT_LABELS: Record<string, string> = {
+  'hevy-csv': 'Hevy CSV',
+  'hevy-text': 'Hevy Workout Text',
+  'strong-csv': 'Strong CSV',
+  'fitnotes-csv': 'FitNotes CSV',
+  'fitnotes-sqlite': 'FitNotes SQLite (.fitnotes)',
+  'opengym-json': 'openGym JSON',
+  'gymmane-json': 'GymMane JSON',
+  'jefit-csv': 'JEFIT CSV',
+  'repcount-csv': 'RepCount CSV',
+  'alpha-progression-csv': 'Alpha Progression CSV',
+  'strengthlog-csv': 'StrengthLog CSV',
+  'lyfta-csv': 'Lyfta CSV',
+  'openlyft-csv': 'OpenLyft CSV',
+  'mapped-csv': 'Custom Mapped CSV/TSV',
+  'openlyft-routines': 'OpenLyft Routines JSON',
+  'hevy-routine-text': 'Shareable Routine Text',
+  'generic-csv': 'Generic Workout CSV',
+};
+
 const OPTIONAL_COLUMN_FIELDS: ReadonlyArray<{
   key: keyof Omit<ColumnMapping, 'defaultWeightUnit'>;
   label: string;
@@ -162,9 +182,9 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
     setExerciseFilter('');
   }
 
-  function enterExercisePreview(nextPreview: ImportPreview) {
+  function enterExercisePreview(nextPreview: ImportPreview, keepColumnRequest = false) {
     seedExerciseMappings(nextPreview.exerciseMatches);
-    setColumnRequest(null);
+    if (!keepColumnRequest) setColumnRequest(null);
     setRoutinePreview(null);
     setPreview(nextPreview);
   }
@@ -210,6 +230,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         setSavePresetChecked(false);
         setPresetName(req.matchedPresetName ?? req.fileName.replace(/\.[^.]+$/, ''));
         setPreview(null);
+        setRoutinePreview(null);
         return;
       }
       if (inspected.kind === 'workout') {
@@ -229,6 +250,10 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
 
   async function handleConfirmColumnMapping() {
     if (!columnRequest) return;
+    if (savePresetChecked && !presetName.trim()) {
+      setError('Enter a name for the preset or uncheck "Save mapping preset".');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -243,7 +268,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         colMap,
       );
       if (inspected.kind === 'workout') {
-        enterExercisePreview(inspected.preview);
+        enterExercisePreview(inspected.preview, true);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid column mapping.');
@@ -265,15 +290,21 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
   const canContinueColumnMapping =
     Boolean(colMap.date) &&
     Boolean(colMap.exercise) &&
-    Boolean(colMap.weight || colMap.reps || colMap.duration || colMap.distance);
+    Boolean(colMap.weight || colMap.reps || colMap.duration || colMap.distance) &&
+    (!savePresetChecked || presetName.trim().length > 0);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const buf = await file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    await runParse({ fileName: file.name, bytes });
-    e.target.value = '';
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      await runParse({ fileName: file.name, bytes });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read selected file.');
+    } finally {
+      e.target.value = '';
+    }
   }
 
   async function handleParsePaste() {
@@ -309,6 +340,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         `Imported ${res.importedWorkouts} workouts (${res.skippedDuplicates} duplicates skipped), created ${res.createdCustomExercises} custom exercises, imported ${res.importedWeights} weigh-ins.`,
       );
       setPreview(null);
+      setColumnRequest(null);
       setPasteText('');
       setExplicitOverrides({});
     } catch (err) {
@@ -319,6 +351,15 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
   }
 
   const activeMatches = preview?.exerciseMatches ?? routinePreview?.exerciseMatches ?? null;
+  const nothingToImport = routinePreview
+    ? routinePreview.routines.length === 0
+    : preview
+      ? preview.workouts.length === 0 && preview.weights.length === 0
+      : false;
+  const activeFormatKey = preview ? preview.format : routinePreview?.format;
+  const activeFormatLabel = activeFormatKey
+    ? (FORMAT_LABELS[activeFormatKey] ?? activeFormatKey)
+    : '';
 
   return (
     <div
@@ -330,14 +371,16 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Import Workouts"
+        aria-labelledby="import-wizard-title"
         onClick={(e) => e.stopPropagation()}
         className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl p-5 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <FileUp className="h-4 w-4 text-cobalt" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-foreground">Import from Other Gym Apps</h2>
+            <h2 id="import-wizard-title" className="text-base font-semibold text-foreground">
+              Import Workouts &amp; Routines
+            </h2>
           </div>
           <button
             type="button"
@@ -351,20 +394,21 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
 
         <p className="text-xs text-muted-foreground">
           Supports Hevy, Strong, FitNotes (CSV &amp; <code>.fitnotes</code> SQLite), JEFIT,
-          RepCount, Alpha Progression, StrengthLog, Lyfta, openGym, GymMane, OpenLyft CSV, and any
-          custom CSV/TSV via column mapping. Nothing is saved until you confirm.
+          RepCount, Alpha Progression, StrengthLog, Lyfta, openGym, GymMane, OpenLyft CSV,
+          OpenLyft Routines JSON, shareable routine text, and any custom CSV/TSV via column
+          mapping. Nothing is saved until you confirm.
         </p>
 
         {!preview && !routinePreview && !columnRequest ? (
           <div className="space-y-3">
-            <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub/40 transition-colors">
+            <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub/40 transition-colors focus-within:ring-2 focus-within:ring-cobalt">
               <FileUp className="h-6 w-6 text-cobalt" aria-hidden="true" />
               <span className="text-xs font-medium text-foreground">Choose CSV, TSV, JSON, or .fitnotes / .db file</span>
               <input
                 type="file"
                 accept=".csv,.tsv,.json,.fitnotes,.db,.sqlite,.txt"
                 onChange={handleFileChange}
-                className="hidden"
+                className="sr-only"
               />
             </label>
 
@@ -387,7 +431,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </div>
-        ) : columnRequest ? (
+        ) : columnRequest && !preview && !routinePreview ? (
           <div className="space-y-4">
             <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
               <div className="font-semibold text-foreground inline-flex items-center gap-1.5">
@@ -426,8 +470,8 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                       className="liquid-input-well w-full rounded-xl px-2.5 py-2 text-xs text-foreground"
                     >
                       <option value="">— Not mapped —</option>
-                      {columnRequest.headers.map((h) => (
-                        <option key={h} value={h}>
+                      {columnRequest.headers.map((h, idx) => (
+                        <option key={`${idx}-${h}`} value={h}>
                           {h}
                         </option>
                       ))}
@@ -484,8 +528,8 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                         className="liquid-input-well w-full rounded-xl px-2.5 py-2 text-xs text-foreground"
                       >
                         <option value="">— Not mapped —</option>
-                        {columnRequest.headers.map((h) => (
-                          <option key={h} value={h}>
+                        {columnRequest.headers.map((h, idx) => (
+                          <option key={`${idx}-${h}`} value={h}>
                             {h}
                           </option>
                         ))}
@@ -521,7 +565,12 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                           <td className="px-2.5 py-1.5">{row.weightKg ?? '—'}</td>
                           <td className="px-2.5 py-1.5">{row.reps ?? '—'}</td>
                           <td className="px-2.5 py-1.5 text-muted-foreground">
-                            {row.durationSec ? `${row.durationSec}s` : row.distanceM ? `${row.distanceM}m` : '—'}
+                            {[
+                              row.durationSec ? `${row.durationSec}s` : null,
+                              row.distanceM ? `${row.distanceM}m` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' / ') || '—'}
                           </td>
                           <td className="px-2.5 py-1.5 capitalize text-muted-foreground">{row.type}</td>
                         </tr>
@@ -530,6 +579,10 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                   </table>
                 </div>
               </div>
+            ) : canContinueColumnMapping ? (
+              <p className="text-xs text-amber">
+                No sample rows parsed yet — verify that your Date and Exercise columns are mapped accurately.
+              </p>
             ) : null}
 
             <div className="rounded-2xl border border-border/50 bg-surface-sub/35 p-3 space-y-2 text-xs">
@@ -542,21 +595,29 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 <span className="font-medium text-foreground">Save mapping preset for future imports</span>
               </label>
               {savePresetChecked ? (
-                <input
-                  type="text"
-                  aria-label="Preset name"
-                  value={presetName}
-                  onChange={(e) => setPresetName(e.target.value)}
-                  placeholder="Preset name (e.g. My Gym App)"
-                  className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
-                />
+                <div className="space-y-1">
+                  <input
+                    type="text"
+                    aria-label="Preset name"
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    placeholder="Preset name (e.g. My Gym App)"
+                    className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                  />
+                  {!presetName.trim() ? (
+                    <p className="text-[11px] text-destructive">Enter a preset name to save.</p>
+                  ) : null}
+                </div>
               ) : null}
             </div>
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setColumnRequest(null)}
+                onClick={() => {
+                  setColumnRequest(null);
+                  setError(null);
+                }}
                 className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
               >
                 Back
@@ -575,7 +636,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
           <div className="space-y-4">
             <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
               <div className="font-semibold text-foreground">
-                Detected format: {preview ? preview.format : routinePreview?.format}
+                Detected format: {activeFormatLabel}
               </div>
               {preview ? (
                 <div className="text-muted-foreground">
@@ -589,6 +650,26 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 </div>
               ) : null}
             </div>
+
+            {preview && preview.warnings.length > 0 ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber space-y-1"
+              >
+                {preview.warnings.map((w, idx) => (
+                  <p key={idx}>{w}</p>
+                ))}
+              </div>
+            ) : null}
+
+            {nothingToImport ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
+              >
+                No importable rows were found with this mapping. Go back to check your input or column selections.
+              </div>
+            ) : null}
 
             <div className="relative">
               <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" aria-hidden="true" />
@@ -663,6 +744,8 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 onClick={() => {
                   setPreview(null);
                   setRoutinePreview(null);
+                  setExerciseFilter('');
+                  setError(null);
                 }}
                 className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
               >
@@ -670,7 +753,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || nothingToImport}
                 onClick={handleCommit}
                 className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
               >
@@ -685,8 +768,16 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
 
-        {error && <p className="text-xs text-destructive">{error}</p>}
-        {summary && <p className="text-xs text-cobalt font-medium">{summary}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        {summary && (
+          <p role="status" aria-live="polite" className="text-xs text-cobalt font-medium">
+            {summary}
+          </p>
+        )}
       </div>
     </div>
   );
