@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus } from 'lucide-react';
+import { FileUp, Plus } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
@@ -94,22 +94,32 @@ export default function RoutinesPage() {
   };
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-      <header className="flex items-center justify-between gap-3">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Routines</h1>
           <p className="text-xs text-muted-foreground">
-            Build splits with live 21-muscle volume maps or install a starter program.
+            Organize your training split and workout templates.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleNewRoutine}
-          className="touch-target px-4 py-2.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-          <span>New Routine</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="touch-target h-9 px-3.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1.5"
+          >
+            <FileUp className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+            <span>Import</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleNewRoutine}
+            className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4 stroke-[2.25]" aria-hidden="true" />
+            <span>New Routine</span>
+          </button>
+        </div>
       </header>
 
       <ScheduleSwitcher settings={effectiveSettings} routines={routines ?? []} />
@@ -125,7 +135,6 @@ export default function RoutinesPage() {
         activeGym={activeGym ?? null}
         onStartRoutine={(r) => void handleStartRoutine(r)}
         onEditRoutine={handleEditRoutine}
-        onOpenImportWizard={() => setImportOpen(true)}
       />
 
       <RoutineEditorSheet

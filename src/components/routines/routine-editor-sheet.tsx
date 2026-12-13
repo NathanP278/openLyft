@@ -342,72 +342,80 @@ function RoutineEditorSheetInner({
         role="dialog"
         aria-modal="true"
         aria-label={initialRoutine ? 'Edit Routine' : 'New Routine'}
-        className="modal-viewport-overlay fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+        className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
         onClick={onClose}
       >
         <div
           ref={dialogRef}
           tabIndex={-1}
-          className="surface-elevated-sheet w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
+          className="surface-elevated-sheet w-full sm:max-w-2xl max-h-[90dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-border/60">
+          <div className="px-5 pt-4 pb-3 border-b border-border space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">
+                {initialRoutine ? 'Edit Routine' : 'New Routine'}
+              </h2>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div ref={shareMenuRef} className="relative">
+                  <button
+                    ref={shareTriggerRef}
+                    type="button"
+                    aria-label="Export or share routine"
+                    aria-haspopup="true"
+                    aria-expanded={shareMenuOpen}
+                    onClick={() => setShareMenuOpen((v) => !v)}
+                    className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+                  >
+                    <Share2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  {shareMenuOpen ? (
+                    <div className="absolute right-0 top-10 z-20 min-w-[168px] surface-elevated-sheet rounded-xl p-1 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHevyText()}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                        <span>Copy Hevy Text</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadJson}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2"
+                      >
+                        <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                        <span>Download JSON</span>
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold shrink-0"
+                >
+                  Save Routine
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close routine editor"
+                  className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
             <input
               type="text"
               aria-label="Routine name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Routine name (e.g. Push A)"
-              className="liquid-input-well flex-1 px-3.5 py-2 rounded-xl text-base font-semibold text-foreground"
+              className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm font-semibold text-foreground"
             />
-            <div ref={shareMenuRef} className="relative">
-              <button
-                ref={shareTriggerRef}
-                type="button"
-                aria-label="Export or share routine"
-                aria-haspopup="true"
-                aria-expanded={shareMenuOpen}
-                onClick={() => setShareMenuOpen((v) => !v)}
-                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
-              >
-                <Share2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-              {shareMenuOpen ? (
-                <div className="absolute right-0 top-11 z-20 min-w-[168px] surface-elevated-sheet rounded-2xl p-1.5 shadow-lg space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyHevyText()}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                    <span>Copy Hevy Text</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadJson}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
-                  >
-                    <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                    <span>Download JSON</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold shrink-0"
-            >
-              Save Routine
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close routine editor"
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
@@ -422,14 +430,15 @@ function RoutineEditorSheetInner({
             ) : null}
             {/* Exercises first */}
             <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Exercises ({slots.length}) · {totalWorkingSets} working sets
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground min-w-0">
+                  Exercises ({slots.length}) · {totalWorkingSets}{' '}
+                  {totalWorkingSets === 1 ? 'working set' : 'working sets'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setPickerOpen(true)}
-                  className="touch-target px-3.5 py-1.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="touch-target h-8 px-3 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Add Exercise</span>
@@ -437,7 +446,7 @@ function RoutineEditorSheetInner({
               </div>
 
               {slots.length === 0 ? (
-                <div className="surface-glass-card rounded-2xl p-6 text-center space-y-2">
+                <div className="surface-glass-card rounded-xl p-6 text-center space-y-2">
                   <p className="text-sm font-medium text-foreground">No exercises yet</p>
                   <p className="text-xs text-muted-foreground">
                     Add exercises first — your 21-muscle volume balance updates live below.
@@ -448,7 +457,7 @@ function RoutineEditorSheetInner({
                   {slots.map((slot, idx) => {
                     const isExpanded = expandedSlotId === slot.id;
                     return (
-                      <div key={slot.id} className="surface-glass-card rounded-2xl p-3.5 space-y-2.5">
+                      <div key={slot.id} className="surface-glass-card rounded-xl p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <button
@@ -491,12 +500,12 @@ function RoutineEditorSheetInner({
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               aria-label={`Decrease sets for ${slot.nameSnapshot}`}
                               onClick={() => updateSlot(slot.id, { sets: Math.max(1, slot.sets - 1) })}
-                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
                             >
                               <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -507,7 +516,7 @@ function RoutineEditorSheetInner({
                               type="button"
                               aria-label={`Increase sets for ${slot.nameSnapshot}`}
                               onClick={() => updateSlot(slot.id, { sets: Math.min(12, slot.sets + 1) })}
-                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
                             >
                               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -516,7 +525,7 @@ function RoutineEditorSheetInner({
                               aria-label={`More options for ${slot.nameSnapshot}`}
                               aria-expanded={isExpanded}
                               onClick={() => setExpandedSlotId(isExpanded ? null : slot.id)}
-                              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground"
+                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                             >
                               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -610,7 +619,7 @@ function RoutineEditorSheetInner({
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => moveSlot(idx, -1)}
-                                  className="px-2.5 py-1 rounded-full liquid-pill-glass disabled:opacity-40"
+                                  className="touch-target px-2.5 py-1.5 rounded-md liquid-pill-glass disabled:opacity-40"
                                 >
                                   Move Up
                                 </button>
@@ -618,7 +627,7 @@ function RoutineEditorSheetInner({
                                   type="button"
                                   disabled={idx === slots.length - 1}
                                   onClick={() => moveSlot(idx, 1)}
-                                  className="px-2.5 py-1 rounded-full liquid-pill-glass disabled:opacity-40"
+                                  className="touch-target px-2.5 py-1.5 rounded-md liquid-pill-glass disabled:opacity-40"
                                 >
                                   Move Down
                                 </button>
@@ -626,7 +635,7 @@ function RoutineEditorSheetInner({
                               <button
                                 type="button"
                                 onClick={() => removeSlot(slot.id)}
-                                className="px-2.5 py-1 rounded-full liquid-pill-glass text-coral inline-flex items-center gap-1"
+                                className="touch-target px-2.5 py-1.5 rounded-md bg-coral/15 border border-coral/35 text-coral inline-flex items-center gap-1"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>Remove</span>
@@ -644,7 +653,7 @@ function RoutineEditorSheetInner({
             {/* Collapsible Live 21-Muscle Heatmap */}
             <section
               data-testid="routine-live-heatmap"
-              className="surface-glass-card rounded-2xl p-4 space-y-3"
+              className="surface-glass-card rounded-xl p-4 space-y-3"
             >
               <button
                 type="button"

@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Calendar, Repeat, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, ChevronDown, ChevronUp, Repeat, SlidersHorizontal, X } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { REST_SLOT_ID } from '@/lib/routines/schedule';
 import type { Routine } from '@/types/workout';
@@ -34,6 +34,7 @@ async function persistScheduleSettings(
 }
 
 export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) {
+  const [editQueueOpen, setEditQueueOpen] = useState(false);
   const routineById = new Map(routines.map((r) => [r.id, r]));
 
   const updateSettings = (patch: Partial<UserSettings>) => {
@@ -80,64 +81,54 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
     });
   };
 
+  const showQueueEditor =
+    editQueueOpen || (settings.rotationIds.length === 0 && routines.length > 0);
+
   return (
-    <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Training Schedule</h2>
-          <p className="text-xs text-muted-foreground">
-            {settings.scheduleMode === 'rotation'
-              ? 'Guilt-free rotation queue — missed days never shift or break your split.'
-              : 'Fixed weekly calendar — assign routines to days of the week.'}
-          </p>
-        </div>
+    <section className="surface-glass-card rounded-xl px-4 py-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <div className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMode('rotation')}
+              aria-pressed={settings.scheduleMode === 'rotation'}
+              className={`touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                settings.scheduleMode === 'rotation'
+                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Rotation</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('weekly')}
+              aria-pressed={settings.scheduleMode === 'weekly'}
+              className={`touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                settings.scheduleMode === 'weekly'
+                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Weekly</span>
+            </button>
+          </div>
 
-        <div className="inline-flex rounded-full p-1 surface-glass-pill gap-1">
-          <button
-            type="button"
-            onClick={() => setMode('rotation')}
-            aria-pressed={settings.scheduleMode === 'rotation'}
-            className={`touch-target px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 ${
-              settings.scheduleMode === 'rotation'
-                ? 'liquid-pill-primary'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Rotation</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('weekly')}
-            aria-pressed={settings.scheduleMode === 'weekly'}
-            className={`touch-target px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 ${
-              settings.scheduleMode === 'weekly'
-                ? 'liquid-pill-primary'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Weekly</span>
-          </button>
-        </div>
-      </div>
-
-      {settings.scheduleMode === 'rotation' ? (
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            {settings.rotationIds.length > 0 ? (
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Queue order — highlighted slot is Next Up (tap a slot to make it next)
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2">
+          {settings.scheduleMode === 'rotation' ? (
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {settings.rotationIds.length === 0 ? (
                 <span className="text-xs text-muted-foreground">
-                  Select routines below to build your rotation queue.
+                  {routines.length > 0
+                    ? 'Select routines below to set your rotation order.'
+                    : 'Create or install routines to build a rotation.'}
                 </span>
               ) : (
                 settings.rotationIds.map((slotId, idx) => {
-                  const isActive = idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
+                  const isActive =
+                    idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
                   const label =
                     slotId === REST_SLOT_ID
                       ? 'Rest Day'
@@ -145,14 +136,17 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
                   return (
                     <span
                       key={`${slotId}-${idx}`}
-                      className={`inline-flex items-center rounded-full text-xs font-medium tabular-nums ${
-                        isActive ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
+                      className={`inline-flex items-center rounded-md text-xs font-medium tabular-nums ${
+                        isActive
+                          ? 'bg-cobalt text-primary-foreground font-semibold'
+                          : 'bg-surface-sub border border-border text-foreground'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => updateSettings({ rotationIndex: idx })}
-                        className="touch-target pl-3.5 pr-1.5 py-1.5"
+                        className="touch-target pl-2.5 pr-1 py-1"
+                        title="Click to set as Next Up"
                       >
                         {idx + 1}. {label}
                       </button>
@@ -160,55 +154,73 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
                         type="button"
                         aria-label={`Remove ${label} from rotation`}
                         onClick={() => removeRotationSlot(idx)}
-                        className="touch-target w-7 h-7 mr-0.5 rounded-full inline-flex items-center justify-center opacity-75 hover:opacity-100"
+                        className="touch-target w-6 h-6 mr-0.5 rounded inline-flex items-center justify-center opacity-75 hover:opacity-100"
                       >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        <X className="w-3 h-3" aria-hidden="true" />
                       </button>
                     </span>
                   );
                 })
               )}
             </div>
-          </div>
-
-          {routines.length > 0 ? (
-            <div className="space-y-1.5 pt-2 border-t border-border/40">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Toggle routines in queue
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                {routines.map((r) => {
-                  const included = settings.rotationIds.includes(r.id);
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      aria-pressed={included}
-                      onClick={() => toggleInRotation(r.id)}
-                      className={`touch-target px-3 py-1.5 rounded-full text-xs ${
-                        included
-                          ? 'surface-glass-pill text-foreground font-medium border-cobalt/60'
-                          : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {included ? '✓ ' : '+ '}
-                      {r.name}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={appendRestSlot}
-                  className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs text-muted-foreground hover:text-foreground"
-                >
-                  + Rest Slot
-                </button>
-              </div>
-            </div>
-          ) : null}
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Assign routines to specific days of the week.
+            </span>
+          )}
         </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
+
+        {settings.scheduleMode === 'rotation' && routines.length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={showQueueEditor}
+            onClick={() => setEditQueueOpen((v) => !v)}
+            className="touch-target h-8 px-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Edit Queue</span>
+            {showQueueEditor ? (
+              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {settings.scheduleMode === 'rotation' && showQueueEditor && routines.length > 0 ? (
+        <div className="pt-2.5 border-t border-border flex flex-wrap items-center gap-1.5">
+          {routines.map((r) => {
+            const included = settings.rotationIds.includes(r.id);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={included}
+                onClick={() => toggleInRotation(r.id)}
+                className={`touch-target px-2.5 py-1 rounded-md text-xs transition-colors ${
+                  included
+                    ? 'bg-cobalt/15 border border-cobalt/40 text-cobalt font-medium'
+                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {included ? '✓ ' : '+ '}
+                {r.name}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={appendRestSlot}
+            className="touch-target px-2.5 py-1 rounded-md liquid-pill-glass text-xs text-muted-foreground hover:text-foreground"
+          >
+            + Rest Slot
+          </button>
+        </div>
+      ) : null}
+
+      {settings.scheduleMode === 'weekly' ? (
+        <div className="pt-2 border-t border-border grid grid-cols-2 sm:grid-cols-7 gap-2">
           {WEEKDAYS.map(({ key, label }) => (
             <label key={key} className="space-y-1">
               <span className="text-[11px] font-medium text-muted-foreground block">
@@ -218,7 +230,7 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
                 aria-label={`${label} routine`}
                 value={settings.weeklyPlan?.[key] ?? REST_SLOT_ID}
                 onChange={(e) => setWeekdayRoutine(key, e.target.value)}
-                className="liquid-input-well w-full px-2 py-2 rounded-xl text-xs text-foreground"
+                className="liquid-input-well w-full px-2 py-1.5 rounded-lg text-xs text-foreground"
               >
                 <option value={REST_SLOT_ID}>Rest</option>
                 {routines.map((r) => (
@@ -230,7 +242,7 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
             </label>
           ))}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
