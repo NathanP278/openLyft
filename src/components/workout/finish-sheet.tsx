@@ -143,7 +143,7 @@ function FinishSheetInner({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
+        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -155,21 +155,21 @@ function FinishSheetInner({
             type="button"
             onClick={onClose}
             aria-label="Close finish sheet"
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Well Done Celebration Header */}
-        <div className="surface-glass-card rounded-2xl p-4 bg-emerald/10 border border-emerald/25 space-y-2">
+        <div className="rounded-xl p-3.5 bg-emerald/10 border border-emerald/25 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 text-sm font-bold text-foreground">
               <Sparkles className="w-4 h-4 text-emerald" aria-hidden="true" />
               <span>Well Done!</span>
             </div>
             {workoutMilestoneCount ? (
-              <span className="surface-glass-pill px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-cobalt tabular-nums">
+              <span className="bg-surface-sub border border-border px-2.5 py-0.5 rounded-md text-[11px] font-semibold text-cobalt tabular-nums">
                 Workout #{workoutMilestoneCount}
               </span>
             ) : null}
@@ -184,21 +184,21 @@ function FinishSheetInner({
           ) : null}
         </div>
 
-        {/* Summary Metrics */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="surface-glass-card rounded-2xl p-3 text-center">
+        {/* Summary Metrics — Single divided strip */}
+        <div className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-surface-sub overflow-hidden">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Duration</p>
             <p className="text-base font-bold tabular-nums text-foreground">
               {Math.max(1, Math.round(elapsedSec / 60))}m
             </p>
           </div>
-          <div className="surface-glass-card rounded-2xl p-3 text-center">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Working Sets</p>
             <p className="text-base font-bold tabular-nums text-foreground">
               {workingSets}
             </p>
           </div>
-          <div className="surface-glass-card rounded-2xl p-3 text-center">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Volume</p>
             <p className="text-base font-bold tabular-nums text-foreground">
               {formatWeight(volumeKg, unit)}
@@ -208,7 +208,7 @@ function FinishSheetInner({
 
         {/* Zero-working-sets caution */}
         {workingSets === 0 ? (
-          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start gap-2.5 text-xs">
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 flex items-start gap-2.5 text-xs">
             <AlertTriangle className="w-4 h-4 text-amber shrink-0 mt-0.5" aria-hidden="true" />
             <p className="text-muted-foreground">
               No completed working sets logged yet. You can still save this session or go back to mark sets done.
@@ -218,7 +218,7 @@ function FinishSheetInner({
 
         {/* Forgotten-End-Time Trimmer */}
         {forgotten.shouldPrompt ? (
-          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start justify-between gap-3">
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 flex items-start justify-between gap-3">
             <div className="space-y-0.5 text-xs min-w-0">
               <p className="font-semibold text-amber inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -238,7 +238,7 @@ function FinishSheetInner({
 
         {/* Conditional Update Routine vs. Keep Original Prompt */}
         {diverged && sourceRoutine ? (
-          <div className="surface-glass-card rounded-2xl p-3.5 space-y-2.5">
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-2.5">
             <div className="space-y-1 text-xs min-w-0">
               <p className="font-semibold text-cobalt inline-flex items-center gap-1.5">
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -261,7 +261,7 @@ function FinishSheetInner({
                 type="button"
                 aria-pressed={routineChoice === 'update'}
                 onClick={() => setRoutineChoice('update')}
-                className={`touch-target py-2 px-3 rounded-full text-xs font-semibold ${
+                className={`touch-target py-2 px-3 rounded-lg text-xs font-semibold ${
                   routineChoice === 'update'
                     ? 'liquid-pill-primary'
                     : 'liquid-pill-glass text-foreground'
@@ -273,7 +273,7 @@ function FinishSheetInner({
                 type="button"
                 aria-pressed={routineChoice === 'keep'}
                 onClick={() => setRoutineChoice('keep')}
-                className={`touch-target py-2 px-3 rounded-full text-xs font-semibold ${
+                className={`touch-target py-2 px-3 rounded-lg text-xs font-semibold ${
                   routineChoice === 'keep'
                     ? 'liquid-pill-primary'
                     : 'liquid-pill-glass text-foreground'
@@ -292,7 +292,7 @@ function FinishSheetInner({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="liquid-input-well w-full px-3.5 py-2 rounded-xl text-sm text-foreground"
+              className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
             />
           </label>
 
@@ -303,7 +303,7 @@ function FinishSheetInner({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="How did the session feel?"
-              className="liquid-input-well w-full px-3.5 py-2 rounded-xl text-sm text-foreground resize-none"
+              className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground resize-none"
             />
           </label>
         </div>
@@ -312,7 +312,7 @@ function FinishSheetInner({
           type="button"
           disabled={saving}
           onClick={() => void handleConfirm()}
-          className="touch-target w-full py-3 rounded-full liquid-pill-primary text-sm font-semibold disabled:opacity-50"
+          className="touch-target w-full py-2.5 rounded-lg liquid-pill-primary text-sm font-semibold disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Finish & Save Workout'}
         </button>

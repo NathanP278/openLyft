@@ -16,7 +16,8 @@ import { computeExerciseHistory } from '@/lib/analytics/exercise-stats';
 import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
-import type { CatalogExercise } from '@/types/exercise';
+import { isWeightedEquipment } from '@/lib/exercises/format';
+import type { CatalogExercise, EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { WorkoutSession, WorkoutSet } from '@/types/workout';
 
@@ -44,8 +45,14 @@ function formatDuration(sec: number): string {
   return `${Math.max(1, m)}m`;
 }
 
-function formatSetWeight(kg: number | null | undefined, unit: WeightUnit): string {
-  if (kg == null) return 'BW';
+function formatSetWeight(
+  kg: number | null | undefined,
+  unit: WeightUnit,
+  equipment?: EquipmentKind,
+): string {
+  if (kg == null || (kg <= 0 && isWeightedEquipment(equipment))) {
+    return isWeightedEquipment(equipment) ? '—' : 'BW';
+  }
   const val = unit === 'lb' ? round2(kgToLb(kg)) : round2(kg);
   return `${val} ${unit}`;
 }
@@ -134,7 +141,7 @@ export function WorkoutDetailSheet({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-5"
+        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-2xl max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -150,27 +157,27 @@ export function WorkoutDetailSheet({
             type="button"
             aria-label="Close workout details"
             onClick={onClose}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Summary Stats */}
-        <div className="grid grid-cols-4 gap-2 tabular-nums">
-          <div className="surface-glass-card rounded-2xl p-2.5 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border rounded-xl border border-border bg-surface-sub tabular-nums overflow-hidden">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Duration</p>
             <p className="text-sm font-bold text-foreground">{formatDuration(session.durationSec)}</p>
           </div>
-          <div className="surface-glass-card rounded-2xl p-2.5 text-center">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Volume</p>
             <p className="text-sm font-bold text-foreground">{formatWeight(volumeKg, unit)}</p>
           </div>
-          <div className="surface-glass-card rounded-2xl p-2.5 text-center">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">Sets</p>
             <p className="text-sm font-bold text-foreground">{workingSets}</p>
           </div>
-          <div className="surface-glass-card rounded-2xl p-2.5 text-center">
+          <div className="p-3 text-center">
             <p className="text-[11px] text-muted-foreground">PRs</p>
             <p className="text-sm font-bold text-amber">{prCount}</p>
           </div>
@@ -178,11 +185,11 @@ export function WorkoutDetailSheet({
 
         {/* Muscle Split % */}
         {muscleSplits.length > 0 ? (
-          <section className="surface-glass-card rounded-2xl p-3.5 space-y-2.5">
+          <section className="rounded-xl border border-border bg-surface-sub/60 p-3.5 space-y-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Muscle Split %
             </h3>
-            <div className="h-2.5 w-full rounded-full bg-surface-sub overflow-hidden flex">
+            <div className="h-2 w-full rounded-full bg-[var(--surface-track)] overflow-hidden flex">
               {muscleSplits.map((m, idx) => {
                 const barColors = [
                   'bg-cobalt',
@@ -205,7 +212,7 @@ export function WorkoutDetailSheet({
               {muscleSplits.map((m) => (
                 <span
                   key={m.slug}
-                  className="surface-glass-pill px-2.5 py-0.5 rounded-full text-foreground"
+                  className="bg-card border border-border px-2 py-0.5 rounded-md text-foreground"
                 >
                   {m.label} <strong className="text-cobalt">{m.pct}%</strong>
                 </span>
@@ -215,17 +222,18 @@ export function WorkoutDetailSheet({
         ) : null}
 
         {session.note ? (
-          <p className="text-xs text-muted-foreground rounded-2xl bg-surface-sub/50 px-3.5 py-2.5">
+          <p className="text-xs text-muted-foreground rounded-lg border border-border bg-surface-sub px-3.5 py-2.5">
             {session.note}
           </p>
         ) : null}
 
-        {/* Zebra-Striped Exercise Set Tables */}
+        {/* Exercise Set Tables */}
         <div className="space-y-3">
           {session.exercises.map((ex) => {
+            const exEquipment = catalogById.get(ex.exerciseId)?.equipment;
             let workIdx = 0;
             return (
-              <div key={ex.id} className="surface-glass-card rounded-2xl p-3.5 space-y-2">
+              <div key={ex.id} className="rounded-xl border border-border bg-card p-3.5 space-y-2">
                 <div className="space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
                     {onInspectExercise ? (
@@ -283,8 +291,8 @@ export function WorkoutDetailSheet({
                             </td>
                             <td className="px-2.5 py-1.5 font-medium text-foreground">
                               {s.sides
-                                ? `L:${formatSetWeight(s.sides.L.weightKg, unit)} / R:${formatSetWeight(s.sides.R.weightKg, unit)}`
-                                : formatSetWeight(s.weightKg, unit)}
+                                ? `L:${formatSetWeight(s.sides.L.weightKg, unit, exEquipment)} / R:${formatSetWeight(s.sides.R.weightKg, unit, exEquipment)}`
+                                : formatSetWeight(s.weightKg, unit, exEquipment)}
                             </td>
                             <td className="px-2.5 py-1.5 text-foreground">
                               {s.sides
@@ -330,7 +338,7 @@ export function WorkoutDetailSheet({
           <button
             type="button"
             onClick={() => onEdit(session)}
-            className="touch-target py-2.5 px-4 rounded-full liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
+            className="touch-target py-2.5 px-4 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
           >
             <Edit3 className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
             <span>Edit Workout</span>
@@ -338,7 +346,7 @@ export function WorkoutDetailSheet({
           <button
             type="button"
             onClick={() => onRepeat(session)}
-            className="touch-target py-2.5 px-4 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            className="touch-target py-2.5 px-4 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Repeat Workout</span>
@@ -346,7 +354,7 @@ export function WorkoutDetailSheet({
           <button
             type="button"
             onClick={() => onSaveAsRoutine(session)}
-            className="touch-target py-2.5 px-4 rounded-full liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
+            className="touch-target py-2.5 px-4 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
           >
             <BookmarkPlus className="w-3.5 h-3.5 text-emerald" aria-hidden="true" />
             <span>Save as Routine</span>
@@ -355,7 +363,7 @@ export function WorkoutDetailSheet({
             <button
               type="button"
               onClick={() => onDelete(session)}
-              className="touch-target py-2.5 px-4 rounded-full liquid-pill-glass text-xs font-semibold text-coral inline-flex items-center justify-center gap-1.5"
+              className="touch-target py-2.5 px-4 rounded-lg bg-coral/15 border border-coral/35 hover:bg-coral/25 text-xs font-semibold text-coral inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Delete</span>

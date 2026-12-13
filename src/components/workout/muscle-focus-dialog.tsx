@@ -54,7 +54,7 @@ export function MuscleFocusDialog({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
             transition={SPRING_SHEET}
-            className="surface-elevated-sheet w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[88dvh] overflow-y-auto"
+            className="surface-elevated-sheet w-full sm:max-w-lg rounded-t-2xl sm:rounded-xl p-5 space-y-4 max-h-[88dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
         <div className="flex items-center justify-between">
@@ -68,13 +68,13 @@ export function MuscleFocusDialog({
             type="button"
             aria-label="Close muscle picker"
             onClick={onClose}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="w-full max-w-[320px] mx-auto">
+        <div className="w-full max-w-[300px] mx-auto">
           <BodyMap
             mode="volume"
             size="default"
@@ -90,7 +90,7 @@ export function MuscleFocusDialog({
           {selectedMuscles.map((slug) => (
             <span
               key={slug}
-              className="surface-glass-pill px-3 py-1 rounded-full text-xs font-medium text-cobalt"
+              className="bg-cobalt/15 px-2.5 py-1 rounded-md text-xs font-medium text-cobalt"
             >
               {MUSCLE_METADATA[slug].label}
             </span>
@@ -101,7 +101,7 @@ export function MuscleFocusDialog({
               type="button"
               disabled={selectedMuscles.length === 0}
               onClick={onStart}
-              className="touch-target w-full py-3 rounded-full liquid-pill-primary text-sm font-semibold disabled:opacity-40"
+              className="touch-target w-full py-2.5 rounded-lg liquid-pill-primary text-sm font-semibold disabled:opacity-40"
             >
               Start Targeted Workout ({selectedMuscles.length})
             </button>

@@ -177,7 +177,7 @@ function KeypadSheetInner({
         animate={{ opacity: 1, y: 0 }}
         exit={isTestEnvironment() ? undefined : { opacity: 0, y: 28 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet w-full max-w-md rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
+        className="surface-elevated-sheet w-full max-w-md rounded-t-2xl sm:rounded-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -189,7 +189,7 @@ function KeypadSheetInner({
               <button
                 type="button"
                 onClick={handleToggleUnit}
-                className="touch-target px-3 py-1 rounded-full liquid-pill-glass text-xs font-semibold uppercase text-cobalt"
+                className="touch-target px-2.5 py-1 rounded-md liquid-pill-glass text-xs font-semibold uppercase text-cobalt"
               >
                 {activeUnit}
               </button>
@@ -198,7 +198,7 @@ function KeypadSheetInner({
               type="button"
               onClick={onClose}
               aria-label="Close keypad"
-              className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -211,11 +211,11 @@ function KeypadSheetInner({
             type="button"
             aria-label="Decrease value"
             onClick={() => handleStep(-1)}
-            className="touch-target w-12 h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-12 h-12 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <Minus className="w-5 h-5" aria-hidden="true" />
           </button>
-          <div className="liquid-input-well flex-1 h-12 rounded-2xl flex items-center justify-center text-2xl font-bold tabular-nums text-foreground">
+          <div className="liquid-input-well flex-1 h-12 rounded-lg flex items-center justify-center text-2xl font-bold tabular-nums text-foreground">
             {raw === '' ? '0' : raw}
             {mode === 'weight' ? (
               <span className="ml-1.5 text-xs font-medium text-muted-foreground">
@@ -227,7 +227,7 @@ function KeypadSheetInner({
             type="button"
             aria-label="Increase value"
             onClick={() => handleStep(1)}
-            className="touch-target w-12 h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-12 h-12 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <Plus className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -246,7 +246,7 @@ function KeypadSheetInner({
                   key={code}
                   type="button"
                   onClick={() => setRaw(String(val))}
-                  className="px-3 py-1 rounded-full liquid-pill-glass text-[11px] font-semibold text-cobalt tabular-nums"
+                  className="px-2.5 py-1 rounded-md liquid-pill-glass text-[11px] font-semibold text-cobalt tabular-nums"
                 >
                   {code} ({val})
                 </button>
@@ -262,7 +262,7 @@ function KeypadSheetInner({
               key={digit}
               type="button"
               onClick={() => appendKey(digit)}
-              className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold tabular-nums text-foreground"
+              className="touch-target h-12 rounded-lg liquid-pill-glass text-lg font-semibold tabular-nums text-foreground"
             >
               {digit}
             </button>
@@ -271,14 +271,14 @@ function KeypadSheetInner({
             type="button"
             disabled={!allowDecimal}
             onClick={() => appendKey('.')}
-            className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold disabled:opacity-30"
+            className="touch-target h-12 rounded-lg liquid-pill-glass text-lg font-semibold disabled:opacity-30"
           >
             .
           </button>
           <button
             type="button"
             onClick={() => appendKey('0')}
-            className="touch-target h-12 rounded-2xl liquid-pill-glass text-lg font-semibold tabular-nums"
+            className="touch-target h-12 rounded-lg liquid-pill-glass text-lg font-semibold tabular-nums"
           >
             0
           </button>
@@ -286,7 +286,7 @@ function KeypadSheetInner({
             type="button"
             aria-label="Backspace"
             onClick={handleBackspace}
-            className="touch-target h-12 rounded-2xl liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target h-12 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <Delete className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -296,14 +296,14 @@ function KeypadSheetInner({
           <button
             type="button"
             onClick={() => setRaw('')}
-            className="touch-target px-4 h-11 rounded-full liquid-pill-glass text-xs font-medium text-muted-foreground"
+            className="touch-target px-4 h-11 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground"
           >
             Clear
           </button>
           <button
             type="button"
             onClick={handleDone}
-            className="touch-target flex-1 h-11 rounded-full liquid-pill-primary text-sm font-semibold"
+            className="touch-target flex-1 h-11 rounded-lg liquid-pill-primary text-sm font-semibold"
           >
             Done
           </button>

@@ -62,7 +62,7 @@ function MuscleDistributionSheetContent({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={skipMotion ? undefined : { opacity: 0, y: 16, scale: 0.98 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-5"
+        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
@@ -80,7 +80,7 @@ function MuscleDistributionSheetContent({
             type="button"
             aria-label="Close muscle distribution"
             onClick={onClose}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -90,17 +90,17 @@ function MuscleDistributionSheetContent({
           <BodyMap
             mode="volume"
             sex={sex}
-            size="hero"
+            size="default"
             showViewToggle
             values={distribution.mapValues}
             valueLabels={valueLabels}
             selected={selectedMuscle ? [selectedMuscle] : undefined}
             onSelectMuscle={handleToggleMuscle}
-            className="w-full max-w-[340px]"
+            className="w-full max-w-[300px]"
           />
         </div>
 
-        <div className="surface-glass-card rounded-2xl p-3.5">
+        <div className="border-t border-border pt-4">
           <MuscleDistributionBars
             rows={distribution.rows}
             selected={selectedMuscle}

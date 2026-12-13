@@ -541,9 +541,9 @@ export function WorkoutStage() {
 
   if (isDraftLoading) {
     return (
-      <div className="px-3 sm:px-6 py-6 max-w-2xl mx-auto w-full space-y-4" aria-busy="true">
-        <div className="h-10 w-48 rounded-2xl bg-surface-sub/60 animate-pulse" />
-        <div className="surface-glass-card rounded-3xl p-5 h-56 animate-pulse" />
+      <div className="px-4 sm:px-6 py-6 max-w-3xl mx-auto w-full space-y-4" aria-busy="true">
+        <div className="h-10 w-48 rounded-lg bg-surface-elevated/60 animate-pulse" />
+        <div className="surface-glass-card rounded-xl p-5 h-56 animate-pulse" />
       </div>
     );
   }
@@ -573,7 +573,7 @@ export function WorkoutStage() {
   const liveVolumeKg = computeWorkingVolumeKg(draft);
 
   return (
-    <div className="px-3 sm:px-6 py-4 pb-32 max-w-2xl mx-auto w-full space-y-4">
+    <div className="w-full flex flex-col min-h-dvh">
       <WorkoutStageHeader
         name={draft.name}
         paused={Boolean(draft.pausedAt)}
@@ -590,12 +590,13 @@ export function WorkoutStage() {
         onFinish={() => setFinishOpenedAt(getNowMs())}
       />
 
+      <div className="px-4 sm:px-6 py-5 pb-36 max-w-3xl mx-auto w-full space-y-4">
       {livePrToast ? (
         <div
           role="status"
           aria-live="polite"
           data-testid="live-pr-banner"
-          className="surface-glass-card rounded-2xl border border-amber/50 bg-amber/12 px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
+          className="surface-glass-card rounded-xl border border-amber/40 bg-amber/10 px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
@@ -608,13 +609,59 @@ export function WorkoutStage() {
             type="button"
             aria-label="Dismiss PR banner"
             onClick={() => setLivePrToast(null)}
-            className="touch-target w-7 h-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+            className="touch-target w-7 h-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       ) : null}
 
+      {draft.exercises.length === 0 ? (
+        <div className="surface-glass-card rounded-xl p-8 text-center space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Add your first exercise</h2>
+            <p className="text-xs text-muted-foreground">
+              Pick from 900+ movements to start logging sets, rest timers, and live muscle volume.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPickerMode('add')}
+              className="touch-target h-10 px-4 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <span>Add Exercise</span>
+            </button>
+            {confirmDiscard ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleDiscard()}
+                  className="touch-target h-10 px-3.5 rounded-lg bg-coral/15 border border-coral/40 text-coral text-xs font-semibold"
+                >
+                  Confirm Discard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="touch-target h-10 px-3 rounded-lg liquid-pill-glass text-xs font-medium"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDiscard(true)}
+                aria-label="Discard workout"
+                className="touch-target h-10 px-3.5 rounded-lg liquid-pill-glass text-xs font-medium text-coral"
+              >
+                Discard
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
       <div className="space-y-3">
         {draft.exercises.map((ex, exIdx) => {
           const exMeta = catalogById.get(ex.exerciseId);
@@ -646,6 +693,7 @@ export function WorkoutStage() {
           <ExerciseCard
             exercise={ex}
             artSlug={exMeta?.artSlug}
+            equipment={exMeta?.equipment}
             unit={ex.unitSnapshot ?? unit}
             prevHints={prevHintsByExerciseId.get(ex.exerciseId) ?? []}
             showEffort={effectiveSettings.modules.effort}
@@ -749,14 +797,18 @@ export function WorkoutStage() {
           );
         })}
       </div>
+      )}
 
-      <WorkoutStageActions
-        confirmDiscard={confirmDiscard}
-        onAddExercise={() => setPickerMode('add')}
-        onRequestDiscard={() => setConfirmDiscard(true)}
-        onConfirmDiscard={() => void handleDiscard()}
-        onCancelDiscard={() => setConfirmDiscard(false)}
-      />
+      {draft.exercises.length > 0 ? (
+        <WorkoutStageActions
+          confirmDiscard={confirmDiscard}
+          onAddExercise={() => setPickerMode('add')}
+          onRequestDiscard={() => setConfirmDiscard(true)}
+          onConfirmDiscard={() => void handleDiscard()}
+          onCancelDiscard={() => setConfirmDiscard(false)}
+        />
+      ) : null}
+      </div>
 
       <RestBar
         respectSilentSwitch={effectiveSettings.audioRespectSilentSwitch}

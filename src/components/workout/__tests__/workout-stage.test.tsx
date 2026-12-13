@@ -227,11 +227,10 @@ describe('WorkoutStage & PocketLock integration', () => {
     expect(useTimerStore.getState().endsAt).toBe(restEndsBefore);
   });
 
-  it('opens live MuscleDistributionSheet from header mini BodyMap and updates after completing a working set', async () => {
+  it('opens live MuscleDistributionSheet from header Muscles button and updates after completing a working set', async () => {
     render(<WorkoutStage />);
 
     const muscleBtn = await screen.findByRole('button', { name: /muscle distribution/i });
-    expect(muscleBtn.querySelector('[data-size="mini"]')).not.toBeNull();
     fireEvent.click(muscleBtn);
 
     expect(
@@ -519,5 +518,38 @@ describe('WorkoutStage & PocketLock integration', () => {
     expect(screen.queryByTestId('live-pr-banner')).toBeNull();
     // Must NOT call scrollIntoView while KeypadSheet is open
     expect(scrollMock).not.toHaveBeenCalled();
+  });
+
+  it('renders reps without BW prefix in PREV column when a weighted barbell lift had 0 kg prior sets', async () => {
+    await db.workouts.clear();
+    await db.workouts.put({
+      id: 'wrk_zero_prev',
+      date: '2026-12-08',
+      startedAt: 1000,
+      finishedAt: 2000,
+      durationSec: 1800,
+      pausedSec: 0,
+      name: 'Push Day',
+      exercises: [
+        {
+          id: 'wex_prev_zero',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [
+            { id: 'ps1', phase: 'work', type: 'normal', weightKg: 0, reps: 6, done: true },
+          ],
+        },
+      ],
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+
+    render(<WorkoutStage />);
+
+    const prevBtn = await screen.findByRole('button', {
+      name: /copy previous 6 reps for set 1/i,
+    });
+    expect(prevBtn).toHaveTextContent('6 reps');
+    expect(screen.queryByText(/BW ×/i)).toBeNull();
   });
 });

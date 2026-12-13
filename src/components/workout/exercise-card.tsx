@@ -15,12 +15,14 @@ import {
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { SetRow, type PreviousSetHint } from '@/components/workout/set-row';
 import { formatWeight, type WeightUnit } from '@/lib/units';
+import type { EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { SetPhase, SetType, WorkoutExercise } from '@/types/workout';
 
 export interface ExerciseCardProps {
   exercise: WorkoutExercise;
   artSlug?: string;
+  equipment?: EquipmentKind;
   unit: WeightUnit;
   prevHints: PreviousSetHint[];
   showEffort: boolean;
@@ -90,6 +92,7 @@ function formatRestChip(sec: number | null | undefined): string {
 export function ExerciseCard({
   exercise,
   artSlug,
+  equipment,
   unit,
   prevHints,
   showEffort,
@@ -177,7 +180,7 @@ export function ExerciseCard({
       <section
         data-testid={`exercise-card-${exercise.id}`}
         data-collapsed="true"
-        className="relative surface-glass-card rounded-2xl px-4 py-3 overflow-hidden"
+        className="relative surface-glass-card rounded-xl px-4 py-3 overflow-hidden"
       >
         {supersetBar ? (
           <span
@@ -218,7 +221,7 @@ export function ExerciseCard({
     <section
       data-testid={`exercise-card-${exercise.id}`}
       data-collapsed="false"
-      className="relative surface-glass-card rounded-3xl p-4 space-y-3 overflow-hidden"
+      className="relative surface-glass-card rounded-xl p-3 sm:p-4 space-y-3 overflow-hidden"
     >
       {supersetBar ? (
         <span
@@ -239,7 +242,7 @@ export function ExerciseCard({
             <ExerciseArt slug={artSlug} size={40} animate={false} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1 min-w-0">
-                <h2 className="text-base font-bold text-foreground group-hover:text-cobalt transition-colors truncate">
+                <h2 className="text-base font-bold text-foreground group-hover:text-cobalt transition-colors leading-snug line-clamp-2">
                   {exercise.nameSnapshot}
                 </h2>
                 <ChevronRight
@@ -270,43 +273,43 @@ export function ExerciseCard({
           </div>
         )}
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onSwapExercise}
             aria-label={`Swap ${exercise.nameSnapshot}`}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-cobalt"
+            className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-cobalt"
           >
-            <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onRemoveExercise}
             aria-label={`Remove ${exercise.nameSnapshot}`}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
+            className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
           >
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* Inline Rest Timer Chip + 3-Level Notes Toggle */}
+      {/* Quiet Inline Rest Timer + Notes Triggers */}
       {(onToggleRestTimer || onSavePinnedExerciseNote || onChangeSessionNote) ? (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onToggleRestTimer ? (
               <button
                 type="button"
                 onClick={onToggleRestTimer}
                 aria-label={`Rest Timer for ${exercise.nameSnapshot}: ${formatRestChip(restTimerSec)}`}
-                className={`touch-target inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                className={`touch-target inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium hover:bg-surface-elevated transition-colors ${
                   restTimerSec && restTimerSec > 0
-                    ? 'surface-glass-pill text-cobalt'
-                    : 'surface-glass-pill text-muted-foreground'
+                    ? 'text-cobalt'
+                    : 'text-muted-foreground'
                 }`}
               >
                 <Timer className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Rest Timer: {formatRestChip(restTimerSec)}</span>
+                <span>Rest: {formatRestChip(restTimerSec)}</span>
               </button>
             ) : null}
 
@@ -318,7 +321,7 @@ export function ExerciseCard({
                   setNotesOpen((v) => !v);
                 }}
                 aria-expanded={notesOpen}
-                className="touch-target inline-flex items-center gap-1.5 rounded-full surface-glass-pill px-3 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                className="touch-target inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
               >
                 <StickyNote className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
                 <span>Notes</span>
@@ -330,7 +333,7 @@ export function ExerciseCard({
           </div>
 
           {notesOpen ? (
-            <div className="rounded-2xl bg-surface-sub/45 border border-border/50 p-3 space-y-2.5 text-xs">
+            <div className="rounded-lg bg-surface-sub border border-border p-3 space-y-2.5 text-xs">
               {onSavePinnedExerciseNote ? (
                 <label className="block space-y-1">
                   <span className="text-[11px] font-semibold text-foreground">
@@ -350,7 +353,7 @@ export function ExerciseCard({
                       }
                     }}
                     placeholder="Seat height, cue, grip width…"
-                    className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                    className="liquid-input-well w-full rounded-lg px-3 py-1.5 text-xs text-foreground"
                   />
                 </label>
               ) : null}
@@ -383,7 +386,7 @@ export function ExerciseCard({
                       }
                     }}
                     placeholder="How did this exercise feel today?"
-                    className="liquid-input-well w-full rounded-xl px-3 py-1.5 text-xs text-foreground"
+                    className="liquid-input-well w-full rounded-lg px-3 py-1.5 text-xs text-foreground"
                   />
                 </label>
               ) : null}
@@ -397,10 +400,10 @@ export function ExerciseCard({
 
       {/* Column Headers */}
       <div
-        className={`grid gap-1 sm:gap-1.5 px-1.5 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
+        className={`grid gap-1 sm:gap-1.5 px-1 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
           showEffort
-            ? 'grid-cols-[38px_minmax(48px,1fr)_64px_52px_42px_40px] sm:grid-cols-[40px_1fr_72px_58px_46px_44px]'
-            : 'grid-cols-[38px_minmax(64px,1fr)_72px_60px_42px] sm:grid-cols-[40px_1fr_76px_64px_44px]'
+            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[38px_1fr_72px_58px_46px_42px]'
+            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[38px_1fr_76px_64px_42px]'
         }`}
       >
         <span className="text-center">SET</span>
@@ -414,7 +417,7 @@ export function ExerciseCard({
       </div>
 
       {/* Set Rows */}
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {exercise.sets.map((set, idx) => (
           <SetRow
             key={set.id}
@@ -423,6 +426,7 @@ export function ExerciseCard({
             workingIndex={workingIndices[idx]}
             totalSets={exercise.sets.length}
             unit={unit}
+            equipment={equipment}
             prevHint={set.phase === 'warmup' ? undefined : prevHints[workingIndices[idx] - 1]}
             showEffort={showEffort}
             effortScale={effortScale}
@@ -439,12 +443,12 @@ export function ExerciseCard({
       </div>
 
       {/* Add Set + One-Tap Add Warm-Up Sets */}
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 pt-1">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onAddSet}
-            className="touch-target flex-1 py-2 rounded-2xl liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5"
+            className="touch-target flex-1 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Add Set</span>
@@ -453,9 +457,9 @@ export function ExerciseCard({
             <button
               type="button"
               onClick={onAddWarmups}
-              className="touch-target px-3.5 py-2 rounded-2xl liquid-pill-glass text-xs font-medium text-amber inline-flex items-center justify-center gap-1.5 shrink-0"
+              className="touch-target px-3 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-amber inline-flex items-center justify-center gap-1.5 shrink-0"
             >
-              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+              <Flame className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
               <span>Add Warm-Up Sets</span>
             </button>
           ) : null}

@@ -10,6 +10,7 @@ import {
   solvePlates,
 } from '@/lib/training/plates';
 import { formatWeight, kgToLb, type WeightUnit } from '@/lib/units';
+import { isWeightedEquipment } from '@/lib/exercises/format';
 import type { EquipmentKind, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { RoutineSlot, WorkoutSession } from '@/types/workout';
 
@@ -67,7 +68,17 @@ export function ExerciseContextStrip({
       repsMin: effectiveCfg.progression?.repsMin ?? 8,
       repsMax: effectiveCfg.progression?.repsMax ?? 12,
     };
-    return nextPrescription(history, effectiveCfg, slot, gym, { equipment, unit });
+    const raw = nextPrescription(history, effectiveCfg, slot, gym, { equipment, unit });
+    if (
+      raw &&
+      isWeightedEquipment(equipment) &&
+      !effectiveCfg.assisted &&
+      raw.weightKg != null &&
+      raw.weightKg <= 0
+    ) {
+      return null;
+    }
+    return raw;
   }, [showProgression, config, assisted, exerciseId, exerciseName, setCount, history, gym, equipment, unit]);
 
   const equipmentReadout = useMemo(() => {
@@ -136,25 +147,25 @@ export function ExerciseContextStrip({
   return (
     <div
       data-testid="exercise-context-strip"
-      className="surface-glass-pill rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+      className="bg-surface-sub border border-border rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
     >
       {prescription ? (
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
           <TrendingUp
             className={`w-3.5 h-3.5 shrink-0 ${prescription.isDeload ? 'text-amber' : 'text-cobalt'}`}
             aria-hidden="true"
           />
-          <span className="font-semibold text-foreground tabular-nums truncate">
+          <span className="font-semibold text-foreground tabular-nums whitespace-nowrap">
             {prescription.weightKg != null
               ? `${formatWeight(prescription.weightKg, unit)} × ${prescription.reps}`
               : `${prescription.reps} reps`}
           </span>
-          <span className="text-muted-foreground truncate">· {prescription.why}</span>
+          <span className="text-muted-foreground">· {prescription.why}</span>
           {onApplyTargetWeight && prescription.weightKg != null ? (
             <button
               type="button"
               onClick={() => onApplyTargetWeight(prescription.weightKg!)}
-              className="touch-target ml-1 px-2.5 py-1 rounded-full liquid-pill-primary text-[11px] font-semibold shrink-0"
+              className="touch-target ml-1 px-2.5 py-1 rounded-md liquid-pill-primary text-[11px] font-semibold shrink-0"
             >
               Apply
             </button>

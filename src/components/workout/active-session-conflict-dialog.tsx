@@ -48,7 +48,7 @@ export function ActiveSessionConflictDialog({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 14, scale: 0.96 }}
             transition={SPRING_SHEET}
-            className="surface-elevated-sheet w-full sm:max-w-sm rounded-3xl p-5 space-y-4"
+            className="surface-elevated-sheet w-full sm:max-w-sm rounded-xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
@@ -63,14 +63,14 @@ export function ActiveSessionConflictDialog({
               <button
                 type="button"
                 onClick={onResume}
-                className="touch-target w-full py-2.5 rounded-full liquid-pill-primary text-sm font-semibold"
+                className="touch-target w-full py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
               >
                 Resume Current Workout
               </button>
               <button
                 type="button"
                 onClick={onReplace}
-                className="touch-target w-full py-2.5 rounded-full liquid-pill-glass text-xs font-semibold text-coral"
+                className="touch-target w-full py-2.5 rounded-lg bg-coral/15 border border-coral/35 hover:bg-coral/25 text-xs font-semibold text-coral transition-colors"
               >
                 Replace Active Session
               </button>
