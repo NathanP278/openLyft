@@ -3,9 +3,20 @@ import { formatWeight, type WeightUnit } from '@/lib/units';
 import type { MonthlyReport } from '@/lib/analytics/monthly-report';
 
 export type ShareSlideKind = 'overview' | 'muscles' | 'prs' | 'calendar';
+export type ShareCardBackground = 'dark' | 'light' | 'transparent';
+
+export interface RenderShareCardOptions {
+  background?: ShareCardBackground;
+  transparentBg?: boolean;
+}
 
 const CARD_W = 1080;
 const CARD_H = 1350;
+
+function formatDeltaLabel(pct: number | null | undefined): string {
+  if (pct == null || !Number.isFinite(pct)) return '— vs prev';
+  return `${pct >= 0 ? '+' : ''}${pct}% vs prev`;
+}
 
 function formatDuration(sec: number): string {
   const hrs = Math.floor(sec / 3600);
@@ -41,7 +52,8 @@ function drawRoundedRect(
 export async function renderShareCardPng(
   slide: ShareSlideKind,
   report: MonthlyReport,
-  unit: WeightUnit,
+  unit: WeightUnit = 'kg',
+  options?: RenderShareCardOptions,
 ): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
@@ -51,75 +63,94 @@ export async function renderShareCardPng(
     return new Blob([], { type: 'image/png' });
   }
 
-  // Deep volumetric obsidian backdrop
-  const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
-  bg.addColorStop(0, '#1e2229');
-  bg.addColorStop(1, '#14171d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  const bgMode: ShareCardBackground =
+    options?.transparentBg ? 'transparent' : (options?.background ?? 'dark');
+  const isLight = bgMode === 'light';
 
-  // Subtle cobalt radial glow
-  const glow = ctx.createRadialGradient(840, 220, 40, 840, 220, 520);
-  glow.addColorStop(0, 'rgba(108, 142, 255, 0.24)');
-  glow.addColorStop(1, 'rgba(108, 142, 255, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  if (bgMode === 'dark') {
+    const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+    bg.addColorStop(0, '#1e2229');
+    bg.addColorStop(1, '#14171d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+
+    const glow = ctx.createRadialGradient(840, 220, 40, 840, 220, 520);
+    glow.addColorStop(0, 'rgba(108, 142, 255, 0.24)');
+    glow.addColorStop(1, 'rgba(108, 142, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+  } else if (bgMode === 'light') {
+    const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+    bg.addColorStop(0, '#f8fafc');
+    bg.addColorStop(1, '#eef2f9');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+  }
+
+  const fgPrimary = isLight ? '#0f172a' : '#f8fafc';
+  const fgMuted = isLight ? '#475569' : '#94a3b8';
+  const cardBg = isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.06)';
+  const cardBorder = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.14)';
 
   // Header
   ctx.fillStyle = '#6c8eff';
   ctx.font = '600 28px system-ui, -apple-system, sans-serif';
   ctx.fillText('OPENLYFT TRAINING REPORT', 80, 120);
 
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = fgPrimary;
   ctx.font = '700 64px system-ui, -apple-system, sans-serif';
   ctx.fillText(report.periodLabel, 80, 200);
 
   if (slide === 'overview') {
     const cards = [
-      { label: 'WORKOUTS', value: String(report.workoutCount) },
-      { label: 'TOTAL TIME', value: formatDuration(report.totalDurationSec) },
-      { label: 'VOLUME', value: formatWeight(report.totalVolumeKg, unit) },
-      { label: 'WORKING SETS', value: String(report.totalWorkingSets) },
+      { label: 'WORKOUTS', value: String(report.workoutCount), delta: formatDeltaLabel(report.workoutsDeltaPct) },
+      { label: 'TOTAL TIME', value: formatDuration(report.totalDurationSec), delta: formatDeltaLabel(report.durationDeltaPct) },
+      { label: 'VOLUME', value: formatWeight(report.totalVolumeKg, unit), delta: formatDeltaLabel(report.volumeDeltaPct) },
+      { label: 'WORKING SETS', value: String(report.totalWorkingSets), delta: formatDeltaLabel(report.setsDeltaPct) },
     ];
     cards.forEach((c, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const x = 80 + col * 480;
-      const y = 290 + row * 250;
-      drawRoundedRect(ctx, x, y, 440, 210, 36);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      const y = 290 + row * 260;
+      drawRoundedRect(ctx, x, y, 440, 224, 36);
+      ctx.fillStyle = cardBg;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.strokeStyle = cardBorder;
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = fgMuted;
       ctx.font = '600 24px system-ui, sans-serif';
-      ctx.fillText(c.label, x + 36, y + 66);
+      ctx.fillText(c.label, x + 36, y + 60);
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = fgPrimary;
       ctx.font = '700 54px system-ui, sans-serif';
-      ctx.fillText(c.value, x + 36, y + 146);
+      ctx.fillText(c.value, x + 36, y + 138);
+
+      ctx.fillStyle = '#4caf79';
+      ctx.font = '600 22px system-ui, sans-serif';
+      ctx.fillText(c.delta, x + 36, y + 188);
     });
 
     ctx.fillStyle = '#4caf79';
     ctx.font = '600 32px system-ui, sans-serif';
-    ctx.fillText(report.volumeComparison, 80, 860);
+    ctx.fillText(report.volumeComparison, 80, 880);
   } else if (slide === 'muscles') {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = fgMuted;
     ctx.font = '600 30px system-ui, sans-serif';
     ctx.fillText('TOP MUSCLE GROUPS (WORKING SETS)', 80, 280);
 
     const top = report.topMuscles.slice(0, 8);
     if (top.length === 0) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = fgMuted;
       ctx.font = '500 32px system-ui, sans-serif';
       ctx.fillText('No working sets logged in this period yet.', 80, 380);
     } else {
       const maxSets = Math.max(1, top[0]?.sets ?? 1);
       top.forEach((item, idx) => {
         const y = 350 + idx * 100;
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = fgPrimary;
         ctx.font = '600 30px system-ui, sans-serif';
         ctx.fillText(MUSCLE_METADATA[item.slug].label, 80, y, 720);
 
@@ -127,7 +158,7 @@ export async function renderShareCardPng(
         ctx.fillText(`${item.sets} sets`, 840, y, 180);
 
         drawRoundedRect(ctx, 80, y + 20, 920, 22, 11);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillStyle = cardBg;
         ctx.fill();
 
         drawRoundedRect(ctx, 80, y + 20, Math.max(24, (item.sets / maxSets) * 920), 22, 11);
@@ -136,46 +167,78 @@ export async function renderShareCardPng(
       });
     }
   } else if (slide === 'prs') {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = fgMuted;
     ctx.font = '600 30px system-ui, sans-serif';
-    ctx.fillText(`PERSONAL RECORDS HIT (${report.prs.length})`, 80, 280);
+    ctx.fillText(`MONTHLY PERSONAL RECORDS (${report.prs.length})`, 80, 280);
 
     if (report.prs.length === 0) {
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = fgMuted;
       ctx.font = '500 32px system-ui, sans-serif';
       ctx.fillText('Keep showing up — new PRs will appear here.', 80, 380);
     } else {
       report.prs.slice(0, 7).forEach((pr, idx) => {
         const y = 340 + idx * 115;
         drawRoundedRect(ctx, 80, y, 920, 96, 24);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.fillStyle = cardBg;
         ctx.fill();
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '700 30px system-ui, sans-serif';
-        ctx.fillText(pr.exerciseName, 110, y + 42, 860);
+        // Gold medal badge
+        ctx.fillStyle = '#e8c547';
+        ctx.beginPath();
+        ctx.arc(124, y + 48, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#14171d';
+        ctx.font = '700 20px system-ui, sans-serif';
+        ctx.fillText('PR', 110, y + 55);
 
-        ctx.fillStyle = '#4caf79';
+        ctx.fillStyle = fgPrimary;
+        ctx.font = '700 30px system-ui, sans-serif';
+        ctx.fillText(pr.exerciseName, 166, y + 42, 800);
+
+        ctx.fillStyle = '#e8c547';
         ctx.font = '600 24px system-ui, sans-serif';
-        ctx.fillText(pr.detail, 110, y + 78, 860);
+        ctx.fillText(pr.detail, 166, y + 78, 800);
       });
     }
   } else {
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = fgMuted;
     ctx.font = '600 30px system-ui, sans-serif';
-    ctx.fillText('CONSISTENCY & ACTIVE DAYS', 80, 280);
+    ctx.fillText('WORKOUT DAYS LOG', 80, 280);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 84px system-ui, sans-serif';
-    ctx.fillText(`${report.activeDates.length} active days`, 80, 420);
+    ctx.fillStyle = fgPrimary;
+    ctx.font = '700 72px system-ui, sans-serif';
+    ctx.fillText(`${report.activeDates.length} active days`, 80, 385);
 
     ctx.fillStyle = '#4caf79';
-    ctx.font = '600 36px system-ui, sans-serif';
-    ctx.fillText(`${report.longestWeeklyStreak}-week consistency streak`, 80, 500);
+    ctx.font = '600 32px system-ui, sans-serif';
+    ctx.fillText(`${report.longestWeeklyStreak}-week consistency streak`, 80, 445);
+
+    // Draw 31-day grid representing monthly workout days
+    const activeDayNums = new Set(
+      report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
+    );
+    const cols = 7;
+    const cellW = 112;
+    const cellH = 88;
+    const gap = 18;
+    for (let day = 1; day <= 31; day++) {
+      const idx = day - 1;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const x = 80 + col * (cellW + gap);
+      const y = 510 + row * (cellH + gap);
+      const active = activeDayNums.has(day);
+      drawRoundedRect(ctx, x, y, cellW, cellH, 20);
+      ctx.fillStyle = active ? '#6c8eff' : cardBg;
+      ctx.fill();
+      ctx.fillStyle = active ? '#ffffff' : fgMuted;
+      ctx.font = '700 28px system-ui, sans-serif';
+      ctx.fillText(String(day), x + 38, y + 54);
+    }
   }
 
   // Footer
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = fgMuted;
   ctx.font = '600 26px system-ui, sans-serif';
   ctx.fillText('openLyft · Offline-First Gym Tracker', 80, CARD_H - 72);
 

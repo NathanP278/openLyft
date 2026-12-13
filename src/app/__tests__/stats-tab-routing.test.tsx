@@ -6,6 +6,7 @@ import StatsPage from '@/app/stats/page';
 let mockSearchParams = new URLSearchParams('tab=muscles');
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => mockSearchParams,
 }));
 

@@ -1,22 +1,33 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Download, Share2, X } from 'lucide-react';
+import { Download, Share2, Trophy, X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   renderShareCardPng,
+  type ShareCardBackground,
   type ShareSlideKind,
 } from '@/lib/analytics/share-cards';
-import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 import type { MonthlyReport } from '@/lib/analytics/monthly-report';
 
 const SLIDES: ReadonlyArray<{ id: ShareSlideKind; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'muscles', label: 'Muscles' },
-  { id: 'prs', label: 'PRs' },
-  { id: 'calendar', label: 'Consistency' },
+  { id: 'overview', label: 'Monthly Workouts' },
+  { id: 'prs', label: 'Personal Records' },
+  { id: 'calendar', label: 'Workout Days' },
 ];
+
+const BACKGROUNDS: ReadonlyArray<{ id: ShareCardBackground; label: string }> = [
+  { id: 'dark', label: 'Dark' },
+  { id: 'light', label: 'Light' },
+  { id: 'transparent', label: 'Transparent' },
+];
+
+function formatDurationCompact(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
 
 export interface ShareCardCarouselProps {
   open: boolean;
@@ -32,16 +43,21 @@ export function ShareCardCarousel({
   onClose,
 }: ShareCardCarouselProps) {
   const [activeSlide, setActiveSlide] = useState<ShareSlideKind>('overview');
+  const [background, setBackground] = useState<ShareCardBackground>('dark');
   const [exporting, setExporting] = useState(false);
 
   const dialogRef = useDialogA11y(open, onClose);
 
   if (!open) return null;
 
+  const activeDayNums = new Set(
+    report.activeDates.map((iso) => Number(iso.slice(8, 10))).filter((n) => Number.isFinite(n)),
+  );
+
   const handleExport = async (useNativeShare: boolean) => {
     setExporting(true);
     try {
-      const blob = await renderShareCardPng(activeSlide, report, unit);
+      const blob = await renderShareCardPng(activeSlide, report, unit, { background });
       const filename = `openlyft-${report.periodKey}-${activeSlide}.png`;
 
       if (
@@ -111,8 +127,35 @@ export function ShareCardCarousel({
           ))}
         </div>
 
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground font-medium">Background</span>
+          <div role="group" aria-label="Share card background" className="inline-flex rounded-full p-0.5 surface-glass-pill gap-1">
+            {BACKGROUNDS.map((bg) => (
+              <button
+                key={bg.id}
+                type="button"
+                aria-pressed={background === bg.id}
+                onClick={() => setBackground(bg.id)}
+                className={`touch-target px-2.5 py-1 rounded-full text-[11px] font-medium ${
+                  background === bg.id ? 'liquid-pill-primary' : 'text-muted-foreground'
+                }`}
+              >
+                {bg.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Live Card Preview */}
-        <div className="rounded-3xl bg-[#1e2229] text-white p-5 border border-white/10 space-y-3 min-h-[220px] flex flex-col justify-between">
+        <div
+          className={`rounded-3xl p-5 border space-y-3 min-h-[240px] flex flex-col justify-between ${
+            background === 'light'
+              ? 'bg-slate-50 text-slate-900 border-slate-200'
+              : background === 'transparent'
+                ? 'bg-transparent text-foreground border-dashed border-border'
+                : 'bg-[#1e2229] text-white border-white/10'
+          }`}
+        >
           <div className="space-y-1">
             <p className="text-[11px] font-semibold tracking-widest text-cobalt uppercase">
               openLyft Training Report
@@ -123,49 +166,62 @@ export function ShareCardCarousel({
           {activeSlide === 'overview' ? (
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
               <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="text-neutral-300 text-[11px]">WORKOUTS</p>
+                <p className="opacity-70 text-[11px]">WORKOUTS</p>
                 <p className="text-lg font-bold">{report.workoutCount}</p>
               </div>
               <div className="rounded-xl bg-white/5 p-2.5">
-                <p className="text-neutral-300 text-[11px]">VOLUME</p>
+                <p className="opacity-70 text-[11px]">DURATION</p>
+                <p className="text-lg font-bold">{formatDurationCompact(report.totalDurationSec)}</p>
+              </div>
+              <div className="rounded-xl bg-white/5 p-2.5">
+                <p className="opacity-70 text-[11px]">VOLUME</p>
                 <p className="text-lg font-bold">{formatWeight(report.totalVolumeKg, unit)}</p>
               </div>
-              <div className="col-span-2 text-[11px] text-emerald font-medium">
-                {report.volumeComparison}
+              <div className="rounded-xl bg-white/5 p-2.5">
+                <p className="opacity-70 text-[11px]">SETS</p>
+                <p className="text-lg font-bold">{report.totalWorkingSets}</p>
               </div>
-            </div>
-          ) : activeSlide === 'muscles' ? (
-            <div className="space-y-1.5 text-xs">
-              {report.topMuscles.slice(0, 4).map((m) => (
-                <div key={m.slug} className="flex justify-between tabular-nums">
-                  <span>{MUSCLE_METADATA[m.slug].label}</span>
-                  <span className="text-cobalt font-semibold">{m.sets} sets</span>
-                </div>
-              ))}
             </div>
           ) : activeSlide === 'prs' ? (
             <div className="space-y-1.5 text-xs">
               {report.prs.length === 0 ? (
-                <p className="text-neutral-400">No new PRs logged in this period yet.</p>
+                <p className="opacity-70">No new PRs logged in this period yet.</p>
               ) : (
-                report.prs.slice(0, 4).map((pr) => (
-                  <div key={`${pr.exerciseId}-${pr.kind}`} className="truncate">
-                    <span className="font-semibold">{pr.exerciseName}</span>{' '}
-                    <span className="text-emerald">· {pr.detail}</span>
+                report.prs.slice(0, 5).map((pr) => (
+                  <div key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`} className="flex items-center gap-1.5 truncate">
+                    <Trophy className="w-3.5 h-3.5 text-amber shrink-0" aria-hidden="true" />
+                    <span className="font-semibold truncate">{pr.exerciseName}</span>
+                    <span className="text-amber shrink-0">· {pr.detail}</span>
                   </div>
                 ))
               )}
             </div>
           ) : (
-            <div className="space-y-1 tabular-nums">
-              <p className="text-3xl font-bold">{report.activeDates.length} active days</p>
-              <p className="text-xs text-emerald font-medium">
-                {report.longestWeeklyStreak}-week consistency streak
-              </p>
+            <div className="space-y-2 tabular-nums">
+              <div className="flex items-baseline justify-between">
+                <p className="text-lg font-bold">{report.activeDates.length} active days</p>
+                <p className="text-xs text-emerald font-medium">
+                  {report.longestWeeklyStreak}w streak
+                </p>
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                  <span
+                    key={day}
+                    className={`h-5 rounded text-[10px] font-semibold flex items-center justify-center ${
+                      activeDayNums.has(day)
+                        ? 'bg-cobalt text-white'
+                        : 'bg-white/10 opacity-50'
+                    }`}
+                  >
+                    {day}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 
-          <p className="text-[11px] text-neutral-400">openLyft · Offline-First Gym Tracker</p>
+          <p className="text-[11px] opacity-65">openLyft · Offline-First Gym Tracker</p>
         </div>
 
         <div className="flex gap-2">

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { Activity, BarChart3, Dumbbell, Scale } from 'lucide-react';
@@ -12,20 +12,32 @@ import {
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
-import { db } from '@/lib/db/openlyft-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
+import {
+  reopenFinishedWorkout,
+  startFreestyleWorkout,
+} from '@/lib/workout/session-engine';
+import { getTodayIsoDate } from '@/lib/units';
+import { useUiStore } from '@/stores/ui-store';
 import { MonthlyReportView } from '@/components/stats/monthly-report-view';
+import { GymCalendarPanel } from '@/components/stats/gym-calendar-panel';
+import { MainExercisesPanel } from '@/components/stats/main-exercises-panel';
 import { MuscleRecoveryPanel } from '@/components/stats/muscle-recovery-panel';
 import { BodyMetricsPanel } from '@/components/stats/body-metrics-panel';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
+import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
 import type { BodyMapMode } from '@/components/muscles/body-map';
 import type { CatalogExercise } from '@/types/exercise';
+import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
 
 type StatsTab = 'reports' | 'recovery' | 'body';
 
 function StatsPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const [tabOverride, setTabOverride] = useState<{
@@ -45,6 +57,8 @@ function StatsPageContent() {
   const setTab = (next: StatsTab) => setTabOverride({ forParam: requestedTab, tab: next });
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
+  const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [gymSheetOpen, setGymSheetOpen] = useState(false);
   const [referenceNowMs] = useState<number>(() => Date.now());
 
@@ -54,6 +68,7 @@ function StatsPageContent() {
     [],
     [],
   );
+  const restDays = useLiveQuery(() => db.restDays.toArray(), [], []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
 
   useEffect(() => {
@@ -79,6 +94,116 @@ function StatsPageContent() {
     const latest = (sessions ?? []).reduce((m, s) => Math.max(m, s.finishedAt), 0);
     return Math.max(referenceNowMs, latest);
   }, [referenceNowMs, sessions]);
+
+  const todayIso = useMemo(() => getTodayIsoDate(new Date(effectiveNowMs)), [effectiveNowMs]);
+
+  const startWithGuard = async (label: string, run: () => Promise<void>) => {
+    const existing = await db.activeWorkout.get('current');
+    if (existing) {
+      setPendingAction({ label, run });
+      return;
+    }
+    await run();
+  };
+
+  const handleEditSession = (session: WorkoutSession) => {
+    setSelectedSession(null);
+    void startWithGuard(`Edit ${session.name}`, async () => {
+      await reopenFinishedWorkout(session.id);
+      router.push('/workout');
+    });
+  };
+
+  const handleRepeatSession = (session: WorkoutSession) => {
+    setSelectedSession(null);
+    void startWithGuard(`Repeat ${session.name}`, async () => {
+      const now = Date.now();
+      const draft: ActiveWorkoutDraft = {
+        id: 'current',
+        date: getTodayIsoDate(new Date(now)),
+        startedAt: now,
+        pausedSec: 0,
+        name: session.name,
+        routineId: session.routineId ?? null,
+        gymId: effectiveSettings.activeGymId,
+        exercises: session.exercises.map((ex) => ({
+          ...ex,
+          id: generateId('wex'),
+          sets: ex.sets.map((s) => ({
+            ...s,
+            id: generateId('set'),
+            done: false,
+            halfDone: false,
+            completedAt: null,
+            sides: s.sides
+              ? {
+                  L: { ...s.sides.L, done: false },
+                  R: { ...s.sides.R, done: false },
+                }
+              : null,
+          })),
+        })),
+        updatedAt: now,
+      };
+      await db.activeWorkout.put(draft);
+      router.push('/workout');
+    });
+  };
+
+  const handleSaveSessionAsRoutine = async (session: WorkoutSession) => {
+    const now = Date.now();
+    const existingCount = await db.routines.count();
+    const routine: Routine = {
+      id: generateId('rtn'),
+      name: session.name || 'Saved Routine',
+      folderId: null,
+      order: existingCount,
+      note: session.note ?? null,
+      slots: session.exercises.map((ex) => ({
+        id: generateId('slot'),
+        exerciseId: ex.exerciseId,
+        nameSnapshot: ex.nameSnapshot,
+        sets: Math.max(1, ex.sets.filter((s) => s.phase !== 'warmup').length),
+        warmupSets: ex.sets.filter((s) => s.phase === 'warmup').length,
+        repsMin: ex.sets.find((s) => s.phase !== 'warmup')?.reps ?? 8,
+        repsMax: ex.sets.find((s) => s.phase !== 'warmup')?.reps ?? 12,
+        restSec: effectiveSettings.defaultRestSec ?? 90,
+        supersetGroupId: ex.supersetGroupId ?? null,
+        supersetMode: ex.supersetMode ?? null,
+      })),
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.routines.put(routine);
+    setSelectedSession(null);
+    useUiStore.getState().showUndoToast(`Saved "${routine.name}" as a routine`, async () => {
+      await db.routines.delete(routine.id);
+    });
+  };
+
+  const handleStartBacklogWorkout = (dateIso: string) => {
+    void startWithGuard(`Log workout (${dateIso})`, async () => {
+      const [y, m, d] = dateIso.split('-').map(Number);
+      const anchorMs = new Date(y, m - 1, d, 12, 0, 0).getTime();
+      const draft = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId);
+      await db.activeWorkout.put({
+        ...draft,
+        date: dateIso,
+        startedAt: anchorMs,
+        updatedAt: Date.now(),
+      });
+      router.push('/workout');
+    });
+  };
+
+  const handleToggleRestDay = async (dateIso: string) => {
+    const existing = await db.restDays.get(dateIso);
+    if (existing) {
+      await db.restDays.delete(dateIso);
+    } else {
+      await db.restDays.put({ date: dateIso, updatedAt: Date.now() });
+    }
+  };
 
   return (
     <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
@@ -152,13 +277,29 @@ function StatsPageContent() {
           transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
         >
           {tab === 'reports' ? (
-            <MonthlyReportView
-              sessions={sessions ?? []}
-              catalogById={catalogById}
-              unit={effectiveSettings.weightUnit}
-              bodyMapSex={effectiveSettings.bodyMapSex}
-              onInspectExercise={setInspectExerciseId}
-            />
+            <div className="space-y-6">
+              <MonthlyReportView
+                sessions={sessions ?? []}
+                catalogById={catalogById}
+                unit={effectiveSettings.weightUnit}
+                bodyMapSex={effectiveSettings.bodyMapSex}
+                onInspectExercise={setInspectExerciseId}
+              />
+              <GymCalendarPanel
+                sessions={sessions ?? []}
+                restDays={restDays ?? []}
+                referenceDateIso={todayIso}
+                onSelectSession={setSelectedSession}
+                onStartBacklogWorkout={handleStartBacklogWorkout}
+                onToggleRestDay={(dateIso) => void handleToggleRestDay(dateIso)}
+              />
+              <MainExercisesPanel
+                sessions={sessions ?? []}
+                catalogById={catalogById}
+                onInspectExercise={setInspectExerciseId}
+                referenceNowMs={effectiveNowMs}
+              />
+            </div>
           ) : tab === 'recovery' ? (
             <MuscleRecoveryPanel
               sessions={sessions ?? []}
@@ -182,6 +323,38 @@ function StatsPageContent() {
         effortScale={effectiveSettings.effortScale ?? 'rir'}
         bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setInspectExerciseId(null)}
+      />
+
+      <WorkoutDetailSheet
+        session={selectedSession}
+        allSessions={sessions ?? []}
+        catalogById={catalogById}
+        unit={effectiveSettings.weightUnit}
+        effortScale={effectiveSettings.effortScale ?? 'rir'}
+        onEdit={handleEditSession}
+        onRepeat={handleRepeatSession}
+        onSaveAsRoutine={(s) => void handleSaveSessionAsRoutine(s)}
+        onInspectExercise={(id) => {
+          setSelectedSession(null);
+          setInspectExerciseId(id);
+        }}
+        onClose={() => setSelectedSession(null)}
+      />
+
+      <ActiveSessionConflictDialog
+        open={Boolean(pendingAction)}
+        targetLabel={pendingAction?.label ?? ''}
+        onResume={() => {
+          setPendingAction(null);
+          router.push('/workout');
+        }}
+        onReplace={async () => {
+          if (!pendingAction) return;
+          const act = pendingAction;
+          setPendingAction(null);
+          await act.run();
+        }}
+        onClose={() => setPendingAction(null)}
       />
 
       <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
