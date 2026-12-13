@@ -373,7 +373,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="import-wizard-title"
         onClick={(e) => e.stopPropagation()}
-        className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl p-5 space-y-4"
+        className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-xl p-5 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -386,7 +386,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             aria-label="Close import wizard"
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -401,7 +401,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
 
         {!preview && !routinePreview && !columnRequest ? (
           <div className="space-y-3">
-            <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub/40 transition-colors focus-within:ring-2 focus-within:ring-cobalt">
+            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub transition-colors focus-within:ring-2 focus-within:ring-cobalt">
               <FileUp className="h-6 w-6 text-cobalt" aria-hidden="true" />
               <span className="text-xs font-medium text-foreground">Choose CSV, TSV, JSON, or .fitnotes / .db file</span>
               <input
@@ -419,13 +419,13 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 value={pasteText}
                 onChange={(e) => setPasteText(e.target.value)}
                 placeholder="Or paste a copied Hevy workout text, routine template, or CSV/TSV snippet here…"
-                className="liquid-input-well w-full rounded-xl p-3 text-xs text-foreground"
+                className="liquid-input-well w-full rounded-lg p-3 text-xs text-foreground"
               />
               <button
                 type="button"
                 disabled={busy || !pasteText.trim()}
                 onClick={handleParsePaste}
-                className="touch-target rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
+                className="touch-target rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-45"
               >
                 {busy ? 'Analyzing…' : 'Preview Pasted Text'}
               </button>
@@ -433,7 +433,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
           </div>
         ) : columnRequest && !preview && !routinePreview ? (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
+            <div className="rounded-xl bg-surface-sub/60 p-3 text-xs space-y-1">
               <div className="font-semibold text-foreground inline-flex items-center gap-1.5">
                 <Columns3 className="h-3.5 w-3.5 text-cobalt" aria-hidden="true" />
                 <span>Map Columns ({columnRequest.fileName})</span>
@@ -482,15 +482,15 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
 
               <div className="flex items-center justify-between gap-2 pt-1 text-xs">
                 <span className="text-muted-foreground">Default weight unit</span>
-                <div role="group" aria-label="Default import weight unit" className="inline-flex rounded-full p-0.5 surface-glass-pill gap-1">
+                <div role="group" aria-label="Default import weight unit" className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5">
                   {(['kg', 'lb'] as const).map((u) => (
                     <button
                       key={u}
                       type="button"
                       aria-pressed={colMap.defaultWeightUnit === u}
                       onClick={() => setColMap((prev) => ({ ...prev, defaultWeightUnit: u }))}
-                      className={`touch-target px-3 py-1 rounded-full text-xs font-semibold uppercase ${
-                        colMap.defaultWeightUnit === u ? 'liquid-pill-primary' : 'text-muted-foreground'
+                      className={`touch-target px-3 py-1 rounded-md text-xs font-semibold uppercase ${
+                        colMap.defaultWeightUnit === u ? 'bg-surface-elevated text-foreground' : 'text-muted-foreground'
                       }`}
                     >
                       {u}
@@ -585,7 +585,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
               </p>
             ) : null}
 
-            <div className="rounded-2xl border border-border/50 bg-surface-sub/35 p-3 space-y-2 text-xs">
+            <div className="rounded-xl border border-border bg-surface-sub p-3 space-y-2 text-xs">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -618,7 +618,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                   setColumnRequest(null);
                   setError(null);
                 }}
-                className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
+                className="touch-target rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-medium text-foreground"
               >
                 Back
               </button>
@@ -626,7 +626,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 type="button"
                 disabled={busy || !canContinueColumnMapping}
                 onClick={handleConfirmColumnMapping}
-                className="touch-target rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
+                className="touch-target rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-45"
               >
                 Continue to Exercise Mapping
               </button>
@@ -634,7 +634,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
           </div>
         ) : activeMatches ? (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
+            <div className="rounded-xl bg-surface-sub/60 p-3 text-xs space-y-1">
               <div className="font-semibold text-foreground">
                 Detected format: {activeFormatLabel}
               </div>
@@ -654,7 +654,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
             {preview && preview.warnings.length > 0 ? (
               <div
                 role="alert"
-                className="rounded-2xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber space-y-1"
+                className="rounded-xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber space-y-1"
               >
                 {preview.warnings.map((w, idx) => (
                   <p key={idx}>{w}</p>
@@ -665,7 +665,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
             {nothingToImport ? (
               <div
                 role="alert"
-                className="rounded-2xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
+                className="rounded-xl border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
               >
                 No importable rows were found with this mapping. Go back to check your input or column selections.
               </div>
@@ -693,7 +693,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 return (
                   <div
                     key={m.sourceKey}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-border/50 bg-surface-sub/35 p-3 text-xs"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border bg-surface-sub p-3 text-xs"
                   >
                     <div>
                       <div className="font-medium text-foreground">{m.sourceName}</div>
@@ -747,7 +747,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                   setExerciseFilter('');
                   setError(null);
                 }}
-                className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
+                className="touch-target rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-medium text-foreground"
               >
                 Back
               </button>
@@ -755,7 +755,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
                 type="button"
                 disabled={busy || nothingToImport}
                 onClick={handleCommit}
-                className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
+                className="touch-target inline-flex items-center gap-1.5 rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-45"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 {busy

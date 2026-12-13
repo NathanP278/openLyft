@@ -8,6 +8,7 @@ import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
+import { formatEquipment } from '@/lib/exercises/format';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   MUSCLES_21,
@@ -174,16 +175,16 @@ function ExercisePickerSheetInner({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden"
+        className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border/60">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border">
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowCustomForm((v) => !v)}
-              className="touch-target px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1"
+              className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>New Custom</span>
@@ -192,7 +193,7 @@ function ExercisePickerSheetInner({
               type="button"
               onClick={onClose}
               aria-label="Close exercise picker"
-              className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -200,7 +201,7 @@ function ExercisePickerSheetInner({
         </div>
 
         {showCustomForm ? (
-          <form onSubmit={handleCreateCustom} className="p-4 space-y-3 border-b border-border/60 bg-surface-sub/60">
+          <form onSubmit={handleCreateCustom} className="p-4 space-y-3 border-b border-border bg-surface-sub">
             <div className="space-y-1">
               <label htmlFor="custom-ex-name" className="text-xs font-medium text-muted-foreground">
                 Exercise Name
@@ -212,7 +213,7 @@ function ExercisePickerSheetInner({
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
                 placeholder="e.g. Single-Arm Cable Pullover"
-                className="liquid-input-well w-full px-3.5 py-2.5 rounded-xl text-sm text-foreground"
+                className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -220,7 +221,7 @@ function ExercisePickerSheetInner({
                 aria-label="Primary muscle"
                 value={customMuscle}
                 onChange={(e) => setCustomMuscle(e.target.value as MuscleSlug)}
-                className="liquid-input-well px-3 py-2 rounded-xl text-xs text-foreground"
+                className="liquid-input-well px-3 py-2 rounded-lg text-xs text-foreground"
               >
                 {MUSCLES_21.map((m) => (
                   <option key={m} value={m}>
@@ -232,11 +233,11 @@ function ExercisePickerSheetInner({
                 aria-label="Equipment"
                 value={customEquip}
                 onChange={(e) => setCustomEquip(e.target.value as EquipmentKind)}
-                className="liquid-input-well px-3 py-2 rounded-xl text-xs text-foreground"
+                className="liquid-input-well px-3 py-2 rounded-lg text-xs text-foreground"
               >
                 {EQUIPMENT_OPTIONS.map((eq) => (
                   <option key={eq} value={eq}>
-                    {eq}
+                    {formatEquipment(eq)}
                   </option>
                 ))}
               </select>
@@ -245,13 +246,13 @@ function ExercisePickerSheetInner({
               <button
                 type="button"
                 onClick={() => setShowCustomForm(false)}
-                className="touch-target px-3.5 py-2 rounded-full liquid-pill-glass text-xs font-medium"
+                className="touch-target px-3.5 py-2 rounded-lg liquid-pill-glass text-xs font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="touch-target px-4 py-2 rounded-full liquid-pill-primary text-xs font-semibold"
+                className="touch-target px-4 py-2 rounded-lg liquid-pill-primary text-xs font-semibold"
               >
                 Create &amp; Add
               </button>
@@ -259,7 +260,7 @@ function ExercisePickerSheetInner({
           </form>
         ) : null}
 
-        <div className="p-4 space-y-2.5 border-b border-border/50">
+        <div className="p-4 space-y-2.5 border-b border-border">
           <div className="relative">
             <Search
               className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -269,9 +270,9 @@ function ExercisePickerSheetInner({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 900+ exercises, muscles, equipment..."
+              placeholder="Search exercises, muscles, or equipment…"
               aria-label="Search exercises"
-              className="liquid-input-well w-full pl-10 pr-4 py-2.5 rounded-2xl text-sm text-foreground"
+              className="liquid-input-well w-full pl-10 pr-4 py-2 rounded-lg text-sm text-foreground"
             />
           </div>
 
@@ -280,7 +281,7 @@ function ExercisePickerSheetInner({
               type="button"
               onClick={() => setFavouritesOnly((v) => !v)}
               aria-pressed={favouritesOnly}
-              className={`touch-target h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center transition-colors ${
+              className={`touch-target h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center transition-colors ${
                 favouritesOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -290,7 +291,7 @@ function ExercisePickerSheetInner({
               type="button"
               onClick={() => setUsedOnly((v) => !v)}
               aria-pressed={usedOnly}
-              className={`touch-target h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center transition-colors ${
+              className={`touch-target h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center transition-colors ${
                 usedOnly ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -300,7 +301,7 @@ function ExercisePickerSheetInner({
               aria-label="Filter by muscle"
               value={muscleFilter}
               onChange={(e) => setMuscleFilter(e.target.value as MuscleSlug | '')}
-              className="touch-target liquid-pill-glass h-9 px-3.5 rounded-full !text-xs font-medium text-foreground"
+              className="liquid-input-well px-3 py-1.5 rounded-lg text-xs font-medium text-foreground cursor-pointer"
             >
               <option value="">All Muscles</option>
               {MUSCLES_21.map((m) => (
@@ -313,19 +314,19 @@ function ExercisePickerSheetInner({
               aria-label="Filter by equipment"
               value={equipmentFilter}
               onChange={(e) => setEquipmentFilter(e.target.value as EquipmentKind | '')}
-              className="touch-target liquid-pill-glass h-9 px-3.5 rounded-full !text-xs font-medium text-foreground"
+              className="liquid-input-well px-3 py-1.5 rounded-lg text-xs font-medium text-foreground cursor-pointer"
             >
               <option value="">All Equipment</option>
               {EQUIPMENT_OPTIONS.map((eq) => (
                 <option key={eq} value={eq}>
-                  {eq.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                  {formatEquipment(eq)}
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-border/40 px-2 py-1">
+        <div className="flex-1 overflow-y-auto divide-y divide-border px-2 py-1">
           {results.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               No matching exercises. Try clearing filters or create a custom exercise.
@@ -336,7 +337,7 @@ function ExercisePickerSheetInner({
               return (
                 <div
                   key={ex.id}
-                  className="exercise-search-row flex items-center gap-2 px-2 py-2 rounded-2xl hover:bg-surface-sub/60"
+                  className="exercise-search-row flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-surface-elevated transition-colors"
                 >
                   <button
                     type="button"
@@ -347,7 +348,7 @@ function ExercisePickerSheetInner({
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
                       <p className="text-xs text-muted-foreground truncate">
-                        {MUSCLE_METADATA[ex.primaryMuscle].label} · {ex.equipment}
+                        {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
                       </p>
                     </div>
                   </button>
@@ -356,7 +357,7 @@ function ExercisePickerSheetInner({
                     onClick={(e) => void toggleFavourite(ex.id, e)}
                     aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
                     aria-pressed={isFav}
-                    className="touch-target w-9 h-9 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-amber"
+                    className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber"
                   >
                     <Star
                       className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`}

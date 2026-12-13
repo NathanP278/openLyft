@@ -190,16 +190,16 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
   return (
     <section
       aria-labelledby="opensuite-link-heading"
-      className="surface-glass-card rounded-3xl p-5 space-y-4"
+      className="surface-glass-card rounded-xl p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Link2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
-          <h2 id="opensuite-link-heading" className="text-base font-semibold text-foreground">
+          <h2 id="opensuite-link-heading" className="text-sm font-semibold text-foreground">
             openSuite Link (openCalory)
           </h2>
         </div>
-        <span className="surface-glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-cobalt">
+        <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-semibold text-cobalt">
           {tierLabel}
         </span>
       </div>
@@ -210,7 +210,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
       </p>
 
       {effectiveMode === 'rest-bridge' && (
-        <div className="space-y-3 rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5">
+        <div className="space-y-3 rounded-lg border border-border bg-surface-sub p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {status.peerHost ? (
               <div className="text-xs text-muted-foreground">
@@ -219,7 +219,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             ) : (
               <div className="text-xs text-muted-foreground">REST Bridge connected</div>
             )}
-            <span className="surface-glass-pill rounded-full px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[10px] font-semibold text-cobalt">
               {autoSyncActive ? 'Auto-sync active' : 'Auto-sync paused'}
             </span>
           </div>
@@ -252,7 +252,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             type="button"
             disabled={syncing}
             onClick={handleRestBridgeSync}
-            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            className="touch-target inline-flex items-center gap-2 rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
             {syncing ? 'Syncing with openCalory…' : 'Sync openSuite Now'}
@@ -261,10 +261,10 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
       )}
 
       {effectiveMode === 'shared-db' && (
-        <div className="space-y-3 rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5 text-xs">
+        <div className="space-y-3 rounded-lg border border-border bg-surface-sub p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-foreground">Shared openCalory DB</span>
-            <span className="surface-glass-pill rounded-full px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[10px] font-semibold text-cobalt">
               Auto-sync active
             </span>
           </div>
@@ -285,7 +285,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             type="button"
             disabled={syncing}
             onClick={handleSharedDbSync}
-            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            className="touch-target inline-flex items-center gap-2 rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             {syncing ? 'Syncing…' : 'Sync Now'}
@@ -301,12 +301,12 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
           <button
             type="button"
             onClick={handleExportHandoff}
-            className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground"
+            className="touch-target inline-flex items-center gap-1.5 rounded-lg liquid-pill-glass h-9 px-3 text-xs font-medium text-foreground"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export Weight Handoff JSON
           </button>
-          <label className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-foreground cursor-pointer">
+          <label className="touch-target inline-flex items-center gap-1.5 rounded-lg liquid-pill-glass h-9 px-3 text-xs font-medium text-foreground cursor-pointer">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Import openCalory Weights
             <input
@@ -325,12 +325,12 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             value={deepLinkOrigin}
             onChange={(e) => setDeepLinkOrigin(e.target.value)}
             placeholder="https://your-opencalory-url.example"
-            className="liquid-input-well flex-1 min-w-0 rounded-xl px-3.5 py-2 text-xs text-foreground"
+            className="liquid-input-well flex-1 min-w-0 rounded-lg px-3 py-2 text-xs text-foreground"
           />
           <button
             type="button"
             onClick={handleOpenDeepLink}
-            className="touch-target inline-flex items-center justify-center gap-1.5 rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground shrink-0"
+            className="touch-target inline-flex items-center justify-center gap-1.5 rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-medium text-foreground shrink-0"
           >
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             Send Latest Weight

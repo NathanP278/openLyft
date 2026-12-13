@@ -101,11 +101,11 @@ export function WebdavPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+    <section className="surface-glass-card rounded-xl p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HardDrive className="h-4 w-4 text-cobalt" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-foreground">WebDAV Daily Backup</h2>
+          <h2 className="text-sm font-semibold text-foreground">WebDAV Daily Backup</h2>
         </div>
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -125,7 +125,7 @@ export function WebdavPanel() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://dav.example.com/openlyft/"
-          className="liquid-input-well sm:col-span-2 rounded-xl px-3.5 py-2 text-xs text-foreground"
+          className="liquid-input-well sm:col-span-2 rounded-lg px-3 py-2 text-xs text-foreground"
         />
         <input
           type="text"
@@ -133,7 +133,7 @@ export function WebdavPanel() {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           placeholder="WebDAV username"
-          className="liquid-input-well rounded-xl px-3.5 py-2 text-xs text-foreground"
+          className="liquid-input-well rounded-lg px-3 py-2 text-xs text-foreground"
         />
         <input
           type="password"
@@ -141,7 +141,7 @@ export function WebdavPanel() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="App password (stored on this device only)"
-          className="liquid-input-well rounded-xl px-3.5 py-2 text-xs text-foreground"
+          className="liquid-input-well rounded-lg px-3 py-2 text-xs text-foreground"
         />
       </div>
 
@@ -169,7 +169,7 @@ export function WebdavPanel() {
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleSave}
-          className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground disabled:opacity-45"
+          className="touch-target rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-medium text-foreground disabled:opacity-45"
         >
           Save
         </button>
@@ -177,7 +177,7 @@ export function WebdavPanel() {
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleTest}
-          className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground disabled:opacity-45"
+          className="touch-target rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-medium text-foreground disabled:opacity-45"
         >
           Test Connection
         </button>
@@ -185,7 +185,11 @@ export function WebdavPanel() {
           type="button"
           disabled={busy || !url.trim()}
           onClick={handleBackupNow}
-          className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
+          className={`touch-target inline-flex items-center gap-1.5 rounded-lg h-9 px-3.5 text-xs font-semibold ${
+            busy || !url.trim()
+              ? 'liquid-pill-glass text-muted-foreground opacity-45'
+              : 'liquid-pill-primary'
+          }`}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
           Back Up Now
@@ -195,7 +199,7 @@ export function WebdavPanel() {
             type="button"
             disabled={busy}
             onClick={handleClear}
-            className="touch-target inline-flex items-center gap-1 rounded-full liquid-pill-glass px-3.5 py-2 text-xs font-medium text-destructive"
+            className="touch-target inline-flex items-center gap-1 rounded-lg liquid-pill-glass h-9 px-3 text-xs font-medium text-destructive"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Disconnect
@@ -204,13 +208,13 @@ export function WebdavPanel() {
       </div>
 
       {snapshots.length > 0 && (
-        <div className="space-y-1.5 border-t border-border/50 pt-3">
+        <div className="space-y-1.5 border-t border-border pt-3">
           <div className="text-xs font-medium text-muted-foreground">Remote Snapshots</div>
           <div className="space-y-1 max-h-40 overflow-y-auto">
             {snapshots.map((snap) => (
               <div
                 key={snap.name}
-                className="flex items-center justify-between gap-2 rounded-xl bg-surface-sub/60 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-lg bg-surface-sub px-3 py-2 text-xs"
               >
                 <span className="font-mono truncate">{snap.name}</span>
                 <button

@@ -126,7 +126,7 @@ export function OnboardingStep1({
             Units
           </h2>
           {sharedOpenCaloryHint && (
-            <span className="inline-flex items-center gap-1 rounded-full surface-glass-pill px-2.5 py-0.5 text-[11px] font-medium text-cobalt">
+            <span className="inline-flex items-center gap-1 rounded-md surface-glass-pill px-2 py-0.5 text-[11px] font-medium text-cobalt">
               <Sparkles className="w-3 h-3" aria-hidden="true" />
               Matched to openCalory
             </span>
@@ -141,10 +141,10 @@ export function OnboardingStep1({
               triggerHaptic(6);
               onSelectUnits('metric', 'kg');
             }}
-            className={`text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 ${
+            className={`text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 ${
               unitSystem === 'metric'
-                ? 'ring-2 ring-cobalt/80 border-border-focus'
-                : 'hover:border-border-focus/60'
+                ? 'ring-1 ring-cobalt border-cobalt/60'
+                : 'hover:border-border-focus'
             }`}
           >
             <div>
@@ -161,10 +161,10 @@ export function OnboardingStep1({
               triggerHaptic(6);
               onSelectUnits('imperial', 'lb');
             }}
-            className={`text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 ${
+            className={`text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 ${
               unitSystem === 'imperial'
-                ? 'ring-2 ring-cobalt/80 border-border-focus'
-                : 'hover:border-border-focus/60'
+                ? 'ring-1 ring-cobalt border-cobalt/60'
+                : 'hover:border-border-focus'
             }`}
           >
             <div>
@@ -182,8 +182,8 @@ export function OnboardingStep1({
         </h2>
 
         {isLockedByServer ? (
-          <div className="surface-glass-card rounded-2xl p-3.5 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-full surface-glass-pill flex items-center justify-center text-muted-foreground shrink-0">
+          <div className="surface-glass-card rounded-xl p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg surface-glass-pill flex items-center justify-center text-muted-foreground shrink-0">
               <CloudOff className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="space-y-0.5 min-w-0">
@@ -204,10 +204,10 @@ export function OnboardingStep1({
                 disabled={checkingSession}
                 aria-pressed={!isLocalOnly}
                 onClick={() => void handleSelectStandardMode()}
-                className={`text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 disabled:opacity-60 ${
+                className={`text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 disabled:opacity-60 ${
                   !isLocalOnly
-                    ? 'ring-2 ring-cobalt/80 border-border-focus'
-                    : 'hover:border-border-focus/60'
+                    ? 'ring-1 ring-cobalt border-cobalt/60'
+                    : 'hover:border-border-focus'
                 }`}
               >
                 <div className="space-y-1 min-w-0">
@@ -227,10 +227,10 @@ export function OnboardingStep1({
                 disabled={checkingSession}
                 aria-pressed={isLocalOnly}
                 onClick={handleSelectLocalOnly}
-                className={`text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 disabled:opacity-60 ${
+                className={`text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 disabled:opacity-60 ${
                   isLocalOnly
-                    ? 'ring-2 ring-cobalt/80 border-border-focus'
-                    : 'hover:border-border-focus/60'
+                    ? 'ring-1 ring-cobalt border-cobalt/60'
+                    : 'hover:border-border-focus'
                 }`}
               >
                 <div className="space-y-1 min-w-0">
@@ -247,7 +247,7 @@ export function OnboardingStep1({
             </div>
 
             {!isLocalOnly && syncAuthLocked && (
-              <div className="surface-glass-card rounded-2xl p-3.5 space-y-2.5 border-amber/40">
+              <div className="surface-glass-card rounded-xl p-3.5 space-y-2.5 border-amber/40">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <Lock className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
                   <span>Unlock Cloud Sync</span>
@@ -299,10 +299,10 @@ export function OnboardingStep2({
               triggerHaptic(6);
               onSelectGoalPreset(presetId);
             }}
-            className={`w-full text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
+            className={`w-full text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
               isSelected
-                ? 'ring-2 ring-cobalt/80 border-border-focus'
-                : 'hover:border-border-focus/60'
+                ? 'ring-1 ring-cobalt border-cobalt/60'
+                : 'hover:border-border-focus'
             }`}
           >
             <div className="min-w-0 space-y-1">
@@ -310,11 +310,11 @@ export function OnboardingStep2({
                 <span className="text-sm font-semibold text-foreground">
                   {preset.label}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full surface-glass-pill text-muted-foreground">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md surface-glass-pill text-muted-foreground">
                   {enabledCount} {enabledCount === 1 ? 'module' : 'modules'}
                 </span>
                 {keepsCustom && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full surface-glass-pill text-cobalt font-medium">
+                  <span className="text-[11px] px-2 py-0.5 rounded-md surface-glass-pill text-cobalt font-medium">
                     Current · keeps custom modules
                   </span>
                 )}
@@ -375,10 +375,10 @@ export function OnboardingStep3({
                   triggerHaptic(6);
                   onSelectWeeklyGoal(days);
                 }}
-                className={`touch-target tactile-press rounded-2xl py-3 flex flex-col items-center justify-center font-mono text-sm font-semibold transition-colors ${
+                className={`touch-target tactile-press rounded-lg py-2.5 flex flex-col items-center justify-center font-mono text-sm font-semibold transition-colors ${
                   isSelected
                     ? 'liquid-pill-primary'
-                    : 'surface-glass-card text-foreground hover:border-border-focus/60'
+                    : 'surface-glass-card text-foreground hover:border-border-focus'
                 }`}
               >
                 <span>{days}</span>
@@ -405,7 +405,7 @@ export function OnboardingStep3({
           </label>
 
           {bodyweightSource === 'suite-hint' && (
-            <span className="inline-flex items-center gap-1 rounded-full surface-glass-pill px-2.5 py-0.5 text-[11px] font-medium text-cobalt">
+            <span className="inline-flex items-center gap-1 rounded-md surface-glass-pill px-2 py-0.5 text-[11px] font-medium text-cobalt">
               <Sparkles className="w-3 h-3" aria-hidden="true" />
               Prefilled from openCalory
             </span>
@@ -423,7 +423,7 @@ export function OnboardingStep3({
             value={bodyweightInput}
             onChange={(e) => onChangeBodyweight(e.target.value)}
             placeholder={weightUnit === 'kg' ? 'e.g. 78.5' : 'e.g. 173'}
-            className="liquid-input-well w-full rounded-2xl px-4 py-3 pr-12 text-sm font-mono tabular-nums text-foreground"
+            className="liquid-input-well w-full rounded-lg px-3.5 py-2.5 pr-12 text-sm font-mono tabular-nums text-foreground"
           />
           <span
             aria-hidden="true"
@@ -487,10 +487,10 @@ export function OnboardingStep4({
             triggerHaptic(6);
             onSelectStarterProgram(null);
           }}
-          className={`w-full text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
+          className={`w-full text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
             starterProgramId === null
-              ? 'ring-2 ring-cobalt/80 border-border-focus'
-              : 'hover:border-border-focus/60'
+              ? 'ring-1 ring-cobalt border-cobalt/60'
+              : 'hover:border-border-focus'
           }`}
         >
           <div className="min-w-0 space-y-0.5">
@@ -513,10 +513,10 @@ export function OnboardingStep4({
                 triggerHaptic(6);
                 onSelectStarterProgram(program.id);
               }}
-              className={`w-full text-left rounded-2xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
+              className={`w-full text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
                 isSelected
-                  ? 'ring-2 ring-cobalt/80 border-border-focus'
-                  : 'hover:border-border-focus/60'
+                  ? 'ring-1 ring-cobalt border-cobalt/60'
+                  : 'hover:border-border-focus'
               }`}
             >
               <div className="min-w-0 space-y-1">
@@ -525,7 +525,7 @@ export function OnboardingStep4({
                   <span className="text-sm font-semibold text-foreground">
                     {program.name}
                   </span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full surface-glass-pill text-muted-foreground">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md surface-glass-pill text-muted-foreground">
                     {program.routines.length}{' '}
                     {program.routines.length === 1 ? 'routine' : 'routines'}
                   </span>
@@ -543,7 +543,7 @@ export function OnboardingStep4({
 
       <section
         aria-label="Setup summary"
-        className="surface-glass-card rounded-2xl p-3.5 space-y-2"
+        className="surface-glass-card rounded-xl p-3.5 space-y-2"
       >
         <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           Ready to lift

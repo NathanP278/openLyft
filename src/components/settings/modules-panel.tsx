@@ -13,14 +13,22 @@ import { GlassSwitch } from '@/components/ui/glass-switch';
 import type { FeatureModules, GoalPresetId, UserSettings } from '@/types/settings';
 
 const MODULE_META: Array<{ key: keyof FeatureModules; label: string; desc: string }> = [
-  { key: 'progression', label: 'Auto-Progression', desc: 'Next-session load prescriptions, %TM waves & stall deloads' },
-  { key: 'effort', label: 'Effort Scale (RIR / RPE)', desc: 'RIR/RPE set column, RPE-weighted e1RM & effort caps' },
-  { key: 'equipmentMath', label: 'Equipment & Plate Math', desc: 'Gym profiles, DP plate deltas, pin stacks & dumbbell racks' },
-  { key: 'unilateral', label: 'Unilateral L/R Sets', desc: 'Split L/R rows, switch-sides timer & paired dumbbell 2× toggle' },
-  { key: 'intensifiers', label: 'Intensifiers', desc: 'Drop sets, rest-pause, cluster reps, tempo & 0-rep fails' },
-  { key: 'recovery', label: '21-Muscle Recovery', desc: 'ACWR fatigue decay, readiness % & weekly hard-set targets' },
-  { key: 'calisthenics', label: 'Calisthenics & Holds', desc: 'Timed hold clock, assisted lifts & progression ladders' },
+  { key: 'progression', label: 'Auto-Progression', desc: 'Suggest next weights and reps based on your recent sessions' },
+  { key: 'effort', label: 'Effort Tracking (RIR / RPE)', desc: 'Log how close each set was to failure' },
+  { key: 'equipmentMath', label: 'Equipment & Plate Math', desc: 'Barbell plate calculator, machine pin stacks, and gym profiles' },
+  { key: 'unilateral', label: 'Unilateral L/R Sets', desc: 'Track left and right sides separately with a side-switch timer' },
+  { key: 'intensifiers', label: 'Advanced Set Types', desc: 'Drop sets, rest-pause, cluster reps, and failure sets' },
+  { key: 'recovery', label: 'Muscle Recovery', desc: 'Estimated recovery readiness and weekly set targets by muscle' },
+  { key: 'calisthenics', label: 'Calisthenics & Holds', desc: 'Timed hold timer, assisted exercises, and skill progression ladders' },
 ];
+
+const PRESET_SHORT_LABELS: Record<GoalPresetId, string> = {
+  general: 'General',
+  hypertrophy: 'Hypertrophy',
+  powerlifting: 'Powerlifting',
+  calisthenics: 'Calisthenics',
+  power: 'Power User',
+};
 
 async function updateSettings(patch: Partial<UserSettings>): Promise<void> {
   const current = await db.userSettings.get('active');
@@ -119,67 +127,22 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
   }
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-5">
-      <div className="flex items-center gap-2">
-        <Sliders className="h-4 w-4 text-cobalt" aria-hidden="true" />
-        <h2 className="text-base font-semibold text-foreground">Goal Presets &amp; Feature Modules</h2>
-      </div>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Training goal presets">
-        {GOAL_PRESET_ORDER.map((id) => {
-          const preset = GOAL_PRESETS[id];
-          const active = settings.goalPreset === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => handlePreset(id)}
-              className={`touch-target rounded-full px-3.5 py-2 text-xs font-medium ${
-                active
-                  ? 'liquid-pill-primary'
-                  : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="divide-y divide-border/50">
-        {MODULE_META.map((mod) => (
-          <div
-            key={mod.key}
-            className="flex items-center justify-between gap-3 py-3"
-          >
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-foreground">{mod.label}</div>
-              <div className="text-xs text-muted-foreground">{mod.desc}</div>
-            </div>
-            <GlassSwitch
-              ariaLabel={mod.label}
-              checked={settings.modules[mod.key]}
-              onChange={() => void handleModuleToggle(mod.key)}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="border-t border-border/50 pt-4 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+    <div className="space-y-5">
+      {/* Preferences Card */}
+      <section className="surface-glass-card rounded-xl p-5 space-y-5">
+        <div className="flex items-center gap-2">
           <Volume2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
-          <span>Appearance, Units &amp; Floor</span>
+          <h2 className="text-sm font-semibold text-foreground">Preferences</h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           {themeCtx && (
             <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Appearance Theme</span>
+              <span className="text-xs text-muted-foreground">Appearance</span>
               <div
                 role="group"
                 aria-label="Appearance theme"
-                className="flex gap-1 rounded-full p-1 surface-glass-pill"
+                className="flex gap-1 rounded-lg p-1 bg-surface-sub border border-border"
               >
                 {(
                   [
@@ -195,9 +158,9 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => themeCtx.setTheme(id)}
-                      className={`touch-target flex-1 rounded-full py-1.5 px-2 text-xs font-semibold inline-flex items-center justify-center gap-1 ${
+                      className={`touch-target flex-1 h-8 rounded-md px-2 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors ${
                         active
-                          ? 'liquid-pill-primary'
+                          ? 'bg-surface-elevated text-foreground font-semibold'
                           : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -215,7 +178,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             <div
               role="group"
               aria-label="Weight unit"
-              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+              className="flex gap-1 rounded-lg p-1 bg-surface-sub border border-border"
             >
               {(['kg', 'lb'] as const).map((u) => (
                 <button
@@ -228,9 +191,9 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
                       unitSystem: u === 'lb' ? 'imperial' : 'metric',
                     })
                   }
-                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold uppercase ${
+                  className={`touch-target flex-1 h-8 rounded-md text-xs font-medium uppercase transition-colors ${
                     settings.weightUnit === u
-                      ? 'liquid-pill-primary'
+                      ? 'bg-surface-elevated text-foreground font-semibold'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -245,7 +208,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             <div
               role="group"
               aria-label="Effort scale"
-              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+              className="flex gap-1 rounded-lg p-1 bg-surface-sub border border-border"
             >
               {(['rir', 'rpe'] as const).map((scale) => (
                 <button
@@ -253,9 +216,9 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
                   type="button"
                   aria-pressed={(settings.effortScale ?? 'rir') === scale}
                   onClick={() => updateSettings({ effortScale: scale })}
-                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold uppercase ${
+                  className={`touch-target flex-1 h-8 rounded-md text-xs font-medium uppercase transition-colors ${
                     (settings.effortScale ?? 'rir') === scale
-                      ? 'liquid-pill-primary'
+                      ? 'bg-surface-elevated text-foreground font-semibold'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -270,7 +233,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             <div
               role="group"
               aria-label="Body map silhouette"
-              className="flex gap-1 rounded-full p-1 surface-glass-pill"
+              className="flex gap-1 rounded-lg p-1 bg-surface-sub border border-border"
             >
               {(['male', 'female'] as const).map((sex) => (
                 <button
@@ -278,9 +241,9 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
                   type="button"
                   aria-pressed={settings.bodyMapSex === sex}
                   onClick={() => updateSettings({ bodyMapSex: sex })}
-                  className={`touch-target flex-1 rounded-full py-1.5 text-xs font-semibold capitalize ${
+                  className={`touch-target flex-1 h-8 rounded-md text-xs font-medium capitalize transition-colors ${
                     settings.bodyMapSex === sex
-                      ? 'liquid-pill-primary'
+                      ? 'bg-surface-elevated text-foreground font-semibold'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -319,15 +282,15 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
               }}
-              className="liquid-input-well w-full rounded-xl px-3.5 py-2 text-xs text-foreground tabular-nums"
+              className="liquid-input-well w-full h-10 rounded-lg px-3 text-xs text-foreground tabular-nums"
             />
           </label>
         </div>
 
-        <div className="divide-y divide-border/50 pt-1">
+        <div className="divide-y divide-border border-t border-border pt-1">
           <div className="flex items-center justify-between gap-3 py-3">
             <div>
-              <div className="text-sm font-medium text-foreground">Keep Screen Awake (Wake Lock)</div>
+              <div className="text-sm font-medium text-foreground">Keep Screen Awake</div>
               <div className="text-xs text-muted-foreground">Prevent screen dimming during active workouts</div>
             </div>
             <GlassSwitch
@@ -339,8 +302,8 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
 
           <div className="flex items-center justify-between gap-3 py-3">
             <div>
-              <div className="text-sm font-medium text-foreground">Respect Silent Switch (Web Audio)</div>
-              <div className="text-xs text-muted-foreground">Uses music-safe Web Audio chimes without pausing podcasts</div>
+              <div className="text-sm font-medium text-foreground">Respect Silent Switch</div>
+              <div className="text-xs text-muted-foreground">Play gentle rest chimes without pausing music or podcasts</div>
             </div>
             <GlassSwitch
               ariaLabel="Respect Silent Switch"
@@ -367,13 +330,13 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
         </div>
 
         {pushState.supported && (
-          <div className="rounded-2xl border border-border/50 bg-surface-sub/40 p-3.5 flex items-center justify-between gap-3">
+          <div className="rounded-lg border border-border bg-surface-sub p-3.5 flex items-center justify-between gap-3">
             <div className="flex items-start gap-2">
               <Bell className="h-4 w-4 text-cobalt mt-0.5 shrink-0" aria-hidden="true" />
               <div>
                 <div className="text-sm font-medium text-foreground">Background Web Push Rest Timer</div>
                 <div className="text-xs text-muted-foreground">
-                  Self-hosted VAPID push alert when your phone screen is locked
+                  Send a push alert when your rest timer finishes with the screen locked
                 </div>
                 {pushMsg && <div className="text-xs text-cobalt mt-1">{pushMsg}</div>}
               </div>
@@ -381,13 +344,66 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             <button
               type="button"
               onClick={handleEnableWebPush}
-              className="touch-target rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold shrink-0"
+              className="touch-target h-9 rounded-lg liquid-pill-primary px-3.5 text-xs font-semibold shrink-0"
             >
               {pushSubscribed ? 'Enabled' : 'Enable'}
             </button>
           </div>
         )}
-      </div>
-    </section>
+      </section>
+
+      {/* Training Modules Card */}
+      <section className="surface-glass-card rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-cobalt" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-foreground">Training Modules</h2>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {GOAL_PRESETS[settings.goalPreset]?.label ?? 'Custom'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Training goal presets">
+          {GOAL_PRESET_ORDER.map((id) => {
+            const active = settings.goalPreset === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handlePreset(id)}
+                className={`touch-target h-8 rounded-lg px-3 text-xs font-medium transition-colors ${
+                  active
+                    ? 'liquid-pill-primary'
+                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {PRESET_SHORT_LABELS[id]}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="divide-y divide-border">
+          {MODULE_META.map((mod) => (
+            <div
+              key={mod.key}
+              className="flex items-center justify-between gap-3 py-3"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-foreground">{mod.label}</div>
+                <div className="text-xs text-muted-foreground">{mod.desc}</div>
+              </div>
+              <GlassSwitch
+                ariaLabel={mod.label}
+                checked={settings.modules[mod.key]}
+                onChange={() => void handleModuleToggle(mod.key)}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }

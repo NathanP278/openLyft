@@ -21,50 +21,62 @@ export function CalisthenicsLadderStrip({
   );
 
   return (
-    <section className="space-y-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Calisthenics Progression Ladders
-      </h2>
-      <div className="relative">
-        <div className="flex gap-2 overflow-x-auto pb-1 pr-10">
-          {CALISTHENICS_LADDERS.map((ladder) => (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Skill &amp; Bodyweight Progressions
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Pick a movement path to inspect each progression step and target milestone.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        {CALISTHENICS_LADDERS.map((ladder) => {
+          const isActive = activeLadderId === ladder.id;
+          return (
             <button
               key={ladder.id}
               type="button"
-              aria-pressed={activeLadderId === ladder.id}
+              aria-pressed={isActive}
               onClick={() =>
                 setActiveLadderId((cur) => (cur === ladder.id ? null : ladder.id))
               }
-              className={`touch-target rounded-2xl px-3.5 py-2.5 text-left shrink-0 space-y-0.5 transition-colors ${
-                activeLadderId === ladder.id ? 'liquid-pill-primary' : 'surface-glass-card hover:border-border-focus/80'
+              className={`touch-target rounded-xl px-4 py-3 text-left space-y-1 transition-colors surface-glass-card ${
+                isActive
+                  ? 'ring-1 ring-cobalt/70 border-cobalt/60 bg-surface-elevated/60'
+                  : 'hover:border-border-focus'
               }`}
             >
-              <p className="text-xs font-semibold">{ladder.name}</p>
-              <p className="text-[11px] opacity-80 tabular-nums">
-                {ladder.steps.length} rungs
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-foreground truncate">{ladder.name}</p>
+                <span className="text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
+                  {ladder.steps.length} steps
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground truncate">
+                {ladder.steps[0]?.name} → {ladder.steps[ladder.steps.length - 1]?.name}
               </p>
             </button>
-          ))}
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent"
-        />
+          );
+        })}
       </div>
 
       {activeLadder ? (
-        <div className="surface-glass-card rounded-2xl p-3 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-foreground">{activeLadder.name}</p>
+        <div className="surface-glass-card rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-foreground">{activeLadder.name}</p>
             <button
               type="button"
               onClick={() => setActiveLadderId(null)}
-              className="text-[11px] text-muted-foreground hover:text-foreground"
+              className="touch-target px-2.5 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               Close
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {activeLadder.steps.map((rung) => {
               const match = catalogById.get(rung.exerciseId);
               return (
@@ -72,12 +84,12 @@ export function CalisthenicsLadderStrip({
                   key={rung.exerciseId}
                   type="button"
                   onClick={() => match && onSelectExercise(match)}
-                  className="touch-target px-3 py-2 rounded-xl liquid-pill-glass text-left flex items-center justify-between gap-2 text-xs"
+                  className="touch-target px-3 py-2.5 rounded-lg liquid-pill-glass text-left flex items-center justify-between gap-2 text-xs hover:bg-surface-elevated/70 transition-colors"
                 >
                   <span className="truncate font-medium text-foreground">
                     {rung.step}. {rung.name}
                   </span>
-                  <span className="text-[11px] text-cobalt tabular-nums shrink-0">
+                  <span className="text-[11px] text-cobalt font-medium tabular-nums shrink-0">
                     {rung.targetHoldSec
                       ? `${rung.targetHoldSec}s`
                       : `${rung.targetReps ?? 10} reps`}

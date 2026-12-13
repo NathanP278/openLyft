@@ -29,7 +29,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'general',
     label: 'Just Starting / General Fitness',
     description:
-      'Calm, dead-simple logging with timed holds, Monthly Reports, and live routine muscle maps.',
+      'Simple workout logging with timed holds, monthly progress summaries, and live routine muscle maps.',
     effortScale: 'rir',
     modules: { ...DEFAULT_MODULES },
   },
@@ -37,7 +37,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'hypertrophy',
     label: 'Hypertrophy / Bodybuilding',
     description:
-      'Double progression, RIR effort tracking, machine stacks, unilateral L/R sets, intensifiers, and 21-muscle recovery.',
+      'Automatic load suggestions, RIR effort logging, gym equipment math, left/right sets, advanced set types, and muscle recovery.',
     effortScale: 'rir',
     modules: {
       progression: true,
@@ -53,7 +53,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'powerlifting',
     label: 'Strength / Powerlifting',
     description:
-      'Linear & %TM waves, RPE autoregulation, barbell plate-delta math, and recovery tracking.',
+      'Structured strength progression, RPE effort tracking, barbell plate calculator, and muscle recovery.',
     effortScale: 'rpe',
     modules: {
       progression: true,
@@ -69,7 +69,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'calisthenics',
     label: 'Calisthenics / Bodyweight',
     description:
-      'Timed holds clock, assisted exercises, 31-exercise progression ladders, unilateral splits, and recovery.',
+      'Timed hold clock, assisted lifts, bodyweight skill progressions, left/right splits, and muscle recovery.',
     effortScale: 'rir',
     modules: {
       progression: true,
@@ -85,7 +85,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'power',
     label: 'Power User (All On)',
     description:
-      'Unlocks all 7 modules immediately — progression, effort, equipment math, unilateral, intensifiers, recovery, and calisthenics.',
+      'Turns on all 7 training modules — progression, effort tracking, plate math, unilateral sets, advanced sets, recovery, and calisthenics.',
     effortScale: 'rir',
     modules: {
       progression: true,

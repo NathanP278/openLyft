@@ -99,21 +99,21 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-4"
+        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-foreground">Gym Profiles</h2>
             <p className="text-xs text-muted-foreground">
-              Owned plate pairs &amp; bar weights power the DP plate solver.
+              Calculates exact barbell plate loads automatically.
             </p>
           </div>
           <button
             type="button"
             aria-label="Close gym profiles"
             onClick={onClose}
-            className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center"
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -126,15 +126,15 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
               return (
                 <div
                   key={gym.id}
-                  className="surface-glass-card rounded-2xl p-3 flex items-center justify-between gap-2"
+                  className="surface-glass-card rounded-xl p-3 flex items-center justify-between gap-2"
                 >
                   <button
                     type="button"
                     onClick={() => void activateGymProfile(gym.id)}
-                    className="flex-1 text-left flex items-center gap-2 min-w-0"
+                    className="flex-1 text-left flex items-center gap-2.5 min-w-0"
                   >
                     <span
-                      className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 ${
+                      className={`w-6 h-6 rounded-md inline-flex items-center justify-center shrink-0 ${
                         isActive ? 'bg-cobalt text-primary-foreground' : 'liquid-pill-glass'
                       }`}
                     >
@@ -151,7 +151,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
                     type="button"
                     aria-label={`Delete ${gym.name}`}
                     onClick={() => void deleteGymProfile(gym.id)}
-                    className="touch-target w-8 h-8 rounded-full liquid-pill-glass text-coral inline-flex items-center justify-center"
+                    className="touch-target w-8 h-8 rounded-lg liquid-pill-glass text-coral inline-flex items-center justify-center"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -161,7 +161,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
           </div>
         ) : null}
 
-        <form onSubmit={handleCreate} className="surface-glass-card rounded-2xl p-4 space-y-3">
+        <form onSubmit={handleCreate} className="surface-glass-card rounded-xl p-4 space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Add Gym Profile
           </h3>
@@ -172,31 +172,31 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
             placeholder="e.g. Commercial Gym or Home Garage"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="liquid-input-well w-full px-3.5 py-2 rounded-xl text-sm"
+            className="liquid-input-well w-full px-3.5 py-2 rounded-lg text-sm"
           />
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(['kg', 'lb'] as const).map((u) => (
               <button
                 key={u}
                 type="button"
                 onClick={() => handleUnitChange(u)}
-                className={`touch-target px-3 py-1.5 rounded-full text-xs font-semibold uppercase ${
+                className={`touch-target h-8 px-3 rounded-lg text-xs font-semibold uppercase whitespace-nowrap shrink-0 ${
                   plateUnit === u ? 'liquid-pill-primary' : 'liquid-pill-glass text-muted-foreground'
                 }`}
               >
                 {u} plates
               </button>
             ))}
-            <label className="ml-auto flex items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground">Bar ({plateUnit})</span>
+            <label className="ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0">
+              <span className="text-muted-foreground whitespace-nowrap">Bar ({plateUnit})</span>
               <input
                 type="number"
                 min={0}
                 step={plateUnit === 'lb' ? 5 : 2.5}
                 value={barbellInput}
                 onChange={(e) => setBarbellInput(Number(e.target.value) || 0)}
-                className="liquid-input-well w-16 px-2 py-1 rounded-lg text-xs tabular-nums"
+                className="liquid-input-well w-16 px-2 py-1 rounded-md text-xs tabular-nums"
               />
             </label>
           </div>
@@ -216,7 +216,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
                       [plate]: Math.max(0, Number(e.target.value) || 0),
                     }))
                   }
-                  className="liquid-input-well w-full px-2 py-1 rounded-lg"
+                  className="liquid-input-well w-full px-2 py-1 rounded-md"
                 />
               </label>
             ))}
@@ -224,7 +224,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
 
           <button
             type="submit"
-            className="touch-target w-full py-2.5 rounded-full liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+            className="touch-target w-full h-10 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Save &amp; Activate Gym</span>

@@ -75,7 +75,7 @@ export function SyncPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-3xl p-5 space-y-4">
+    <section className="surface-glass-card rounded-xl p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {isLocalOnly ? (
@@ -83,11 +83,11 @@ export function SyncPanel() {
           ) : (
             <Cloud className="h-4 w-4 text-cobalt" aria-hidden="true" />
           )}
-          <h2 className="text-base font-semibold text-foreground">
+          <h2 className="text-sm font-semibold text-foreground">
             Cloud Sync &amp; Local-Only Mode
           </h2>
         </div>
-        <span className="surface-glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+        <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-medium text-foreground">
           {isLocalOnly ? 'Local-Only' : syncAuthLocked ? 'Locked' : 'Sync Ready'}
         </span>
       </div>
@@ -115,7 +115,7 @@ export function SyncPanel() {
             type="button"
             disabled={syncing || checkingSession}
             onClick={handleSyncNow}
-            className="touch-target inline-flex items-center gap-2 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            className="touch-target inline-flex items-center gap-2 rounded-lg liquid-pill-primary h-9 px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}
