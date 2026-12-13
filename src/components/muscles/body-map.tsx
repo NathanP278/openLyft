@@ -158,6 +158,7 @@ function BodyViewSvg({
   onFocusMuscle,
 }: BodyViewSvgProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
   const rawId = useId();
   const clipId = `bm-clip-${sex}-${side}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const isMini = size === 'mini';
@@ -186,7 +187,7 @@ function BodyViewSvg({
       viewBox={viewData.vb}
       role={interactive ? 'group' : 'img'}
       aria-label={side === 'front' ? 'Front muscle map' : 'Back muscle map'}
-      className="bm-svg h-full w-auto max-h-full max-w-full justify-self-center select-none overflow-visible"
+      className="bm-svg h-full w-auto max-h-full max-w-full min-h-0 shrink-0 select-none"
     >
       <defs>
         <clipPath id={clipId}>
@@ -204,7 +205,11 @@ function BodyViewSvg({
       </defs>
 
       {/* Silhouette fallback rendered immediately while WebP loads or in headless/jsdom */}
-      <g data-body-inert="true" aria-hidden="true">
+      <g
+        data-body-inert="true"
+        aria-hidden="true"
+        className={imgLoaded && !imgFailed ? 'opacity-0 transition-opacity duration-150' : undefined}
+      >
         {INERT_BODY_PARTS.map((part) => {
           const paths = viewData.inert[part];
           if (!paths?.length) return null;
@@ -240,6 +245,7 @@ function BodyViewSvg({
           height="1200"
           preserveAspectRatio="xMidYMid meet"
           style={{ filter: 'var(--bm-base-filter)', pointerEvents: 'none' }}
+          onLoad={() => setImgLoaded(true)}
           onError={() => setImgFailed(true)}
         />
       ) : null}
@@ -296,7 +302,7 @@ function BodyViewSvg({
               }
               className={
                 interactive
-                  ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
+                  ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
                   : undefined
               }
               onClick={interactive ? () => handleActivate(slug) : undefined}
@@ -383,7 +389,6 @@ export function BodyMap({
   const effectiveView = showViewToggle && !isMini ? activeView : view;
   const showFront = effectiveView === 'both' || effectiveView === 'front';
   const showBack = effectiveView === 'both' || effectiveView === 'back';
-  const gridCols = showFront && showBack ? 'grid-cols-2' : 'grid-cols-1';
   const heightClass = SIZE_HEIGHT_CLASS[size];
 
   if (!geometry) {
@@ -396,13 +401,13 @@ export function BodyMap({
         data-size={size}
         aria-busy="true"
         style={ROOT_TOKENS}
-        className={`grid ${gridCols} items-center justify-items-center ${isMini ? 'gap-0.5' : 'gap-3'} ${heightClass} ${className ?? ''}`.trim()}
+        className={`flex items-center justify-center w-full overflow-hidden py-0.5 ${isMini ? 'gap-0.5' : 'gap-4'} ${heightClass} ${className ?? ''}`.trim()}
       >
         {showFront ? (
-          <div className="aspect-[1/2] h-full animate-pulse rounded-2xl bg-surface-sub/60" />
+          <div className="aspect-[1/2] h-full max-h-full min-h-0 animate-pulse rounded-xl bg-surface-elevated/60" />
         ) : null}
         {showBack ? (
-          <div className="aspect-[1/2] h-full animate-pulse rounded-2xl bg-surface-sub/60" />
+          <div className="aspect-[1/2] h-full max-h-full min-h-0 animate-pulse rounded-xl bg-surface-elevated/60" />
         ) : null}
       </div>
     );
@@ -442,7 +447,7 @@ export function BodyMap({
         <div
           role="group"
           aria-label="Body view"
-          className="inline-flex items-center gap-0.5 rounded-full surface-glass-pill p-1"
+          className="inline-flex items-center gap-0.5 rounded-lg bg-surface-sub border border-border p-0.5"
         >
           {VIEW_OPTIONS.map((opt) => {
             const active = effectiveView === opt.value;
@@ -452,9 +457,9 @@ export function BodyMap({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setViewOverride({ propView: view, chosen: opt.value })}
-                className={`touch-target rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                className={`touch-target rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                   active
-                    ? 'liquid-pill-primary font-semibold'
+                    ? 'bg-surface-elevated text-foreground font-semibold'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -466,49 +471,53 @@ export function BodyMap({
       ) : null}
 
       <div
-        className={`grid ${gridCols} w-full items-center justify-items-center ${isMini ? 'gap-0.5' : 'gap-3'} ${heightClass}`}
+        className={`flex items-center justify-center w-full overflow-hidden py-0.5 ${isMini ? 'gap-0.5' : 'gap-4'} ${heightClass}`}
       >
         {showFront ? (
-          <BodyViewSvg
-            key={`${sex}-front`}
-            sex={sex}
-            side="front"
-            viewData={sexViews.front}
-            mode={mode}
-            size={size}
-            values={values}
-            selectedSet={selectedSet}
-            canInspect={canInspect}
-            onSelectMuscle={onSelectMuscle}
-            onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
-            onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
-            onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
-          />
+          <div className={`h-full min-h-0 flex items-center justify-center ${showBack ? 'max-w-[48%]' : 'max-w-full'}`}>
+            <BodyViewSvg
+              key={`${sex}-front`}
+              sex={sex}
+              side="front"
+              viewData={sexViews.front}
+              mode={mode}
+              size={size}
+              values={values}
+              selectedSet={selectedSet}
+              canInspect={canInspect}
+              onSelectMuscle={onSelectMuscle}
+              onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
+              onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
+              onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
+            />
+          </div>
         ) : null}
         {showBack ? (
-          <BodyViewSvg
-            key={`${sex}-back`}
-            sex={sex}
-            side="back"
-            viewData={sexViews.back}
-            mode={mode}
-            size={size}
-            values={values}
-            selectedSet={selectedSet}
-            silentSlugs={backSilentSlugs}
-            canInspect={canInspect}
-            onSelectMuscle={onSelectMuscle}
-            onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
-            onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
-            onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
-          />
+          <div className={`h-full min-h-0 flex items-center justify-center ${showFront ? 'max-w-[48%]' : 'max-w-full'}`}>
+            <BodyViewSvg
+              key={`${sex}-back`}
+              sex={sex}
+              side="back"
+              viewData={sexViews.back}
+              mode={mode}
+              size={size}
+              values={values}
+              selectedSet={selectedSet}
+              silentSlugs={backSilentSlugs}
+              canInspect={canInspect}
+              onSelectMuscle={onSelectMuscle}
+              onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
+              onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
+              onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
+            />
+          </div>
         ) : null}
       </div>
 
       {showCallout && calloutSlug ? (
         <div
           data-testid="body-map-callout"
-          className="surface-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-foreground tabular-nums"
+          className="bg-surface-sub border border-border inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-foreground tabular-nums"
         >
           <span>{MUSCLE_METADATA[calloutSlug].label}</span>
           {calloutMetric ? (

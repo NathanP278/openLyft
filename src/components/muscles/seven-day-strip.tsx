@@ -35,9 +35,9 @@ export function SevenDayStrip({
           <span
             className={`w-8 h-8 rounded-full inline-flex items-center justify-center text-xs font-semibold tabular-nums transition-colors ${
               day.hasWorkout
-                ? 'bg-cobalt text-primary-foreground shadow-xs'
+                ? 'bg-cobalt text-primary-foreground'
                 : day.isToday
-                  ? 'bg-surface-sub text-foreground ring-1 ring-cobalt/50'
+                  ? 'bg-surface-elevated text-foreground ring-1 ring-cobalt/60'
                   : 'text-muted-foreground'
             }`}
           >

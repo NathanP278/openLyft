@@ -65,7 +65,7 @@ export function MuscleDistributionBars({
                   {countLabel}
                 </span>
               </div>
-              <div className="relative h-2 w-full rounded-full bg-surface-sub overflow-hidden">
+              <div className="relative h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
                 <div
                   className="h-full w-full origin-left rounded-full bg-cobalt transition-transform duration-300 motion-reduce:transition-none"
                   style={{ transform: `scaleX(${fillRatio.toFixed(3)})` }}
@@ -88,10 +88,10 @@ export function MuscleDistributionBars({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onSelectMuscle(row.slug)}
-                className={`touch-target w-full rounded-2xl px-3 py-2 text-left space-y-1.5 transition-colors ${
+                className={`touch-target w-full rounded-lg px-2.5 py-1.5 text-left space-y-1.5 transition-colors ${
                   isSelected
                     ? 'bg-cobalt/12 ring-1 ring-cobalt/45'
-                    : 'hover:bg-surface-sub/60'
+                    : 'hover:bg-surface-elevated/70'
                 }`}
               >
                 {content}
@@ -102,7 +102,7 @@ export function MuscleDistributionBars({
           return (
             <div
               key={row.slug}
-              className={`rounded-2xl px-3 py-2 space-y-1.5 ${
+              className={`rounded-lg px-2.5 py-1.5 space-y-1.5 ${
                 isSelected ? 'bg-cobalt/12 ring-1 ring-cobalt/45' : ''
               }`}
             >

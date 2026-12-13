@@ -184,4 +184,24 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
     fireEvent.focus(inspectChest);
     expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Chest · 3 sets');
   });
+
+  it('bounds SVG panels inside an overflow-hidden flex frame so silhouettes never bleed outside their card', async () => {
+    const { container } = render(
+      <BodyMap mode="volume" sex="male" view="both" size="default" values={{ chest: 0.7 }} />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('svg[data-body-side]')).toHaveLength(2);
+    });
+
+    const frontSvg = container.querySelector('svg[data-body-side="front"]');
+    const panel = frontSvg?.parentElement;
+    const frame = panel?.parentElement;
+    expect(frame?.className).toContain('flex');
+    expect(frame?.className).toContain('overflow-hidden');
+    expect(panel?.className).toContain('min-h-0');
+    const svgClass = frontSvg?.getAttribute('class') ?? '';
+    expect(svgClass).toContain('min-h-0');
+    expect(svgClass).toContain('max-h-full');
+  });
 });
