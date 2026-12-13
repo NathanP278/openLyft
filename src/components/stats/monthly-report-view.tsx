@@ -331,8 +331,7 @@ export function MonthlyReportView({
       </section>
 
       {/* Consistency & PRs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+      <section className="surface-glass-card rounded-3xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
               <Trophy className="w-4 h-4 text-amber" aria-hidden="true" />
@@ -429,7 +428,6 @@ export function MonthlyReportView({
             </div>
           ) : null}
         </section>
-      </div>
 
       <ShareCardCarousel
         open={shareOpen}

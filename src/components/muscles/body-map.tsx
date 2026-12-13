@@ -135,8 +135,11 @@ interface BodyViewSvgProps {
   values: Partial<Record<MuscleSlug, number>>;
   selectedSet: ReadonlySet<MuscleSlug>;
   silentSlugs?: ReadonlySet<MuscleSlug>;
+  canInspect: boolean;
   onSelectMuscle?: (slug: MuscleSlug) => void;
-  onHighlightMuscle?: (slug: MuscleSlug) => void;
+  onInspectMuscle?: (slug: MuscleSlug) => void;
+  onHoverMuscle?: (slug: MuscleSlug | null) => void;
+  onFocusMuscle?: (slug: MuscleSlug | null) => void;
 }
 
 function BodyViewSvg({
@@ -148,22 +151,33 @@ function BodyViewSvg({
   values,
   selectedSet,
   silentSlugs,
+  canInspect,
   onSelectMuscle,
-  onHighlightMuscle,
+  onInspectMuscle,
+  onHoverMuscle,
+  onFocusMuscle,
 }: BodyViewSvgProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const rawId = useId();
   const clipId = `bm-clip-${sex}-${side}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const isMini = size === 'mini';
-  const interactive = !isMini && Boolean(onSelectMuscle);
+  const interactive = !isMini && (Boolean(onSelectMuscle) || canInspect);
   const unworkedFill = imgFailed ? 'var(--bm-base)' : 'transparent';
 
+  const handleActivate = (slug: MuscleSlug) => {
+    onHoverMuscle?.(null);
+    if (onSelectMuscle) {
+      onSelectMuscle(slug);
+    } else {
+      onInspectMuscle?.(slug);
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<SVGGElement>, slug: MuscleSlug) => {
-    if (!interactive || !onSelectMuscle) return;
+    if (!interactive) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     if (event.key === ' ') event.preventDefault();
-    onHighlightMuscle?.(slug);
-    onSelectMuscle(slug);
+    handleActivate(slug);
   };
 
   return (
@@ -231,7 +245,35 @@ function BodyViewSvg({
         />
       ) : null}
 
-      <g clipPath={`url(#${clipId})`} className="bm-muscle-layer">
+      {/* Blended heatmap tint layer clipped cleanly to body contours */}
+      <g
+        clipPath={`url(#${clipId})`}
+        className="bm-muscle-layer"
+        style={{ pointerEvents: 'none' }}
+        aria-hidden="true"
+      >
+        {MUSCLES_21.map((slug) => {
+          const paths = viewData.p[slug];
+          if (!paths?.length) return null;
+          const { fill } = resolveMuscleFill(mode, values[slug], unworkedFill);
+          return (
+            <g key={`tint-${slug}`}>
+              {paths.map((d, index) => (
+                <path
+                  key={index}
+                  d={d}
+                  fill={fill}
+                  stroke="none"
+                  className="transition-[fill] duration-200"
+                />
+              ))}
+            </g>
+          );
+        })}
+      </g>
+
+      {/* Unclipped interactive stroke, glow, and hit-target layer */}
+      <g data-body-muscles="true">
         {MUSCLES_21.map((slug) => {
           const paths = viewData.p[slug];
           if (!paths?.length) return null;
@@ -254,20 +296,15 @@ function BodyViewSvg({
                 } as CSSProperties
               }
               className={
-                interactive || (!isMini && Boolean(onHighlightMuscle))
+                interactive
                   ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
                   : undefined
               }
-              onClick={
-                interactive || (!isMini && Boolean(onHighlightMuscle))
-                  ? () => {
-                      onHighlightMuscle?.(slug);
-                      onSelectMuscle?.(slug);
-                    }
-                  : undefined
-              }
-              onFocus={exposeButton ? () => onHighlightMuscle?.(slug) : undefined}
-              onMouseEnter={!isMini && onHighlightMuscle ? () => onHighlightMuscle(slug) : undefined}
+              onClick={interactive ? () => handleActivate(slug) : undefined}
+              onFocus={exposeButton && onFocusMuscle ? () => onFocusMuscle(slug) : undefined}
+              onBlur={exposeButton && onFocusMuscle ? () => onFocusMuscle(null) : undefined}
+              onMouseEnter={canInspect && onHoverMuscle ? () => onHoverMuscle(slug) : undefined}
+              onMouseLeave={canInspect && onHoverMuscle ? () => onHoverMuscle(null) : undefined}
               onKeyDown={exposeButton ? (event) => handleKeyDown(event, slug) : undefined}
               role={exposeButton ? 'button' : undefined}
               tabIndex={exposeButton ? 0 : undefined}
@@ -280,11 +317,18 @@ function BodyViewSvg({
                 <path
                   key={index}
                   d={d}
-                  fill="var(--bm-fill)"
-                  stroke={isSelected ? 'var(--bm-selected-stroke)' : intensity > 0 ? 'var(--bm-stroke)' : 'transparent'}
+                  fill="transparent"
+                  pointerEvents="all"
+                  stroke={
+                    isSelected
+                      ? 'var(--bm-selected-stroke)'
+                      : intensity > 0
+                        ? 'var(--bm-stroke)'
+                        : 'transparent'
+                  }
                   strokeWidth={isSelected ? 2 : 0.75}
                   vectorEffect="non-scaling-stroke"
-                  className="transition-[fill,stroke] duration-200"
+                  className="transition-[stroke] duration-200"
                 />
               ))}
             </g>
@@ -314,7 +358,9 @@ export function BodyMap({
     propView: BodyMapView;
     chosen: BodyMapView;
   } | null>(null);
-  const [highlightedMuscle, setHighlightedMuscle] = useState<MuscleSlug | null>(null);
+  const [hoveredMuscle, setHoveredMuscle] = useState<MuscleSlug | null>(null);
+  const [focusedMuscle, setFocusedMuscle] = useState<MuscleSlug | null>(null);
+  const [inspectedMuscle, setInspectedMuscle] = useState<MuscleSlug | null>(null);
 
   const activeView =
     viewOverride && viewOverride.propView === view ? viewOverride.chosen : view;
@@ -364,15 +410,24 @@ export function BodyMap({
   }
 
   const sexViews = geometry[sex] ?? geometry.male;
-  const selectedSet = new Set<MuscleSlug>(selected ?? []);
+  const canInspect = !isMini && Boolean(valueLabels);
+  const selectedSet = new Set<MuscleSlug>(
+    selected ?? (!onSelectMuscle && inspectedMuscle ? [inspectedMuscle] : []),
+  );
   const backSilentSlugs =
     showFront && showBack
       ? new Set<MuscleSlug>(Object.keys(sexViews.front.p) as MuscleSlug[])
       : undefined;
 
-  const calloutSlug = highlightedMuscle ?? selected?.[0] ?? null;
+  const toggleInspectedMuscle = (slug: MuscleSlug) =>
+    setInspectedMuscle((prev) => (prev === slug ? null : slug));
+
+  const calloutSlug =
+    hoveredMuscle ??
+    focusedMuscle ??
+    (onSelectMuscle ? (selected?.[0] ?? null) : (inspectedMuscle ?? selected?.[0] ?? null));
   const calloutMetric = calloutSlug && valueLabels ? valueLabels[calloutSlug] : undefined;
-  const showCallout = !isMini && Boolean(valueLabels) && Boolean(calloutSlug);
+  const showCallout = canInspect && Boolean(calloutSlug);
 
   return (
     <div
@@ -424,8 +479,11 @@ export function BodyMap({
             size={size}
             values={values}
             selectedSet={selectedSet}
+            canInspect={canInspect}
             onSelectMuscle={onSelectMuscle}
-            onHighlightMuscle={valueLabels ? setHighlightedMuscle : undefined}
+            onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
+            onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
+            onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
           />
         ) : null}
         {showBack ? (
@@ -439,8 +497,11 @@ export function BodyMap({
             values={values}
             selectedSet={selectedSet}
             silentSlugs={backSilentSlugs}
+            canInspect={canInspect}
             onSelectMuscle={onSelectMuscle}
-            onHighlightMuscle={valueLabels ? setHighlightedMuscle : undefined}
+            onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
+            onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
+            onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
           />
         ) : null}
       </div>

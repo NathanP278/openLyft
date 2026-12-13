@@ -28,17 +28,21 @@ type StatsTab = 'reports' | 'recovery' | 'body';
 function StatsPageContent() {
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const [tabOverride, setTabOverride] = useState<StatsTab | null>(null);
-  const tab: StatsTab =
-    tabOverride ??
-    (requestedTab === 'muscles' || requestedTab === 'recovery'
+  const [tabOverride, setTabOverride] = useState<{
+    forParam: string | null;
+    tab: StatsTab;
+  } | null>(null);
+  const isOverridden = tabOverride !== null && tabOverride.forParam === requestedTab;
+  const tab: StatsTab = isOverridden
+    ? tabOverride.tab
+    : requestedTab === 'muscles' || requestedTab === 'recovery'
       ? 'recovery'
       : requestedTab === 'body'
         ? 'body'
-        : 'reports');
+        : 'reports';
   const muscleInitialMode: BodyMapMode | undefined =
-    requestedTab === 'muscles' ? 'volume' : undefined;
-  const setTab = (next: StatsTab) => setTabOverride(next);
+    !isOverridden && requestedTab === 'muscles' ? 'volume' : undefined;
+  const setTab = (next: StatsTab) => setTabOverride({ forParam: requestedTab, tab: next });
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [gymSheetOpen, setGymSheetOpen] = useState(false);

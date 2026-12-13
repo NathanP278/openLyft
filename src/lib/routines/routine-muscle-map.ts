@@ -28,12 +28,12 @@ function addCredit(
  * workout/draft shape (via `exercises`).
  * - Warm-up sets are strictly excluded.
  * - Primary muscle receives 1.0 credit per working set; secondary muscles receive
- *   `secondaryWeight` (default 0.4) per working set.
+ *   `secondaryWeight` (default 0.5) per working set.
  */
 export function computeRoutineMuscleLoad(
   routine: RoutineMuscleInput,
   catalogById: Map<string, CatalogExercise>,
-  secondaryWeight = 0.4,
+  secondaryWeight = 0.5,
 ): Partial<Record<MuscleSlug, number>> {
   const totals: Partial<Record<MuscleSlug, number>> = {};
 

@@ -114,7 +114,7 @@ describe('routine schedule & live muscle load', () => {
     expect(getNextScheduledRoutine(swappedTuesday, routines, '2026-12-15')?.id).toBe('rMon');
   });
 
-  it('credits 1.0 primary and 0.4 secondary working sets while excluding warmups (slots and exercise-set shapes)', () => {
+  it('credits 1.0 primary and 0.5 secondary working sets while excluding warmups (slots and exercise-set shapes)', () => {
     const catalog = new Map<string, CatalogExercise>([
       [
         'barbell-bench-press',
@@ -149,8 +149,8 @@ describe('routine schedule & live muscle load', () => {
 
     const loadFromSlots = computeRoutineMuscleLoad(routineWithSlots, catalog);
     expect(loadFromSlots.chest).toBe(3);
-    expect(loadFromSlots.triceps).toBeCloseTo(1.2);
-    expect(loadFromSlots['front-delts']).toBeCloseTo(1.2);
+    expect(loadFromSlots.triceps).toBeCloseTo(1.5);
+    expect(loadFromSlots['front-delts']).toBeCloseTo(1.5);
 
     const workoutLike = {
       exercises: [
@@ -168,8 +168,8 @@ describe('routine schedule & live muscle load', () => {
 
     const loadFromSets = computeRoutineMuscleLoad(workoutLike, catalog);
     expect(loadFromSets.chest).toBe(3);
-    expect(loadFromSets.triceps).toBeCloseTo(1.2);
-    expect(loadFromSets['front-delts']).toBeCloseTo(1.2);
+    expect(loadFromSets.triceps).toBeCloseTo(1.5);
+    expect(loadFromSets['front-delts']).toBeCloseTo(1.5);
   });
 
   it('validates all STARTER_PROGRAMS and CALISTHENICS_LADDERS slugs against the real exercise catalog', () => {

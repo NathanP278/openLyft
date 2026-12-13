@@ -117,6 +117,10 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(currentPoly).not.toBeNull();
     expect(currentPoly?.getAttribute('points')).not.toContain('NaN');
     expect(container.querySelector('[data-testid="radar-polygon-previous"]')).toBeNull();
+
+    // Muscle Focus section must not be crushed inside a 2-col parent grid alongside PRs
+    const muscleSection = screen.getByText(/muscle focus & top lifts/i).closest('section');
+    expect(muscleSection?.parentElement?.className ?? '').not.toContain('md:grid-cols-2');
   });
 
   it('gates ExerciseContextStrip behind progression and equipmentMath modules and renders target + DP plates when enabled', () => {

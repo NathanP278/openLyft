@@ -115,4 +115,70 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
     expect(onSelectMuscle).toHaveBeenNthCalledWith(2, 'chest');
     expect(onSelectMuscle).toHaveBeenNthCalledWith(3, 'chest');
   });
+
+  it('keeps interactive muscle strokes and selection glow outside .bm-muscle-layer and clipPath', async () => {
+    const { container } = render(
+      <BodyMap
+        mode="volume"
+        values={{ chest: 0.9 }}
+        selected={['chest']}
+        onSelectMuscle={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-muscle="chest"]')).not.toBeNull();
+    });
+
+    const chestGroup = container.querySelector('[data-muscle="chest"]');
+    expect(chestGroup?.closest('.bm-muscle-layer')).toBeNull();
+    expect(chestGroup?.closest('[clip-path]')).toBeNull();
+    expect(container.querySelector('.bm-muscle-layer[clip-path]')).not.toBeNull();
+  });
+
+  it('clears hover callout on mouseLeave, tracks controlled selected updates, and allows keyboard callout inspection without onSelectMuscle', async () => {
+    const onSelectMuscle = vi.fn();
+    const { rerender } = render(
+      <BodyMap
+        mode="volume"
+        values={{ chest: 0.8, lats: 1 }}
+        selected={['lats']}
+        valueLabels={{ chest: '3 sets', lats: '4 sets' }}
+        onSelectMuscle={onSelectMuscle}
+      />,
+    );
+
+    const chestBtn = await screen.findByRole('button', { name: MUSCLE_METADATA.chest.label });
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Lats · 4 sets');
+
+    // Hover previews Chest, mouseLeave returns to controlled selected (Lats)
+    fireEvent.mouseEnter(chestBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Chest · 3 sets');
+    fireEvent.mouseLeave(chestBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Lats · 4 sets');
+
+    // Controlled selected clearing hides callout instead of sticking
+    rerender(
+      <BodyMap
+        mode="volume"
+        values={{ chest: 0.8, lats: 1 }}
+        selected={[]}
+        valueLabels={{ chest: '3 sets', lats: '4 sets' }}
+        onSelectMuscle={onSelectMuscle}
+      />,
+    );
+    expect(screen.queryByTestId('body-map-callout')).toBeNull();
+
+    // Passing valueLabels without onSelectMuscle still exposes keyboard inspection
+    rerender(
+      <BodyMap
+        mode="volume"
+        values={{ chest: 0.8 }}
+        valueLabels={{ chest: '3 sets' }}
+      />,
+    );
+    const inspectChest = screen.getByRole('button', { name: MUSCLE_METADATA.chest.label });
+    fireEvent.focus(inspectChest);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Chest · 3 sets');
+  });
 });

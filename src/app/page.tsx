@@ -53,6 +53,7 @@ export default function HomePage() {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [musclePickerOpen, setMusclePickerOpen] = useState(false);
   const [selectedMuscles, setSelectedMuscles] = useState<MuscleSlug[]>([]);
+  const [homeSelectedMuscle, setHomeSelectedMuscle] = useState<MuscleSlug | null>(null);
   const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [recoveryNowMs] = useState<number>(() => Date.now());
 
@@ -401,6 +402,10 @@ export default function HomePage() {
             sex={effectiveSettings.bodyMapSex}
             values={last7Distribution.mapValues}
             valueLabels={last7ValueLabels}
+            selected={homeSelectedMuscle ? [homeSelectedMuscle] : undefined}
+            onSelectMuscle={(slug) =>
+              setHomeSelectedMuscle((prev) => (prev === slug ? null : slug))
+            }
             className="w-full max-w-[340px]"
           />
         </div>

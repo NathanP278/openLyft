@@ -420,7 +420,7 @@ function RoutineEditorSheetInner({
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Live Muscle Volume Map</h3>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    Primary 1.0 · Secondary 0.4 · Warm-ups excluded
+                    Primary 1.0 · Secondary 0.5 · Warm-ups excluded
                   </p>
                 </div>
                 {heatmapOpen ? (
