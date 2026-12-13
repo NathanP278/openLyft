@@ -205,21 +205,6 @@ export function inspectImportInput(
     };
   }
 
-  if (isRoutineTemplateText(trimmed)) {
-    const parsedRoutines = parseRoutineTemplateText(trimmed);
-    if (parsedRoutines.routines.length > 0) {
-      return {
-        kind: 'routine',
-        preview: buildRoutineImportPreview(
-          'hevy-routine-text',
-          parsedRoutines,
-          catalog,
-          existingCustom,
-        ),
-      };
-    }
-  }
-
   const rows = parseCsvRows(trimmed);
   const headers = rows[0] ?? [];
   if (isOpenLyftCsv(headers)) {
@@ -275,6 +260,21 @@ export function inspectImportInput(
       kind: 'workout',
       preview: buildWorkoutPreview(parseFitNotesCsv(trimmed), catalog, existingCustom),
     };
+  }
+
+  if (isRoutineTemplateText(trimmed)) {
+    const parsedRoutines = parseRoutineTemplateText(trimmed);
+    if (parsedRoutines.routines.length > 0) {
+      return {
+        kind: 'routine',
+        preview: buildRoutineImportPreview(
+          'hevy-routine-text',
+          parsedRoutines,
+          catalog,
+          existingCustom,
+        ),
+      };
+    }
   }
 
   if (rows.length >= 2 && headers.length >= 2) {
@@ -484,7 +484,11 @@ export function isDuplicateImportedWorkout(
 
   const incomingTuples = flattenImportedWorkoutTuples(incoming, resolvedExercises);
 
-  if (format === 'fitnotes-csv' || format === 'fitnotes-sqlite') {
+  if (
+    format === 'fitnotes-csv' ||
+    format === 'fitnotes-sqlite' ||
+    format === 'openlyft-csv'
+  ) {
     const dayPool = sameDay.flatMap((ex) => flattenWorkoutSessionTuples(ex));
     if (multisetCovered(incomingTuples, dayPool)) return true;
   }
@@ -495,15 +499,6 @@ export function isDuplicateImportedWorkout(
       incomingTuples.length > 0 &&
       incomingTuples.length === exTuples.length &&
       multisetCovered(incomingTuples, exTuples)
-    ) {
-      return true;
-    }
-
-    if (
-      incoming.startedAt > 0 &&
-      incoming.durationSec > 0 &&
-      Math.abs(ex.startedAt - incoming.startedAt) <= 60_000 &&
-      ex.exercises.length === incoming.exercises.length
     ) {
       return true;
     }

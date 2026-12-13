@@ -92,11 +92,10 @@ export function parseJefitCsv(text: string): RawImportParseResult {
     const note = get(r, noteCol) || null;
 
     if (logsRaw) {
-      const defaultPackedLb = rowUnit ? rowUnit.startsWith('lb') : !weightHeader.includes('kg');
-      const tokens = logsRaw.split(/[,;|]+/).map((t) => t.trim()).filter(Boolean);
-      for (const tok of tokens) {
-        const m = /^(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)?\s*[x×]\s*(\d+)/i.exec(tok);
-        if (!m) continue;
+      const defaultPackedLb = rowUnit ? rowUnit.startsWith('lb') : weightHeader.includes('lb');
+      const tokenRe = /(\d+(?:[.,]\d+)?)\s*(kg|lbs?|lb)?\s*[x×]\s*(\d+)/gi;
+      let m: RegExpExecArray | null;
+      while ((m = tokenRe.exec(logsRaw)) !== null) {
         const w = parseCsvNumber(m[1]);
         const tokUnit = (m[2] ?? '').toLowerCase();
         const isLb = tokUnit ? tokUnit.startsWith('lb') : defaultPackedLb;

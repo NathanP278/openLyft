@@ -286,6 +286,7 @@ export function detectCsvDelimiter(rawText: string): ',' | ';' | '\t' {
   let semicolons = 0;
   let tabs = 0;
   let inQuotes = false;
+  let atCellStart = true;
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -296,21 +297,28 @@ export function detectCsvDelimiter(rawText: string): ',' | ';' | '\t' {
       }
       continue;
     }
-    if (ch === '"') {
+    if (ch === '"' && atCellStart) {
       inQuotes = true;
+      atCellStart = false;
     } else if (ch === '\r' || ch === '\n') {
       if (commas > 0 || semicolons > 0 || tabs > 0) break;
+      atCellStart = true;
     } else if (ch === ',') {
       commas++;
+      atCellStart = true;
     } else if (ch === ';') {
       semicolons++;
+      atCellStart = true;
     } else if (ch === '\t') {
       tabs++;
+      atCellStart = true;
+    } else {
+      atCellStart = false;
     }
   }
 
-  if (semicolons > commas && semicolons >= tabs) return ';';
-  if (tabs > commas && tabs > semicolons) return '\t';
+  if (tabs > commas && tabs >= semicolons) return '\t';
+  if (semicolons > commas && semicolons > tabs) return ';';
   return ',';
 }
 

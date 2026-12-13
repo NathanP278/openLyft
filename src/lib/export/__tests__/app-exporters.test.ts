@@ -239,4 +239,50 @@ describe('two-way workout CSV exporters & tolerant round-trip dedup', () => {
     // Total stored sessions remains exactly 2
     expect(await db.workouts.count()).toBe(2);
   });
+
+  it('does NOT falsely skip two distinct same-day OpenLyft CSV workouts with same exercise count, and round-trips pasted/renamed Strong lb CSV without 2.2x corruption', async () => {
+    const s1 = makeComplexSession();
+    const s2: WorkoutSession = {
+      id: 'wrk_distinct_2',
+      date: '2026-12-10',
+      startedAt: new Date(2026, 11, 10, 18, 0, 0).getTime(),
+      finishedAt: new Date(2026, 11, 10, 18, 45, 0).getTime(),
+      durationSec: 2700,
+      pausedSec: 0,
+      name: 'Evening Lower',
+      exercises: [
+        {
+          id: 'ex_l1',
+          exerciseId: 'barbell-squat',
+          nameSnapshot: 'Barbell Squat',
+          sets: [{ id: 'sq_1', phase: 'work', type: 'normal', weightKg: 140, reps: 5, done: true }],
+        },
+        {
+          id: 'ex_l2',
+          exerciseId: 'dumbbell-row',
+          nameSnapshot: 'Dumbbell Row',
+          sets: [{ id: 'rw_1', phase: 'work', type: 'normal', weightKg: 25, reps: 15, done: true }],
+        },
+      ],
+      createdAt: 3000,
+      updatedAt: 4000,
+    };
+
+    // Export both distinct same-day workouts to OpenLyft CSV and import into EMPTY DB -> must import BOTH!
+    const olCsv = exportWorkoutsCsv([s1, s2], 'kg');
+    const olPreview = detectAndParseImport({ fileName: 'openlyft.csv', text: olCsv }, CATALOG);
+    expect(olPreview.workouts).toHaveLength(2);
+    const olRes = await commitImportPreview(olPreview, {}, CATALOG);
+    expect(olRes.importedWorkouts).toBe(2);
+    expect(olRes.skippedDuplicates).toBe(0);
+
+    // Export Strong lb CSV and re-import as pasted.txt (no filename hint) -> must keep exact kg weights and skip duplicate
+    const strongLbCsv = exportStrongCsv([s1], 'lb');
+    const pastedPreview = detectAndParseImport({ fileName: 'pasted.txt', text: strongLbCsv }, CATALOG);
+    expect(pastedPreview.format).toBe('strong-csv');
+    expect(pastedPreview.workouts[0].exercises[0].sets[0].weightKg).toBeCloseTo(60, 1);
+    const strongRes = await commitImportPreview(pastedPreview, {}, CATALOG);
+    expect(strongRes.importedWorkouts).toBe(0);
+    expect(strongRes.skippedDuplicates).toBe(1);
+  });
 });

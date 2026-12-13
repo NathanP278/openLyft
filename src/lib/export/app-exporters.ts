@@ -262,13 +262,14 @@ export function exportStrongCsv(
   sessions: WorkoutSession[],
   unit: WeightUnit = 'kg',
 ): string {
+  const weightHeader = unit === 'lb' ? 'Weight (lbs)' : 'Weight';
   const header = csvRow([
     'Date',
     'Workout Name',
     'Duration',
     'Exercise Name',
     'Set Order',
-    'Weight',
+    weightHeader,
     'Reps',
     'Distance',
     'Seconds',

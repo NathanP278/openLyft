@@ -181,9 +181,16 @@ function RoutineEditorSheetInner({
 
   const handleCopyHevyText = async () => {
     const text = exportRoutineAsHevyText(buildRoutineSnapshot(), catalogById, unit);
+    let copied = false;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        // Fall back to textarea copy when clipboard API is denied or insecure
+      }
+    }
+    if (!copied) {
       const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';

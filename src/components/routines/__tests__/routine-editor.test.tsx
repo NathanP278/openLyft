@@ -263,4 +263,46 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     expect(createSpy).toHaveBeenCalledTimes(1);
     expect(revokeSpy).toHaveBeenCalledWith('blob:test-routine');
   });
+
+  it('falls back to textarea execCommand copy when navigator.clipboard.writeText rejects', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('Permission denied')) },
+    });
+    const execMock = vi.fn().mockReturnValue(true);
+    document.execCommand = execMock;
+
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-share-fallback',
+          name: 'Pull A',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-1',
+              exerciseId: 'pull-up',
+              nameSnapshot: 'Pull-up',
+              sets: 3,
+              repsMin: 8,
+              repsMax: 12,
+              restSec: 90,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /export or share routine/i }));
+    fireEvent.click(screen.getByRole('button', { name: /copy hevy text/i }));
+
+    await waitFor(() => {
+      expect(execMock).toHaveBeenCalledWith('copy');
+    });
+  });
 });

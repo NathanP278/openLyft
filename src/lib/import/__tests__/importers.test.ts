@@ -353,4 +353,11 @@ describe('multi-app workout importers', () => {
     expect(parseCsvNumber('2,25')).toBe(2.25);
     expect(parseCsvNumber('1,250')).toBe(1250);
   });
+
+  it('parses "1h 5m" duration in parseHevyText without dropping hours', () => {
+    const text = ['Cardio', '12 Dec 2026, 09:00', '', 'Cycling', 'Set 1: 1h 5m'].join('\n');
+    const preview = detectAndParseImport({ fileName: 'hevy.txt', text }, MOCK_CATALOG);
+    expect(preview.format).toBe('hevy-text');
+    expect(preview.workouts[0].exercises[0].sets[0].durationSec).toBe(3900);
+  });
 });

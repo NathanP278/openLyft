@@ -135,9 +135,13 @@ export function isRoutineTemplateText(text: string): boolean {
   if (!trimmed || trimmed.startsWith('{')) return false;
   // Never match dated logged Hevy workouts ("Set 1: ...")
   if (isHevyText(trimmed)) return false;
-  // Avoid matching tabular CSV headers
+  // Avoid matching tabular CSV/TSV files
   const firstLine = trimmed.split(/\r?\n/)[0] ?? '';
-  if ((firstLine.match(/,/g) ?? []).length >= 3 || (firstLine.match(/;/g) ?? []).length >= 3) {
+  if (
+    firstLine.includes('\t') ||
+    (firstLine.match(/,/g) ?? []).length >= 2 ||
+    (firstLine.match(/;/g) ?? []).length >= 2
+  ) {
     return false;
   }
   return PRESCRIPTION_RE.test(trimmed);

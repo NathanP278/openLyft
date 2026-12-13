@@ -30,6 +30,8 @@ const OPTIONAL_COLUMN_FIELDS: ReadonlyArray<{
   label: string;
 }> = [
   { key: 'workoutName', label: 'Workout Name' },
+  { key: 'startTime', label: 'Start Time' },
+  { key: 'endTime', label: 'End Time' },
   { key: 'duration', label: 'Duration / Seconds' },
   { key: 'distance', label: 'Distance' },
   { key: 'setOrder', label: 'Set Order / Index' },
@@ -43,6 +45,18 @@ const OPTIONAL_COLUMN_FIELDS: ReadonlyArray<{
 ];
 
 export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
+  if (!open) return null;
+  return <ImportWizardSheetInner key="import-wizard-open" onClose={onClose} />;
+}
+
+function escapeSampleCell(cell: string, delimiter: string): string {
+  if (cell.includes(delimiter) || cell.includes('"') || cell.includes('\n') || cell.includes('\r')) {
+    return `"${cell.replace(/"/g, '""')}"`;
+  }
+  return cell;
+}
+
+function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [customExercises, setCustomExercises] = useState<CustomExercise[]>([]);
   const [pasteText, setPasteText] = useState('');
@@ -64,7 +78,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
 
-  const dialogRef = useDialogA11y(open, onClose);
+  const dialogRef = useDialogA11y(true, onClose);
 
   const filteredOptions = useMemo(() => {
     const q = exerciseFilter.trim().toLowerCase();
@@ -85,16 +99,14 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     if (!hasCore) return [];
     try {
       const sampleSnippet = [
-        columnRequest.headers.join(columnRequest.delimiter),
+        columnRequest.headers
+          .map((h) => escapeSampleCell(h, columnRequest.delimiter))
+          .join(columnRequest.delimiter),
         ...columnRequest.sampleRows
           .slice(0, 3)
           .map((row) =>
             row
-              .map((cell) =>
-                cell.includes(columnRequest.delimiter) || cell.includes('"')
-                  ? `"${cell.replace(/"/g, '""')}"`
-                  : cell,
-              )
+              .map((cell) => escapeSampleCell(cell, columnRequest.delimiter))
               .join(columnRequest.delimiter),
           ),
       ].join('\n');
@@ -104,6 +116,8 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
         exercise: string;
         weightKg: number | null;
         reps: number | null;
+        durationSec: number | null;
+        distanceM: number | null;
         type: string;
       }> = [];
       for (const w of parsed.workouts) {
@@ -114,6 +128,8 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
               exercise: ex.sourceName,
               weightKg: s.weightKg ?? null,
               reps: s.reps ?? null,
+              durationSec: s.durationSec ?? null,
+              distanceM: s.distanceM ?? null,
               type: s.phase === 'warmup' ? 'warmup' : s.type,
             });
             if (rows.length >= 3) return rows;
@@ -125,8 +141,6 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
       return [];
     }
   }, [columnRequest, colMap]);
-
-  if (!open) return null;
 
   async function loadAllExercises(): Promise<{ cat: CatalogExercise[]; customs: CustomExercise[] }> {
     const [cat, customs] = await Promise.all([
@@ -495,6 +509,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
                         <th className="px-2.5 py-1.5">Exercise</th>
                         <th className="px-2.5 py-1.5">Weight (kg)</th>
                         <th className="px-2.5 py-1.5">Reps</th>
+                        <th className="px-2.5 py-1.5">Dur / Dist</th>
                         <th className="px-2.5 py-1.5">Type</th>
                       </tr>
                     </thead>
@@ -505,6 +520,9 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
                           <td className="px-2.5 py-1.5 font-medium text-foreground">{row.exercise}</td>
                           <td className="px-2.5 py-1.5">{row.weightKg ?? '—'}</td>
                           <td className="px-2.5 py-1.5">{row.reps ?? '—'}</td>
+                          <td className="px-2.5 py-1.5 text-muted-foreground">
+                            {row.durationSec ? `${row.durationSec}s` : row.distanceM ? `${row.distanceM}m` : '—'}
+                          </td>
                           <td className="px-2.5 py-1.5 capitalize text-muted-foreground">{row.type}</td>
                         </tr>
                       ))}

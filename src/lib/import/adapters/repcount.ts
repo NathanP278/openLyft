@@ -25,7 +25,15 @@ function headerIndex(headers: string[], names: string[]): number {
 
 export function isRepCountCsv(headers: string[]): boolean {
   const h = new Set(headers.map((x) => x.trim().toLowerCase()));
-  if (h.has('exercise_title') || h.has('workout_name') || h.has('workout name')) return false;
+  if (
+    h.has('exercise_title') ||
+    h.has('workout_name') ||
+    h.has('workout name') ||
+    h.has('set index') ||
+    h.has('set_index')
+  ) {
+    return false;
+  }
   return h.has('date') && h.has('exercise') && (h.has('set type') || (h.has('workout') && h.has('category')));
 }
 

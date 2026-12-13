@@ -15,8 +15,12 @@ import type { Routine, RoutineFolder } from '@/types/workout';
 
 async function copyTextWithFallback(text: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall back to textarea copy when clipboard API is denied or insecure
+    }
   }
   const ta = document.createElement('textarea');
   ta.value = text;

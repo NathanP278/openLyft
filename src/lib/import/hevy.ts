@@ -244,23 +244,30 @@ function parseHevyTextSetBody(line: string, body: string): ImportedSet {
     distanceM = Math.round(Number(distM[1].replace(',', '.')));
   }
 
-  // Duration parsing: "01:30", "1h 15m 30s", "1m 30s", "45s"
+  // Duration parsing: "01:30", "1h 15m 30s", "1h 5m", "1m 30s", "45s"
   let durationSec: number | null = null;
   const colonDur = /\b(\d{1,2}:\d{2}(?::\d{2})?)\b/.exec(stripped);
-  const hmsDur = /\b(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!i\b))?\s*(?:(\d+)\s*s)\b/i.exec(stripped);
-  const minsOnlyDur = !distanceM ? /\b(\d+)m\b/i.exec(stripped) : null;
+  const hmsDur = /\b(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!i\b))?\s*(?:(\d+)\s*s)?\b/i.exec(stripped);
   if (colonDur) {
     const sec = parseDurationSeconds(colonDur[1]);
     if (sec > 0) durationSec = sec;
-  } else if (hmsDur && (hmsDur[1] || hmsDur[2] || hmsDur[3])) {
-    const sec =
-      (hmsDur[1] ? Number(hmsDur[1]) * 3600 : 0) +
-      (hmsDur[2] ? Number(hmsDur[2]) * 60 : 0) +
-      (hmsDur[3] ? Number(hmsDur[3]) : 0);
-    if (sec > 0) durationSec = sec;
-  } else if (minsOnlyDur) {
-    const sec = Number(minsOnlyDur[1]) * 60;
-    if (sec > 0) durationSec = sec;
+  } else {
+    const hPart = /\b(\d+)\s*h\b/i.exec(stripped);
+    const mPart = !distanceM ? /\b(\d+)\s*m(?!i\b)\b/i.exec(stripped) : null;
+    const sPart = /\b(\d+)\s*s\b/i.exec(stripped);
+    if (hPart || sPart || (mPart && !/\s+m\b/i.test(stripped))) {
+      const sec =
+        (hPart ? Number(hPart[1]) * 3600 : 0) +
+        (mPart ? Number(mPart[1]) * 60 : 0) +
+        (sPart ? Number(sPart[1]) : 0);
+      if (sec > 0) durationSec = sec;
+    } else if (hmsDur && (hmsDur[1] || hmsDur[3])) {
+      const sec =
+        (hmsDur[1] ? Number(hmsDur[1]) * 3600 : 0) +
+        (hmsDur[2] ? Number(hmsDur[2]) * 60 : 0) +
+        (hmsDur[3] ? Number(hmsDur[3]) : 0);
+      if (sec > 0) durationSec = sec;
+    }
   }
 
   return {

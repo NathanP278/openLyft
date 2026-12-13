@@ -242,4 +242,25 @@ describe('native gym-app CSV adapters', () => {
     const direct = parseOpenLyftCsv(csv);
     expect(direct.workouts).toHaveLength(1);
   });
+
+  it('routes 3-column JEFIT CSV (not hijacked as routine text), parses decimal commas in JEFIT packed logs, and routes Lyfta CSV with Set Type to lyfta-csv', () => {
+    const jefit3Col = [
+      'mydate,ename,logs',
+      '2026-12-10,Barbell Bench Press,"82,5x8, 82,5x6"',
+    ].join('\n');
+    const jefitPreview = detectAndParseImport({ fileName: 'jefit.csv', text: jefit3Col }, CATALOG);
+    expect(jefitPreview.format).toBe('jefit-csv');
+    expect(jefitPreview.workouts[0].exercises[0].sets.map((s) => s.weightKg)).toEqual([82.5, 82.5]);
+    expect(jefitPreview.workouts[0].exercises[0].sets.map((s) => s.reps)).toEqual([8, 6]);
+
+    const lyftaWithSetType = [
+      'Date,Workout,Exercise,Set Index,Set Type,Weight,Reps,RPE,Notes',
+      '2026-12-10 09:00,Upper,Barbell Bench Press,1,Normal,85,6,8,Explosive',
+    ].join('\n');
+    const lyftaPreview = detectAndParseImport(
+      { fileName: 'lyfta.csv', text: lyftaWithSetType },
+      CATALOG,
+    );
+    expect(lyftaPreview.format).toBe('lyfta-csv');
+  });
 });
