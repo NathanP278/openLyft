@@ -25,10 +25,14 @@ function polarPoint(axisIndex: number, ratio: number, radius = RADIUS): { x: num
   };
 }
 
+function safeValue(raw: number | undefined): number {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0;
+}
+
 function buildPolygonPoints(values: Record<RadarAxis, number>, maxVal: number): string {
-  const denom = maxVal > 0 ? maxVal : 1;
+  const denom = Number.isFinite(maxVal) && maxVal > 0 ? maxVal : 1;
   return RADAR_AXES.map((axis, idx) => {
-    const raw = values[axis.key] ?? 0;
+    const raw = safeValue(values[axis.key]);
     const ratio = raw > 0 ? raw / denom : 0;
     const pt = polarPoint(idx, ratio);
     return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
@@ -37,7 +41,7 @@ function buildPolygonPoints(values: Record<RadarAxis, number>, maxVal: number): 
 
 function hasAnyPositive(values: Record<RadarAxis, number> | null | undefined): boolean {
   if (!values) return false;
-  return RADAR_AXES.some((axis) => (values[axis.key] ?? 0) > 0);
+  return RADAR_AXES.some((axis) => safeValue(values[axis.key]) > 0);
 }
 
 export function MuscleRadarChart({
@@ -50,13 +54,13 @@ export function MuscleRadarChart({
   const hasPrevious = hasAnyPositive(previous);
 
   const maxVal = RADAR_AXES.reduce((m, axis) => {
-    const c = Number.isFinite(current[axis.key]) ? current[axis.key] : 0;
-    const p = previous && Number.isFinite(previous[axis.key]) ? previous[axis.key] : 0;
+    const c = safeValue(current[axis.key]);
+    const p = previous ? safeValue(previous[axis.key]) : 0;
     return Math.max(m, c, p);
   }, 0);
 
   const summaryText = RADAR_AXES.map(
-    (axis) => `${axis.label}: ${Math.round((current[axis.key] ?? 0) * 10) / 10} sets`,
+    (axis) => `${axis.label}: ${Math.round(safeValue(current[axis.key]) * 10) / 10} sets`,
   ).join(', ');
 
   return (
@@ -125,7 +129,7 @@ export function MuscleRadarChart({
               strokeLinejoin="round"
             />
             {RADAR_AXES.map((axis, idx) => {
-              const raw = current[axis.key] ?? 0;
+              const raw = safeValue(current[axis.key]);
               if (raw <= 0) return null;
               const pt = polarPoint(idx, raw / maxVal);
               return (

@@ -134,4 +134,45 @@ describe('MuscleRecoveryPanel', () => {
     expect(nextBtn).toBeDisabled();
     expect(screen.getByText('4 / 12 sets')).toBeInTheDocument();
   });
+
+  it('shows years on cross-year date ranges, 0 / N labels for unworked muscles in Volume mode, and Trained today with overdue bar scaling in Untrained mode', async () => {
+    const crossYearNowMs = new Date(2027, 0, 10, 12, 0, 0).getTime(); // 2027-01-10 -> prev week is 2026-12-28 .. 2027-01-03
+    const todaySession: WorkoutSession = {
+      ...SESSIONS[0],
+      id: 'w_today',
+      date: '2027-01-10',
+      startedAt: new Date(2027, 0, 10, 9, 0, 0).getTime(),
+      finishedAt: new Date(2027, 0, 10, 10, 0, 0).getTime(),
+    };
+
+    render(
+      <MuscleRecoveryPanel
+        sessions={[todaySession]}
+        catalogById={CATALOG}
+        weeklyGoals={{ chest: 12, biceps: 8 }}
+        bodyMapSex="male"
+        referenceNowMs={crossYearNowMs}
+      />,
+    );
+
+    // Volume mode: cross-year label + unworked muscle valueLabel
+    fireEvent.click(screen.getByRole('button', { name: /weekly sets/i }));
+    fireEvent.click(screen.getByRole('button', { name: /previous week/i }));
+    expect(screen.getByText('Dec 28, 2026 – Jan 3, 2027')).toBeInTheDocument();
+
+    const bicepsBtn = await screen.findByRole('button', { name: /^Biceps$/i });
+    fireEvent.focus(bicepsBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent('Biceps · 0 / 8 sets');
+
+    // Untrained mode: trained-today copy (never "0d ago") + overdue progress bar styling
+    fireEvent.click(screen.getByRole('button', { name: /^untrained$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /show all 21 muscles/i }));
+    expect(screen.queryByText('0d ago')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Trained today').length).toBeGreaterThanOrEqual(1);
+    const notLoggedCard = screen
+      .getAllByRole('button')
+      .find((btn) => btn.textContent?.includes('Not logged'));
+    expect(notLoggedCard).toBeDefined();
+    expect(notLoggedCard?.querySelector('.bg-violet')).not.toBeNull();
+  });
 });

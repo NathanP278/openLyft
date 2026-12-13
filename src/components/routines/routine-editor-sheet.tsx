@@ -107,6 +107,15 @@ function RoutineEditorSheetInner({
     [muscleLoad],
   );
 
+  const muscleValueLabels = useMemo(() => {
+    const out: Partial<Record<MuscleSlug, string>> = {};
+    for (const [slug, count] of rankedMuscles) {
+      const label = Number.isInteger(count) ? String(count) : count.toFixed(1);
+      out[slug] = `${label} ${count === 1 ? 'set' : 'sets'}`;
+    }
+    return out;
+  }, [rankedMuscles]);
+
   const totalWorkingSets = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0),
     [slots],
@@ -438,6 +447,7 @@ function RoutineEditorSheetInner({
                       size="compact"
                       sex={effectiveBodyMapSex}
                       values={normalizedMapValues}
+                      valueLabels={muscleValueLabels}
                     />
                   </div>
                   <div className="w-full flex flex-wrap justify-center gap-1.5">

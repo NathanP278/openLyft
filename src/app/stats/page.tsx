@@ -189,9 +189,26 @@ function StatsPageContent() {
   );
 }
 
+function StatsPageFallback() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading stats"
+      className="px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 animate-pulse"
+    >
+      <div className="space-y-2">
+        <div className="h-7 w-44 rounded-xl bg-surface-sub/70" />
+        <div className="h-3.5 w-72 rounded-lg bg-surface-sub/50" />
+      </div>
+      <div className="h-10 w-80 max-w-full rounded-full bg-surface-sub/60" />
+      <div className="h-72 w-full rounded-3xl bg-surface-sub/50" />
+    </div>
+  );
+}
+
 export default function StatsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<StatsPageFallback />}>
       <StatsPageContent />
     </Suspense>
   );

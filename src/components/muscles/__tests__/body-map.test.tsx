@@ -23,6 +23,8 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
     const backImg = backSvg?.querySelector('image');
     expect(frontImg?.getAttribute('href')).toBe('/art/body/male-front.webp');
     expect(backImg?.getAttribute('href')).toBe('/art/body/male-back.webp');
+    expect(frontImg?.getAttribute('clip-path')).toBeNull();
+    expect(backImg?.getAttribute('clip-path')).toBeNull();
 
     expect(frontSvg?.querySelector('[data-body-inert="true"]')).not.toBeNull();
     expect(frontSvg?.querySelector('clipPath')).not.toBeNull();
@@ -45,6 +47,7 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
 
     const miniRoot = container.querySelector('[data-testid="body-map"]');
     expect(miniRoot?.getAttribute('data-size')).toBe('mini');
+    expect(miniRoot?.querySelector('.h-9')).not.toBeNull();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
 
     rerender(

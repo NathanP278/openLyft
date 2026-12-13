@@ -137,4 +137,30 @@ describe('MuscleRadarChart', () => {
       expect(poly.getAttribute('points')).not.toContain('NaN');
     }
   });
+
+  it('guards NaN and Infinity values out of aria-label and SVG coordinates', () => {
+    const dirtyCurrent: Record<RadarAxis, number> = {
+      back: Number.NaN,
+      chest: Number.POSITIVE_INFINITY,
+      core: -5,
+      shoulders: 6,
+      arms: Number.NEGATIVE_INFINITY,
+      legs: 4,
+    };
+    const { container } = render(
+      <MuscleRadarChart current={dirtyCurrent} previous={dirtyCurrent} />,
+    );
+    const svg = container.querySelector('svg');
+    const aria = svg?.getAttribute('aria-label') ?? '';
+    expect(aria).not.toContain('NaN');
+    expect(aria).not.toContain('Infinity');
+    expect(aria).toContain('Back: 0 sets');
+    expect(aria).toContain('Chest: 0 sets');
+    expect(aria).toContain('Shoulders: 6 sets');
+    for (const poly of Array.from(container.querySelectorAll('polygon'))) {
+      const pts = poly.getAttribute('points') ?? '';
+      expect(pts).not.toContain('NaN');
+      expect(pts).not.toContain('Infinity');
+    }
+  });
 });

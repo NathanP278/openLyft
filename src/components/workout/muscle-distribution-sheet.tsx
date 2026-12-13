@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { DURATION_EXIT, EASE_EXPRESSIVE, SPRING_SHEET, isTestEnvironment } from '@/lib/motion';
@@ -17,15 +17,14 @@ export interface MuscleDistributionSheetProps {
   onClose: () => void;
 }
 
-export function MuscleDistributionSheet({
-  open,
+function MuscleDistributionSheetContent({
   distribution,
   sex,
   onClose,
-}: MuscleDistributionSheetProps): React.ReactElement | null {
+}: Omit<MuscleDistributionSheetProps, 'open'>): React.ReactElement {
   const titleId = useId();
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleSlug | null>(null);
-  const dialogRef = useDialogA11y(open, onClose);
+  const dialogRef = useDialogA11y(true, onClose);
 
   const valueLabels = useMemo(() => {
     const map: Partial<Record<MuscleSlug, string>> = {};
@@ -35,8 +34,6 @@ export function MuscleDistributionSheet({
     }
     return map;
   }, [distribution.rows]);
-
-  if (!open) return null;
 
   const skipMotion = isTestEnvironment();
   const handleToggleMuscle = (slug: MuscleSlug) => {
@@ -50,6 +47,7 @@ export function MuscleDistributionSheet({
       aria-labelledby={titleId}
       initial={skipMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
+      exit={skipMotion ? undefined : { opacity: 0 }}
       transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={(e) => {
@@ -62,6 +60,7 @@ export function MuscleDistributionSheet({
         tabIndex={-1}
         initial={skipMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={skipMotion ? undefined : { opacity: 0, y: 16, scale: 0.98 }}
         transition={SPRING_SHEET}
         className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-3xl sm:rounded-3xl p-5 overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
@@ -73,7 +72,7 @@ export function MuscleDistributionSheet({
             </h2>
             <p className="text-xs text-muted-foreground tabular-nums">
               {distribution.totalWeightedSets > 0
-                ? `${distribution.totalWeightedSets} weighted sets completed · Primary 1.0 · Secondary 0.5`
+                ? `${distribution.totalWeightedSets} weighted ${distribution.totalWeightedSets === 1 ? 'set' : 'sets'} completed · Primary 1.0 · Secondary 0.5`
                 : 'Live workout breakdown · Primary 1.0 · Secondary 0.5'}
             </p>
           </div>
@@ -111,6 +110,26 @@ export function MuscleDistributionSheet({
         </div>
       </motion.div>
     </motion.div>
+  );
+}
+
+export function MuscleDistributionSheet({
+  open,
+  distribution,
+  sex,
+  onClose,
+}: MuscleDistributionSheetProps): React.ReactElement | null {
+  return (
+    <AnimatePresence>
+      {open ? (
+        <MuscleDistributionSheetContent
+          key="muscle-distribution-sheet"
+          distribution={distribution}
+          sex={sex}
+          onClose={onClose}
+        />
+      ) : null}
+    </AnimatePresence>
   );
 }
 

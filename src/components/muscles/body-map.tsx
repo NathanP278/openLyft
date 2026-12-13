@@ -52,7 +52,7 @@ const ROOT_TOKENS: CSSProperties = {
 } as CSSProperties;
 
 const SIZE_HEIGHT_CLASS: Record<BodyMapSize, string> = {
-  mini: 'h-11',
+  mini: 'h-9',
   compact: 'h-48',
   default: 'h-60',
   hero: 'h-64 sm:h-72',
@@ -239,7 +239,6 @@ function BodyViewSvg({
           width="600"
           height="1200"
           preserveAspectRatio="xMidYMid meet"
-          clipPath={`url(#${clipId})`}
           style={{ filter: 'var(--bm-base-filter)', pointerEvents: 'none' }}
           onError={() => setImgFailed(true)}
         />

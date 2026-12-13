@@ -32,9 +32,10 @@ function shiftLocalIsoDate(dateIso: string, deltaDays: number): string {
   return getTodayIsoDate(next);
 }
 
-function formatShortDate(dateIso: string): string {
-  const [, m, d] = dateIso.split('-').map(Number);
-  return `${SHORT_MONTHS[(m - 1) % 12] ?? ''} ${d}`.trim();
+function formatShortDate(dateIso: string, includeYear = false): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const base = `${SHORT_MONTHS[(m - 1) % 12] ?? ''} ${d}`.trim();
+  return includeYear ? `${base}, ${y}` : base;
 }
 
 export function MuscleRecoveryPanel({
@@ -117,9 +118,15 @@ export function MuscleRecoveryPanel({
   const valueLabels = useMemo(() => {
     const out: Partial<Record<MuscleSlug, string>> = {};
     if (mode === 'volume') {
-      for (const row of weekDistribution.rows) {
-        const setsStr = Number.isInteger(row.sets) ? String(row.sets) : row.sets.toFixed(1);
-        out[row.slug] = row.target ? `${setsStr} / ${row.target} sets` : `${setsStr} sets`;
+      const rowBySlug = new Map(weekDistribution.rows.map((r) => [r.slug, r]));
+      for (const slug of MUSCLES_21) {
+        const row = rowBySlug.get(slug);
+        const sets = row?.sets ?? 0;
+        const target = row?.target ?? mergedWeeklyGoals[slug];
+        const setsStr = Number.isInteger(sets) ? String(sets) : sets.toFixed(1);
+        out[slug] = target
+          ? `${setsStr} / ${target} sets`
+          : `${setsStr} ${sets === 1 ? 'set' : 'sets'}`;
       }
       return out;
     }
@@ -137,7 +144,7 @@ export function MuscleRecoveryPanel({
       }
     }
     return out;
-  }, [mode, weekDistribution.rows, recoveryMap]);
+  }, [mode, weekDistribution.rows, mergedWeeklyGoals, recoveryMap]);
 
   const ranked = useMemo(() => {
     return MUSCLES_21.map((slug) => recoveryMap[slug])
@@ -153,10 +160,13 @@ export function MuscleRecoveryPanel({
     setSelectedMuscle((prev) => (prev === slug ? null : slug));
   };
 
+  const spansYearBoundary =
+    windowStartIso.slice(0, 4) !== windowEndIso.slice(0, 4) ||
+    windowEndIso.slice(0, 4) !== todayIso.slice(0, 4);
   const weekLabel =
     weekOffset === 0
       ? 'Last 7 days'
-      : `${formatShortDate(windowStartIso)} – ${formatShortDate(windowEndIso)}`;
+      : `${formatShortDate(windowStartIso, spansYearBoundary)} – ${formatShortDate(windowEndIso, spansYearBoundary)}`;
 
   return (
     <div className="space-y-5">
@@ -252,18 +262,38 @@ export function MuscleRecoveryPanel({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
                 const isSelected = selectedMuscle === item.slug;
+                const overdueRatio =
+                  item.daysSinceTrained === null
+                    ? 1
+                    : Math.min(1, item.daysSinceTrained / 10);
                 const statusColor =
-                  item.status === 'ready'
-                    ? 'text-emerald'
-                    : item.status === 'recovering'
-                      ? 'text-amber'
-                      : 'text-coral';
+                  mode === 'untrained'
+                    ? overdueRatio >= 0.6
+                      ? 'text-violet'
+                      : overdueRatio > 0
+                        ? 'text-amber'
+                        : 'text-emerald'
+                    : item.status === 'ready'
+                      ? 'text-emerald'
+                      : item.status === 'recovering'
+                        ? 'text-amber'
+                        : 'text-coral';
                 const barColor =
-                  item.status === 'ready'
-                    ? 'bg-emerald'
-                    : item.status === 'recovering'
-                      ? 'bg-amber'
-                      : 'bg-coral';
+                  mode === 'untrained'
+                    ? overdueRatio >= 0.6
+                      ? 'bg-violet'
+                      : overdueRatio > 0
+                        ? 'bg-amber'
+                        : 'bg-emerald'
+                    : item.status === 'ready'
+                      ? 'bg-emerald'
+                      : item.status === 'recovering'
+                        ? 'bg-amber'
+                        : 'bg-coral';
+                const barScale =
+                  mode === 'untrained'
+                    ? overdueRatio
+                    : Math.max(0, Math.min(1, item.readinessPct / 100));
                 return (
                   <button
                     key={item.slug}
@@ -284,7 +314,9 @@ export function MuscleRecoveryPanel({
                         {mode === 'untrained'
                           ? item.daysSinceTrained === null
                             ? 'Not logged'
-                            : `${item.daysSinceTrained}d ago`
+                            : item.daysSinceTrained === 0
+                              ? 'Trained today'
+                              : `${item.daysSinceTrained}d ago`
                           : `${item.readinessPct}% ready${item.hoursToReady > 0 ? ` · ${item.hoursToReady}h` : ''}`}
                       </span>
                     </div>
@@ -292,7 +324,7 @@ export function MuscleRecoveryPanel({
                       <div
                         className={`h-full rounded-full transition-transform duration-300 origin-left motion-reduce:transition-none ${barColor}`}
                         style={{
-                          transform: `scaleX(${Math.max(0, Math.min(1, item.readinessPct / 100))})`,
+                          transform: `scaleX(${barScale})`,
                         }}
                       />
                     </div>

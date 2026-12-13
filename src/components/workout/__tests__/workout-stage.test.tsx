@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WorkoutStage } from '@/components/workout/workout-stage';
+import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
 import { PocketLock } from '@/components/workout/pocket-lock';
 import { RestBar } from '@/components/workout/rest-bar';
 import { useTimerStore } from '@/lib/pwa/timer-store';
@@ -259,5 +260,35 @@ describe('WorkoutStage & PocketLock integration', () => {
     expect(dialog).toHaveTextContent('1');
     expect(dialog).toHaveTextContent('Triceps');
     expect(dialog).toHaveTextContent('0.5');
+  });
+
+  it('uses singular weighted set copy and resets selected muscle when MuscleDistributionSheet closes and reopens', async () => {
+    const onClose = vi.fn();
+    const singleDist = {
+      rows: [{ slug: 'chest' as const, label: 'Chest', sets: 1, normalized: 1 }],
+      mapValues: { chest: 1 },
+      totalWeightedSets: 1,
+      radarGroups: { back: 0, chest: 1, core: 0, shoulders: 0, arms: 0, legs: 0 },
+    };
+
+    const { rerender } = render(
+      <MuscleDistributionSheet open distribution={singleDist} sex="male" onClose={onClose} />,
+    );
+
+    expect(screen.getByText(/1 weighted set completed/i)).toBeInTheDocument();
+
+    const chestRow = screen.getByRole('button', { name: /chest.*1/i });
+    fireEvent.click(chestRow);
+    expect(chestRow).toHaveAttribute('aria-pressed', 'true');
+
+    rerender(
+      <MuscleDistributionSheet open={false} distribution={singleDist} sex="male" onClose={onClose} />,
+    );
+    rerender(
+      <MuscleDistributionSheet open distribution={singleDist} sex="male" onClose={onClose} />,
+    );
+
+    const chestRowReopened = screen.getByRole('button', { name: /chest.*1/i });
+    expect(chestRowReopened).toHaveAttribute('aria-pressed', 'false');
   });
 });

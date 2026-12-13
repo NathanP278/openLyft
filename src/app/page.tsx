@@ -380,7 +380,7 @@ export default function HomePage() {
             <h2 className="text-base font-bold text-foreground">Last 7 Days</h2>
             <p className="text-xs text-muted-foreground tabular-nums">
               {last7Sessions.length > 0
-                ? `${last7Sessions.length} ${last7Sessions.length === 1 ? 'session' : 'sessions'} · ${last7Distribution.totalWeightedSets} weighted sets`
+                ? `${last7Sessions.length} ${last7Sessions.length === 1 ? 'session' : 'sessions'} · ${last7Distribution.totalWeightedSets} weighted ${last7Distribution.totalWeightedSets === 1 ? 'set' : 'sets'}`
                 : 'Log a workout to light up your 7-day muscle graph'}
             </p>
           </div>
