@@ -225,4 +225,39 @@ describe('WorkoutStage & PocketLock integration', () => {
     expect(useTimerStore.getState().mode).toBe('rest');
     expect(useTimerStore.getState().endsAt).toBe(restEndsBefore);
   });
+
+  it('opens live MuscleDistributionSheet from header mini BodyMap and updates after completing a working set', async () => {
+    render(<WorkoutStage />);
+
+    const muscleBtn = await screen.findByRole('button', { name: /muscle distribution/i });
+    expect(muscleBtn.querySelector('[data-size="mini"]')).not.toBeNull();
+    fireEvent.click(muscleBtn);
+
+    expect(
+      await screen.findByText('Complete your first working set to see live muscle distribution.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /close muscle distribution/i }));
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Complete your first working set to see live muscle distribution.'),
+      ).not.toBeInTheDocument();
+    });
+
+    // Complete Set 1 of Barbell Bench Press (primary: chest 1.0, secondary: triceps 0.5)
+    const checkSet1 = await screen.findByRole('button', { name: /complete set 1/i });
+    fireEvent.click(checkSet1);
+
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets[0].done).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /muscle distribution/i }));
+    const dialog = await screen.findByRole('dialog', { name: /muscle distribution/i });
+    expect(dialog).toHaveTextContent('Chest');
+    expect(dialog).toHaveTextContent('1');
+    expect(dialog).toHaveTextContent('Triceps');
+    expect(dialog).toHaveTextContent('0.5');
+  });
 });

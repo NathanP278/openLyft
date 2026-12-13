@@ -33,6 +33,8 @@ import { PocketLock } from '@/components/workout/pocket-lock';
 import { FinishSheet } from '@/components/workout/finish-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
+import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import {
   appendExerciseToDraft,
   appendSetToExercise,
@@ -68,6 +70,7 @@ export function WorkoutStage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
+  const [muscleSheetOpen, setMuscleSheetOpen] = useState(false);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
 
   const draftQuery = useLiveQuery(
@@ -260,6 +263,11 @@ export function WorkoutStage() {
     [draft, unit],
   );
 
+  const liveDistribution = useMemo(
+    () => computeMuscleSetDistribution(draft?.exercises ?? [], catalogById),
+    [draft?.exercises, catalogById],
+  );
+
   if (isDraftLoading) {
     return (
       <div className="px-3 sm:px-6 py-6 max-w-2xl mx-auto w-full space-y-4" aria-busy="true">
@@ -302,6 +310,9 @@ export function WorkoutStage() {
         workingSets={liveWorkingSets}
         volumeKg={liveVolumeKg}
         unit={unit}
+        muscleValues={liveDistribution.mapValues}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        onOpenMuscleDistribution={() => setMuscleSheetOpen(true)}
         onMinimize={() => router.push('/')}
         onTogglePause={() => void mutateDraft((cur) => togglePauseDraft(cur))}
         onOpenPocketLock={() => setPocketLockOpen(true)}
@@ -484,6 +495,13 @@ export function WorkoutStage() {
         effortScale={effortScale}
         bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setInspectExerciseId(null)}
+      />
+
+      <MuscleDistributionSheet
+        open={muscleSheetOpen}
+        distribution={liveDistribution}
+        sex={effectiveSettings.bodyMapSex}
+        onClose={() => setMuscleSheetOpen(false)}
       />
     </div>
   );

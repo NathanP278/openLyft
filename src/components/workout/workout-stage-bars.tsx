@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown, Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { formatWeight, type WeightUnit } from '@/lib/units';
+import { BodyMap } from '@/components/muscles/body-map';
+import type { MuscleSlug } from '@/types/exercise';
 
 export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle: () => void }) {
   return (
@@ -49,6 +51,9 @@ export function WorkoutStageHeader({
   workingSets,
   volumeKg,
   unit,
+  muscleValues,
+  bodyMapSex = 'male',
+  onOpenMuscleDistribution,
   onMinimize,
   onTogglePause,
   onOpenPocketLock,
@@ -60,6 +65,9 @@ export function WorkoutStageHeader({
   workingSets: number;
   volumeKg: number;
   unit: WeightUnit;
+  muscleValues?: Partial<Record<MuscleSlug, number>>;
+  bodyMapSex?: 'male' | 'female';
+  onOpenMuscleDistribution?: () => void;
   onMinimize?: () => void;
   onTogglePause: () => void;
   onOpenPocketLock: () => void;
@@ -88,6 +96,22 @@ export function WorkoutStageHeader({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
+        {onOpenMuscleDistribution ? (
+          <button
+            type="button"
+            onClick={onOpenMuscleDistribution}
+            aria-label="Muscle distribution"
+            title="Live muscle distribution"
+            className="touch-target h-11 px-2 rounded-2xl liquid-pill-glass inline-flex items-center justify-center shrink-0"
+          >
+            <BodyMap
+              mode="volume"
+              size="mini"
+              sex={bodyMapSex}
+              values={muscleValues ?? {}}
+            />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onTogglePause}
