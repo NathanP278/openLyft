@@ -10,10 +10,13 @@ import {
   saveColumnPreset,
 } from '@/lib/import/column-mapper';
 import { commitImportPreview, inspectImportInput } from '@/lib/import/commit-import';
+import { commitRoutineImport } from '@/lib/import/routine-import';
 import type {
   ColumnMapping,
   ColumnMappingRequest,
+  ExerciseMatchCandidate,
   ImportPreview,
+  RoutineImportPreview,
 } from '@/lib/import/types';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 
@@ -44,6 +47,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   const [customExercises, setCustomExercises] = useState<CustomExercise[]>([]);
   const [pasteText, setPasteText] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [routinePreview, setRoutinePreview] = useState<RoutineImportPreview | null>(null);
   const [columnRequest, setColumnRequest] = useState<ColumnMappingRequest | null>(null);
   const [colMap, setColMap] = useState<ColumnMapping>({
     date: '',
@@ -134,16 +138,28 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
     return { cat, customs };
   }
 
-  function enterExercisePreview(nextPreview: ImportPreview) {
+  function seedExerciseMappings(matches: ExerciseMatchCandidate[]) {
     const initialMappings: Record<string, string | 'custom'> = {};
-    for (const m of nextPreview.exerciseMatches) {
+    for (const m of matches) {
       initialMappings[m.sourceKey] = m.matchedExerciseId ?? 'custom';
     }
     setMappings(initialMappings);
     setExplicitOverrides({});
     setExerciseFilter('');
+  }
+
+  function enterExercisePreview(nextPreview: ImportPreview) {
+    seedExerciseMappings(nextPreview.exerciseMatches);
     setColumnRequest(null);
+    setRoutinePreview(null);
     setPreview(nextPreview);
+  }
+
+  function enterRoutinePreview(nextRoutinePreview: RoutineImportPreview) {
+    seedExerciseMappings(nextRoutinePreview.exerciseMatches);
+    setColumnRequest(null);
+    setPreview(null);
+    setRoutinePreview(nextRoutinePreview);
   }
 
   async function runParse(input: { fileName: string; text?: string; bytes?: Uint8Array }) {
@@ -186,10 +202,11 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
         enterExercisePreview(inspected.preview);
         return;
       }
-      setError('Routine import preview is not enabled yet.');
+      enterRoutinePreview(inspected.preview);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not parse file.');
       setPreview(null);
+      setRoutinePreview(null);
       setColumnRequest(null);
     } finally {
       setBusy(false);
@@ -251,6 +268,24 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
   }
 
   async function handleCommit() {
+    if (routinePreview) {
+      setBusy(true);
+      setError(null);
+      try {
+        const res = await commitRoutineImport(routinePreview, explicitOverrides, catalog);
+        setSummary(
+          `Imported ${res.importedRoutines} routine(s) (${res.mergedFolders} folder(s) merged, ${res.createdFolders} created).`,
+        );
+        setRoutinePreview(null);
+        setPasteText('');
+        setExplicitOverrides({});
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to commit routine import.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!preview) return;
     setBusy(true);
     setError(null);
@@ -268,6 +303,8 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
       setBusy(false);
     }
   }
+
+  const activeMatches = preview?.exerciseMatches ?? routinePreview?.exerciseMatches ?? null;
 
   return (
     <div
@@ -304,7 +341,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
           custom CSV/TSV via column mapping. Nothing is saved until you confirm.
         </p>
 
-        {!preview && !columnRequest ? (
+        {!preview && !routinePreview && !columnRequest ? (
           <div className="space-y-3">
             <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border-focus/60 p-6 cursor-pointer hover:bg-surface-sub/40 transition-colors">
               <FileUp className="h-6 w-6 text-cobalt" aria-hidden="true" />
@@ -516,14 +553,23 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
               </button>
             </div>
           </div>
-        ) : preview ? (
+        ) : activeMatches ? (
           <div className="space-y-4">
             <div className="rounded-2xl bg-surface-sub/60 p-3 text-xs space-y-1">
-              <div className="font-semibold text-foreground">Detected format: {preview.format}</div>
-              <div className="text-muted-foreground">
-                {preview.workouts.length} workout(s) · {preview.weights.length} weigh-in(s) ·{' '}
-                {preview.matchedCount} matched / {preview.unmatchedCount} unmatched exercises
+              <div className="font-semibold text-foreground">
+                Detected format: {preview ? preview.format : routinePreview?.format}
               </div>
+              {preview ? (
+                <div className="text-muted-foreground">
+                  {preview.workouts.length} workout(s) · {preview.weights.length} weigh-in(s) ·{' '}
+                  {preview.matchedCount} matched / {preview.unmatchedCount} unmatched exercises
+                </div>
+              ) : routinePreview ? (
+                <div className="text-muted-foreground">
+                  {routinePreview.routines.length} routine(s) · {routinePreview.folders.length}{' '}
+                  folder(s) · {routinePreview.exerciseMatches.length} exercise(s)
+                </div>
+              ) : null}
             </div>
 
             <div className="relative">
@@ -539,7 +585,7 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
             </div>
 
             <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {preview.exerciseMatches.map((m) => {
+              {activeMatches.map((m) => {
                 const selectedVal = mappings[m.sourceKey] ?? 'custom';
                 const pinnedIds = new Set<string>();
                 if (m.matchedExerciseId) pinnedIds.add(m.matchedExerciseId);
@@ -596,7 +642,10 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPreview(null)}
+                onClick={() => {
+                  setPreview(null);
+                  setRoutinePreview(null);
+                }}
                 className="touch-target rounded-full liquid-pill-glass px-4 py-2 text-xs font-medium text-foreground"
               >
                 Back
@@ -608,7 +657,11 @@ export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
                 className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-primary px-4 py-2 text-xs font-semibold disabled:opacity-45"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                {busy ? 'Importing…' : `Import ${preview.workouts.length} Workout(s)`}
+                {busy
+                  ? 'Importing…'
+                  : routinePreview
+                    ? `Import ${routinePreview.routines.length} Routine(s)`
+                    : `Import ${preview?.workouts.length ?? 0} Workout(s)`}
               </button>
             </div>
           </div>

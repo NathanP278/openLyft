@@ -147,7 +147,7 @@ export interface ImportedRoutineSlot {
   targetRir?: number | null;
   restSec?: number | null;
   supersetGroupId?: string | null;
-  supersetMode?: 'superset' | 'giant' | 'circuit' | null;
+  supersetMode?: 'superset' | 'jump' | null;
   note?: string | null;
 }
 

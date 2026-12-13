@@ -10,12 +10,14 @@ import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
 import { RoutineList } from '@/components/routines/routine-list';
 import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ScheduleSwitcher } from '@/components/routines/schedule-switcher';
+import { ImportWizardSheet } from '@/components/settings/import-wizard-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import type { Routine } from '@/types/workout';
 
 export default function RoutinesPage() {
   const router = useRouter();
   const [editorOpen, setEditorOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [pendingRoutine, setPendingRoutine] = useState<Routine | null>(null);
 
@@ -85,8 +87,10 @@ export default function RoutinesPage() {
       <RoutineList
         routines={routines ?? []}
         folders={folders ?? []}
+        weightUnit={effectiveSettings.weightUnit}
         onStartRoutine={(r) => void handleStartRoutine(r)}
         onEditRoutine={handleEditRoutine}
+        onOpenImportWizard={() => setImportOpen(true)}
       />
 
       <RoutineEditorSheet
@@ -95,6 +99,8 @@ export default function RoutinesPage() {
         bodyMapSex={effectiveSettings.bodyMapSex}
         onClose={() => setEditorOpen(false)}
       />
+
+      <ImportWizardSheet open={importOpen} onClose={() => setImportOpen(false)} />
 
       <ActiveSessionConflictDialog
         open={Boolean(pendingRoutine)}

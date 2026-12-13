@@ -95,10 +95,10 @@ export function parseOpenLyftCsv(text: string): RawImportParseResult {
         ? 'drop'
         : typeRaw === 'failure'
           ? 'failure'
-          : typeRaw === 'myorep'
-            ? 'myorep'
-            : typeRaw === 'rest_pause'
-              ? 'rest_pause'
+          : typeRaw === 'restpause' || typeRaw === 'rest_pause'
+            ? 'restPause'
+            : typeRaw === 'cluster'
+              ? 'cluster'
               : 'normal';
 
     const unit = get(r, 'unit').toLowerCase();

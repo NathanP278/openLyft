@@ -212,4 +212,55 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Edit Routine' })).toBeInTheDocument();
   });
+
+  it('exports/shares a routine as Hevy-style text or JSON from RoutineEditorSheet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-routine');
+
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-share-1',
+          name: 'Push A',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 4,
+              repsMin: 6,
+              repsMax: 8,
+              restSec: 120,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /export or share routine/i }));
+    fireEvent.click(screen.getByRole('button', { name: /copy hevy text/i }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0][0]).toContain('Push A');
+    expect(writeText.mock.calls[0][0]).toContain('Barbell Bench Press');
+
+    fireEvent.click(screen.getByRole('button', { name: /export or share routine/i }));
+    fireEvent.click(screen.getByRole('button', { name: /download json/i }));
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:test-routine');
+  });
 });

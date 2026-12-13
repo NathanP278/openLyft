@@ -6,13 +6,20 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
+  Download,
   Minus,
   Plus,
+  Share2,
   SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
+import {
+  exportRoutineAsHevyText,
+  exportRoutinesJson,
+} from '@/lib/export/routine-export';
 import { loadExerciseCatalog, prefetchRoutineArt } from '@/lib/exercises/catalog-client';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
@@ -55,6 +62,8 @@ function RoutineEditorSheetInner({
   const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
   const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
@@ -156,6 +165,53 @@ function RoutineEditorSheetInner({
     });
   };
 
+  const buildRoutineSnapshot = (): Routine => {
+    const now = Date.now();
+    return {
+      id: initialRoutine?.id ?? generateId('rtn'),
+      name: name.trim() || 'Untitled Routine',
+      folderId: initialRoutine?.folderId ?? null,
+      order: initialRoutine?.order ?? 0,
+      note: initialRoutine?.note ?? null,
+      slots,
+      createdAt: initialRoutine?.createdAt ?? now,
+      updatedAt: now,
+    };
+  };
+
+  const handleCopyHevyText = async () => {
+    const text = exportRoutineAsHevyText(buildRoutineSnapshot(), catalogById, unit);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand?.('copy');
+      document.body.removeChild(ta);
+    }
+    setShareMenuOpen(false);
+    setShareStatus('Copied Hevy-style routine text.');
+  };
+
+  const handleDownloadJson = () => {
+    const snap = buildRoutineSnapshot();
+    const json = exportRoutinesJson([snap], []);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = snap.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'routine';
+    a.download = `openlyft-routine-${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setShareMenuOpen(false);
+    setShareStatus('Downloaded routine JSON.');
+  };
+
   const handleSave = async () => {
     const now = Date.now();
     const existingCount = await db.routines.count();
@@ -213,6 +269,37 @@ function RoutineEditorSheetInner({
               placeholder="Routine name (e.g. Push A)"
               className="liquid-input-well flex-1 px-3.5 py-2 rounded-xl text-base font-semibold text-foreground"
             />
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Export or share routine"
+                aria-expanded={shareMenuOpen}
+                onClick={() => setShareMenuOpen((v) => !v)}
+                className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+              >
+                <Share2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+              {shareMenuOpen ? (
+                <div className="absolute right-0 top-11 z-20 min-w-[168px] surface-elevated-sheet rounded-2xl p-1.5 shadow-lg space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHevyText()}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                    <span>Copy Hevy Text</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadJson}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                    <span>Download JSON</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <button
               type="button"
               onClick={handleSave}
@@ -231,6 +318,9 @@ function RoutineEditorSheetInner({
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+            {shareStatus ? (
+              <p className="text-xs text-cobalt font-medium">{shareStatus}</p>
+            ) : null}
             {/* Exercises first */}
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">

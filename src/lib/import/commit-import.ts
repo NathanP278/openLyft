@@ -653,7 +653,14 @@ export async function commitImportPreview(
         completedAt: iw.finishedAt || iw.startedAt,
         rir: s.rir ?? null,
         note: s.note ?? null,
-        ...(s.sides ? { sides: s.sides } : {}),
+        ...(s.sides
+          ? {
+              sides: {
+                L: s.sides.L ?? { done: false },
+                R: s.sides.R ?? { done: false },
+              },
+            }
+          : {}),
         ...(s.drops && s.drops.length > 0 ? { drops: s.drops } : {}),
       }));
       return {

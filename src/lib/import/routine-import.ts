@@ -107,7 +107,7 @@ export function parseOpenLyftRoutinesJson(text: string): {
         restSec: typeof s.restSec === 'number' ? Math.round(s.restSec) : 90,
         supersetGroupId: typeof s.supersetGroupId === 'string' ? s.supersetGroupId : null,
         supersetMode:
-          s.supersetMode === 'superset' || s.supersetMode === 'giant' || s.supersetMode === 'circuit'
+          s.supersetMode === 'superset' || s.supersetMode === 'jump'
             ? s.supersetMode
             : null,
         note: typeof s.note === 'string' ? s.note : null,

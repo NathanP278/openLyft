@@ -1,26 +1,65 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Copy, Edit3, Play, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Edit3, FileUp, Play, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
+import {
+  exportRoutineAsHevyText,
+  exportRoutinesJson,
+} from '@/lib/export/routine-export';
 import { STARTER_PROGRAMS, installStarterProgram } from '@/lib/routines/starters';
 import { useUiStore } from '@/stores/ui-store';
+import type { WeightUnit } from '@/lib/units';
+import type { CatalogExercise } from '@/types/exercise';
 import type { Routine, RoutineFolder } from '@/types/workout';
+
+async function copyTextWithFallback(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand?.('copy');
+  document.body.removeChild(ta);
+}
+
+function downloadJsonFile(json: string, filename: string): void {
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export interface RoutineListProps {
   routines: Routine[];
   folders: RoutineFolder[];
+  weightUnit?: WeightUnit;
+  catalogById?: Map<string, CatalogExercise>;
   onStartRoutine: (routine: Routine) => void;
   onEditRoutine: (routine: Routine) => void;
+  onOpenImportWizard?: () => void;
 }
 
 export function RoutineList({
   routines,
   folders,
+  weightUnit = 'kg',
+  catalogById = new Map(),
   onStartRoutine,
   onEditRoutine,
+  onOpenImportWizard,
 }: RoutineListProps) {
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const [shareOpenId, setShareOpenId] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
 
   const handleDuplicate = async (routine: Routine) => {
     const now = Date.now();
@@ -82,15 +121,48 @@ export function RoutineList({
     }
   };
 
+  const handleCopyRoutineText = async (routine: Routine) => {
+    const text = exportRoutineAsHevyText(routine, catalogById, weightUnit);
+    await copyTextWithFallback(text);
+    setShareOpenId(null);
+    setShareNotice(`Copied "${routine.name}" as Hevy-style routine text.`);
+  };
+
+  const handleDownloadRoutineJson = (routine: Routine) => {
+    const matchingFolder = routine.folderId
+      ? folders.filter((f) => f.id === routine.folderId)
+      : [];
+    const json = exportRoutinesJson([routine], matchingFolder);
+    const slug = routine.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'routine';
+    downloadJsonFile(json, `openlyft-routine-${slug}.json`);
+    setShareOpenId(null);
+    setShareNotice(`Downloaded "${routine.name}" JSON.`);
+  };
+
   const folderNameById = new Map(folders.map((f) => [f.id, f.name]));
   const installedFolderNames = new Set(folders.map((f) => f.name));
 
   return (
     <div className="space-y-6">
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">
-          My Routines ({routines.length})
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">
+            My Routines ({routines.length})
+          </h2>
+          {onOpenImportWizard ? (
+            <button
+              type="button"
+              onClick={onOpenImportWizard}
+              className="touch-target inline-flex items-center gap-1.5 rounded-full liquid-pill-glass px-3.5 py-1.5 text-xs font-medium text-foreground"
+            >
+              <FileUp className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+              <span>Import Routine</span>
+            </button>
+          ) : null}
+        </div>
+        {shareNotice ? (
+          <p className="text-xs text-cobalt font-medium">{shareNotice}</p>
+        ) : null}
 
         {routines.length === 0 ? (
           <div className="surface-glass-card rounded-3xl p-6 text-center space-y-2">
@@ -140,7 +212,38 @@ export function RoutineList({
                       <span>Start</span>
                     </button>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShareOpenId((prev) => (prev === routine.id ? null : routine.id))
+                        }
+                        aria-label={`Export or share ${routine.name}`}
+                        aria-expanded={shareOpenId === routine.id}
+                        className="touch-target w-9 h-9 rounded-full liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                      >
+                        <Share2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      {shareOpenId === routine.id ? (
+                        <div className="absolute right-0 bottom-11 z-20 min-w-[168px] surface-elevated-sheet rounded-2xl p-1.5 shadow-lg space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyRoutineText(routine)}
+                            className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                            <span>Copy Hevy Text</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadRoutineJson(routine)}
+                            className="w-full text-left px-3 py-2 rounded-xl hover:bg-surface-sub text-xs font-medium text-foreground inline-flex items-center gap-2"
+                          >
+                            <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                            <span>Download JSON</span>
+                          </button>
+                        </div>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => onEditRoutine(routine)}

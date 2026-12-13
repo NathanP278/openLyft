@@ -253,4 +253,35 @@ describe('/settings page integration', () => {
     expect(persisted?.suiteBridge.syncWeight).toBe(false);
     expect(persisted?.suiteBridge.pushTrainingDays).toBe(false);
   });
+
+  it('renders BackupPanel Export Workouts format selector, disables kg/lb toggle on JSON Backup, keeps Weigh-Ins CSV separate, and offers Export Routines', async () => {
+    render(<SettingsPage />);
+
+    const formatSelect = (await screen.findByLabelText(/export workout format/i)) as HTMLSelectElement;
+    const optionLabels = Array.from(formatSelect.options).map((o) => o.textContent);
+    expect(optionLabels).toEqual([
+      'Hevy CSV',
+      'Strong CSV',
+      'FitNotes CSV',
+      'OpenLyft CSV',
+      'JSON Backup',
+      'Garmin .FIT (Latest)',
+    ]);
+
+    const unitGroup = screen.getByRole('group', { name: /export weight unit/i });
+    const kgBtn = within(unitGroup).getByRole('button', { name: /^kg$/i });
+    const lbBtn = within(unitGroup).getByRole('button', { name: /^lb$/i });
+    expect(kgBtn).not.toBeDisabled();
+    expect(lbBtn).not.toBeDisabled();
+
+    // Selecting JSON Backup disables kg/lb toggle
+    fireEvent.change(formatSelect, { target: { value: 'json-backup' } });
+    expect(kgBtn).toBeDisabled();
+    expect(lbBtn).toBeDisabled();
+
+    // Weigh-Ins CSV remains a separate button, and Export Routines offers JSON & Shareable Text
+    expect(screen.getByRole('button', { name: /weigh-ins csv/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /routines json/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /shareable text/i })).toBeInTheDocument();
+  });
 });

@@ -32,14 +32,14 @@ const MUSCLE_TO_FITNOTES_CATEGORY: Record<MuscleSlug, string> = {
   forearm: 'Forearms',
   abs: 'Abs',
   obliques: 'Abs',
+  serratus: 'Abs',
   quadriceps: 'Legs',
   hamstring: 'Legs',
   gluteal: 'Legs',
   calves: 'Legs',
   adductors: 'Legs',
-  abductors: 'Legs',
   'hip-flexors': 'Legs',
-  neck: 'Neck',
+  tibialis: 'Legs',
 };
 
 function csvRow(fields: Array<string | number | null | undefined>): string {
