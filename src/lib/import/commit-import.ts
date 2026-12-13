@@ -21,6 +21,13 @@ import { isFitNotesCsv, parseFitNotesCsv, parseFitNotesSqlite } from './fitnotes
 import { isGymManeJson, parseGymManeJson } from './gymmane';
 import { isHevyCsv, isHevyText, parseHevyCsv, parseHevyText } from './hevy';
 import { isOpenGymJson, parseOpenGymJson } from './opengym';
+import {
+  buildRoutineImportPreview,
+  isOpenLyftRoutinesJson,
+  isRoutineTemplateText,
+  parseOpenLyftRoutinesJson,
+  parseRoutineTemplateText,
+} from './routine-import';
 import { looksLikeSqlite } from './sqlite-reader';
 import { isStrongCsv, parseStrongCsv } from './strong';
 import {
@@ -158,6 +165,18 @@ export function inspectImportInput(
   }
 
   if (trimmed.startsWith('{')) {
+    if (isOpenLyftRoutinesJson(trimmed)) {
+      const parsedRoutines = parseOpenLyftRoutinesJson(trimmed);
+      return {
+        kind: 'routine',
+        preview: buildRoutineImportPreview(
+          'openlyft-routines',
+          parsedRoutines,
+          catalog,
+          existingCustom,
+        ),
+      };
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(trimmed);
@@ -184,6 +203,21 @@ export function inspectImportInput(
       kind: 'workout',
       preview: buildWorkoutPreview(parseHevyText(trimmed), catalog, existingCustom),
     };
+  }
+
+  if (isRoutineTemplateText(trimmed)) {
+    const parsedRoutines = parseRoutineTemplateText(trimmed);
+    if (parsedRoutines.routines.length > 0) {
+      return {
+        kind: 'routine',
+        preview: buildRoutineImportPreview(
+          'hevy-routine-text',
+          parsedRoutines,
+          catalog,
+          existingCustom,
+        ),
+      };
+    }
   }
 
   const rows = parseCsvRows(trimmed);
