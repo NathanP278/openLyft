@@ -20,7 +20,14 @@ function findCol(headers: string[], matcher: (h: string) => boolean): number {
 
 export function isFitNotesCsv(headers: string[]): boolean {
   const h = new Set(headers.map((x) => x.trim().toLowerCase()));
-  return h.has('date') && h.has('exercise') && h.has('category') && h.has('reps');
+  return (
+    h.has('date') &&
+    h.has('exercise') &&
+    h.has('category') &&
+    h.has('reps') &&
+    !h.has('workout') &&
+    !h.has('set type')
+  );
 }
 
 export function parseFitNotesCsv(text: string): RawImportParseResult {

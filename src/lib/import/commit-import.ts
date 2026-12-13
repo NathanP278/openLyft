@@ -4,6 +4,12 @@ import { materializeTrainingDay } from '@/lib/workout/training-days';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 import type { WorkoutExercise, WorkoutSession, WorkoutSet } from '@/types/workout';
 import type { WeightLogEntry } from '@/types/suite';
+import { isAlphaProgressionCsv, parseAlphaProgressionCsv } from './adapters/alpha-progression';
+import { isJefitCsv, parseJefitCsv } from './adapters/jefit';
+import { isLyftaCsv, parseLyftaCsv } from './adapters/lyfta';
+import { isOpenLyftCsv, parseOpenLyftCsv } from './adapters/openlyft-csv';
+import { isRepCountCsv, parseRepCountCsv } from './adapters/repcount';
+import { isStrengthLogCsv, parseStrengthLogCsv } from './adapters/strengthlog';
 import {
   buildExerciseMatches,
   buildSourceKey,
@@ -128,8 +134,14 @@ export function detectAndParseImport(
     } else {
       const rows = parseCsvRows(trimmed);
       const headers = rows[0] ?? [];
-      if (isHevyCsv(headers)) rawResult = parseHevyCsv(trimmed);
+      if (isOpenLyftCsv(headers)) rawResult = parseOpenLyftCsv(trimmed);
+      else if (isHevyCsv(headers)) rawResult = parseHevyCsv(trimmed);
       else if (isStrongCsv(headers)) rawResult = parseStrongCsv(trimmed, input.fileName);
+      else if (isAlphaProgressionCsv(headers)) rawResult = parseAlphaProgressionCsv(trimmed);
+      else if (isRepCountCsv(headers)) rawResult = parseRepCountCsv(trimmed);
+      else if (isStrengthLogCsv(headers)) rawResult = parseStrengthLogCsv(trimmed);
+      else if (isLyftaCsv(headers)) rawResult = parseLyftaCsv(trimmed);
+      else if (isJefitCsv(headers)) rawResult = parseJefitCsv(trimmed);
       else if (isFitNotesCsv(headers)) rawResult = parseFitNotesCsv(trimmed);
       else rawResult = parseGenericCsv(trimmed);
     }
@@ -302,12 +314,15 @@ export async function commitImportPreview(
         type: s.type,
         weightKg: s.weightKg ?? null,
         reps: s.reps ?? null,
+        partialReps: s.partialReps ?? null,
         durationSec: s.durationSec ?? null,
         distanceM: s.distanceM ?? null,
         done: true,
         completedAt: iw.finishedAt || iw.startedAt,
         rir: s.rir ?? null,
         note: s.note ?? null,
+        ...(s.sides ? { sides: s.sides } : {}),
+        ...(s.drops && s.drops.length > 0 ? { drops: s.drops } : {}),
       }));
       return {
         id: `impex_${iw.fingerprint}_${exIdx}`,

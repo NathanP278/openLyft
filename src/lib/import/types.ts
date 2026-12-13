@@ -9,17 +9,37 @@ export type ImportFormat =
   | 'fitnotes-sqlite'
   | 'opengym-json'
   | 'gymmane-json'
+  | 'jefit-csv'
+  | 'repcount-csv'
+  | 'alpha-progression-csv'
+  | 'strengthlog-csv'
+  | 'lyfta-csv'
+  | 'openlyft-csv'
+  | 'mapped-csv'
+  | 'openlyft-routines'
+  | 'hevy-routine-text'
   | 'generic-csv';
+
+export interface ImportedSideData {
+  weightKg?: number | null;
+  reps?: number | null;
+  durationSec?: number | null;
+  rir?: number | null;
+  done: boolean;
+}
 
 export interface ImportedSet {
   phase: SetPhase;
   type: SetType;
   weightKg?: number | null;
   reps?: number | null;
+  partialReps?: number | null;
   durationSec?: number | null;
   distanceM?: number | null;
   rir?: number | null;
   note?: string | null;
+  sides?: { L?: ImportedSideData; R?: ImportedSideData } | null;
+  drops?: Array<{ weightKg: number; reps: number }> | null;
 }
 
 export interface ImportedExercise {
