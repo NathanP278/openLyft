@@ -89,26 +89,65 @@ export function getQuarterDateRange(
 const MS_PER_DAY = 86_400_000;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
 
+/**
+ * Pure integer days-since-1970-01-01 from `YYYY-MM-DD` (Howard Hinnant's civil-to-days).
+ * Zero `Date` allocations and zero `.split()` array allocations.
+ */
+function isoToEpochDays(dateIso: string): number {
+  let y = 2026;
+  let m = 1;
+  let d = 1;
+  if (dateIso.length >= 10 && dateIso.charCodeAt(4) === 45 && dateIso.charCodeAt(7) === 45) {
+    const py =
+      (dateIso.charCodeAt(0) - 48) * 1000 +
+      (dateIso.charCodeAt(1) - 48) * 100 +
+      (dateIso.charCodeAt(2) - 48) * 10 +
+      (dateIso.charCodeAt(3) - 48);
+    const pm = (dateIso.charCodeAt(5) - 48) * 10 + (dateIso.charCodeAt(6) - 48);
+    const pd = (dateIso.charCodeAt(8) - 48) * 10 + (dateIso.charCodeAt(9) - 48);
+    if (py >= 1900 && py <= 9999 && pm >= 1 && pm <= 12 && pd >= 1 && pd <= 31) {
+      y = py;
+      m = pm;
+      d = pd;
+    } else {
+      const parts = dateIso.split('-').map(Number);
+      y = parts[0] || 2026;
+      m = parts[1] || 1;
+      d = parts[2] || 1;
+    }
+  } else {
+    const parts = dateIso.split('-').map(Number);
+    y = parts[0] || 2026;
+    m = parts[1] || 1;
+    d = parts[2] || 1;
+  }
+  const yr = m <= 2 ? y - 1 : y;
+  const era = Math.floor(yr / 400);
+  const yoe = yr - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
 function parseIsoUtc(dateIso: string): Date {
-  const [y, m, d] = dateIso.split('-').map(Number);
-  return new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
+  return new Date(isoToEpochDays(dateIso) * MS_PER_DAY);
 }
 
 function formatUtcIso(d: Date): string {
   const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const m = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  return `${y}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`;
 }
 
 /**
  * Returns the Monday-based ISO week ordinal (monotonic integer across all years & leap years).
  */
 export function getIsoWeekOrdinal(dateIso: string): number {
-  const d = parseIsoUtc(dateIso);
-  const isoDay = (d.getUTCDay() + 6) % 7; // Monday = 0, Sunday = 6
-  const mondayMs = d.getTime() - isoDay * MS_PER_DAY;
-  return Math.floor(mondayMs / MS_PER_WEEK);
+  // 1970-01-01 was Thursday (isoDay = 3): (days + 3) % 7 gives Mon=0..Sun=6
+  const days = isoToEpochDays(dateIso);
+  const isoDay = (((days + 3) % 7) + 7) % 7;
+  return Math.floor((days - isoDay) / 7);
 }
 
 /**
@@ -117,7 +156,6 @@ export function getIsoWeekOrdinal(dateIso: string): number {
 export function getIsoWeekKey(dateIso: string): string {
   const d = parseIsoUtc(dateIso);
   const isoDay = (d.getUTCDay() + 6) % 7; // Mon=0..Sun=6
-  // Thursday of the same ISO week determines the ISO week-numbering year
   const thursday = new Date(d.getTime() + (3 - isoDay) * MS_PER_DAY);
   const isoYear = thursday.getUTCFullYear();
   const jan4 = new Date(Date.UTC(isoYear, 0, 4));
@@ -125,7 +163,7 @@ export function getIsoWeekKey(dateIso: string): string {
   const week1MondayMs = jan4.getTime() - jan4IsoDay * MS_PER_DAY;
   const curMondayMs = d.getTime() - isoDay * MS_PER_DAY;
   const weekNum = Math.floor((curMondayMs - week1MondayMs) / MS_PER_WEEK) + 1;
-  return `${isoYear}-W${String(weekNum).padStart(2, '0')}`;
+  return `${isoYear}-W${weekNum < 10 ? '0' : ''}${weekNum}`;
 }
 
 export function computeWeeklyStreak(
@@ -138,7 +176,8 @@ export function computeWeeklyStreak(
   const refOrdinal = getIsoWeekOrdinal(referenceDateIso);
   let thisWeekWorkouts = 0;
 
-  for (const s of sessions) {
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
     if (!s.date || s.date > referenceDateIso) continue;
     trainedDates.add(s.date);
     const ord = getIsoWeekOrdinal(s.date);
@@ -146,14 +185,18 @@ export function computeWeeklyStreak(
     if (ord === refOrdinal) thisWeekWorkouts += 1;
   }
 
-  const uniqueRestDates = new Set(
-    restDays
-      .map((r) => r.date)
-      .filter((d) => Boolean(d) && d <= referenceDateIso && !trainedDates.has(d)),
-  );
+  let restDaysCount = 0;
+  if (restDays.length > 0) {
+    const uniqueRestDates = new Set<string>();
+    for (let i = 0; i < restDays.length; i++) {
+      const d = restDays[i].date;
+      if (d && d <= referenceDateIso && !trainedDates.has(d)) {
+        uniqueRestDates.add(d);
+      }
+    }
+    restDaysCount = uniqueRestDates.size;
+  }
 
-  // Active streak: if current week has a workout, count back from refOrdinal;
-  // if current week is still in progress (0 workouts so far), count back from refOrdinal - 1.
   let activeWeeklyStreak = 0;
   let cursor = trainedWeeks.has(refOrdinal) ? refOrdinal : refOrdinal - 1;
   while (trainedWeeks.has(cursor)) {
@@ -161,12 +204,12 @@ export function computeWeeklyStreak(
     cursor -= 1;
   }
 
-  // Longest streak across all history
   const sortedOrdinals = Array.from(trainedWeeks).sort((a, b) => a - b);
   let longestWeeklyStreak = 0;
   let currentRun = 0;
   let prev: number | null = null;
-  for (const ord of sortedOrdinals) {
+  for (let i = 0; i < sortedOrdinals.length; i++) {
+    const ord = sortedOrdinals[i];
     if (prev !== null && ord === prev + 1) {
       currentRun += 1;
     } else {
@@ -180,7 +223,7 @@ export function computeWeeklyStreak(
     activeWeeklyStreak,
     longestWeeklyStreak,
     thisWeekWorkouts,
-    restDaysCount: uniqueRestDates.size,
+    restDaysCount,
   };
 }
 
@@ -192,35 +235,47 @@ export function buildCalendarDays(
   referenceDateIso?: string,
 ): CalendarDayCell[] {
   const sessionsByDate = new Map<string, WorkoutSession[]>();
-  for (const s of sessions) {
-    const list = sessionsByDate.get(s.date) ?? [];
-    list.push(s);
-    sessionsByDate.set(s.date, list);
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
+    let list = sessionsByDate.get(s.date);
+    if (!list) {
+      list = [s];
+      sessionsByDate.set(s.date, list);
+    } else {
+      list.push(s);
+    }
   }
-  const restSet = new Set(restDays.map((r) => r.date));
+  const restSet = new Set<string>();
+  for (let i = 0; i < restDays.length; i++) restSet.add(restDays[i].date);
 
   const firstOfMonth = new Date(Date.UTC(year, monthIndex, 1));
   const startOffset = (firstOfMonth.getUTCDay() + 6) % 7; // Monday = 0
   const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
 
-  const cells: CalendarDayCell[] = [];
+  const cells = new Array<CalendarDayCell>(totalCells);
   for (let i = 0; i < totalCells; i++) {
     const d = new Date(Date.UTC(year, monthIndex, 1 - startOffset + i));
     const dateIso = formatUtcIso(d);
-    const daySessions = sessionsByDate.get(dateIso) ?? [];
-    const workingSets = daySessions.reduce((sum, s) => sum + countWorkingSets(s), 0);
-    cells.push({
+    const daySessions = sessionsByDate.get(dateIso);
+    let workingSets = 0;
+    const workoutCount = daySessions ? daySessions.length : 0;
+    if (daySessions) {
+      for (let j = 0; j < daySessions.length; j++) {
+        workingSets += countWorkingSets(daySessions[j]);
+      }
+    }
+    cells[i] = {
       dateIso,
       dayOfMonth: d.getUTCDate(),
       inMonth: d.getUTCMonth() === monthIndex && d.getUTCFullYear() === year,
-      workoutCount: daySessions.length,
+      workoutCount,
       workingSets,
-      intensity: computeDayIntensityLevel(workingSets, daySessions.length),
-      sessions: daySessions,
+      intensity: computeDayIntensityLevel(workingSets, workoutCount),
+      sessions: daySessions ?? [],
       isRestDay: restSet.has(dateIso),
       isToday: Boolean(referenceDateIso && dateIso === referenceDateIso),
-    });
+    };
   }
 
   return cells;
@@ -233,41 +288,55 @@ export function buildContributionMatrix(
   restDays: RestDayEntry[],
   referenceDateIso?: string,
 ): ContributionMatrix {
-  const sessionsByDate = new Map<string, WorkoutSession[]>();
-  for (const s of sessions) {
-    if (!s.date) continue;
-    const list = sessionsByDate.get(s.date) ?? [];
-    list.push(s);
-    sessionsByDate.set(s.date, list);
+  const dayAgg = new Map<string, { workoutCount: number; workingSets: number; volumeKg: number }>();
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
+    if (!s.date || s.date < startDateIso || s.date > endDateIso) continue;
+    let cur = dayAgg.get(s.date);
+    if (!cur) {
+      cur = { workoutCount: 0, workingSets: 0, volumeKg: 0 };
+      dayAgg.set(s.date, cur);
+    }
+    cur.workoutCount += 1;
+    cur.workingSets += countWorkingSets(s);
+    cur.volumeKg += computeWorkingVolumeKg(s);
   }
-  const restSet = new Set(restDays.map((r) => r.date));
+  const restSet = new Set<string>();
+  for (let i = 0; i < restDays.length; i++) {
+    const d = restDays[i].date;
+    if (d >= startDateIso && d <= endDateIso) restSet.add(d);
+  }
 
-  const startDate = parseIsoUtc(startDateIso);
-  const endDate = parseIsoUtc(endDateIso);
-  const startIsoDay = (startDate.getUTCDay() + 6) % 7; // Monday = 0
-  const endIsoDay = (endDate.getUTCDay() + 6) % 7;
-  const gridStartMs = startDate.getTime() - startIsoDay * MS_PER_DAY;
-  const gridEndMs = endDate.getTime() + (6 - endIsoDay) * MS_PER_DAY;
+  const startDays = isoToEpochDays(startDateIso);
+  const endDays = isoToEpochDays(endDateIso);
+  const startIsoDay = (((startDays + 3) % 7) + 7) % 7;
+  const endIsoDay = (((endDays + 3) % 7) + 7) % 7;
+  const gridStartMs = (startDays - startIsoDay) * MS_PER_DAY;
+  const gridEndMs = (endDays + (6 - endIsoDay)) * MS_PER_DAY;
 
   const weeks: ContributionCell[][] = [];
   const monthLabels: Array<{ weekIndex: number; label: string }> = [];
-  const seenMonthKeys = new Set<string>();
+  let lastMonthCode = -1;
 
   let activeDays = 0;
   let totalWorkouts = 0;
   let totalWorkingSets = 0;
 
   let weekIndex = 0;
+  const d = new Date(0);
   for (let weekMs = gridStartMs; weekMs <= gridEndMs; weekMs += MS_PER_WEEK) {
-    const column: ContributionCell[] = [];
+    const column = new Array<ContributionCell>(7);
     for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
-      const d = new Date(weekMs + dayOffset * MS_PER_DAY);
-      const dateIso = formatUtcIso(d);
+      d.setTime(weekMs + dayOffset * MS_PER_DAY);
+      const y = d.getUTCFullYear();
+      const m = d.getUTCMonth();
+      const day = d.getUTCDate();
+      const dateIso = `${y}-${m + 1 < 10 ? '0' : ''}${m + 1}-${day < 10 ? '0' : ''}${day}`;
       const inRange = dateIso >= startDateIso && dateIso <= endDateIso;
-      const daySessions = inRange ? (sessionsByDate.get(dateIso) ?? []) : [];
-      const workoutCount = daySessions.length;
-      const workingSets = daySessions.reduce((sum, s) => sum + countWorkingSets(s), 0);
-      const volumeKg = daySessions.reduce((sum, s) => sum + computeWorkingVolumeKg(s), 0);
+      const agg = inRange ? dayAgg.get(dateIso) : undefined;
+      const workoutCount = agg ? agg.workoutCount : 0;
+      const workingSets = agg ? agg.workingSets : 0;
+      const volumeKg = agg ? Math.round(agg.volumeKg * 100) / 100 : 0;
       const intensity = computeDayIntensityLevel(workingSets, workoutCount);
 
       if (inRange) {
@@ -276,24 +345,24 @@ export function buildContributionMatrix(
           totalWorkouts += workoutCount;
           totalWorkingSets += workingSets;
         }
-        const monthKey = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
-        if (!seenMonthKeys.has(monthKey)) {
-          seenMonthKeys.add(monthKey);
-          monthLabels.push({ weekIndex, label: SHORT_MONTHS[d.getUTCMonth()] });
+        const monthCode = y * 12 + m;
+        if (monthCode !== lastMonthCode) {
+          lastMonthCode = monthCode;
+          monthLabels.push({ weekIndex, label: SHORT_MONTHS[m] });
         }
       }
 
-      column.push({
+      column[dayOffset] = {
         dateIso,
         inRange,
         isToday: inRange && Boolean(referenceDateIso && dateIso === referenceDateIso),
         isFuture: Boolean(referenceDateIso && dateIso > referenceDateIso),
         workoutCount,
         workingSets,
-        volumeKg: Math.round(volumeKg * 100) / 100,
+        volumeKg,
         isRestDay: inRange && restSet.has(dateIso),
         intensity,
-      });
+      };
     }
     weeks.push(column);
     weekIndex += 1;
