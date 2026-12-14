@@ -236,16 +236,32 @@ function toLocalDateIso(ms: number): string {
 
 export async function finishActiveWorkout(
   draft: ActiveWorkoutDraft,
-  opts?: { finishedAt?: number; note?: string | null; name?: string; rating?: number },
+  opts?: {
+    date?: string;
+    startedAt?: number;
+    finishedAt?: number;
+    durationSec?: number;
+    resetPausedSec?: boolean;
+    note?: string | null;
+    name?: string;
+    rating?: number;
+  },
 ): Promise<WorkoutSession> {
   const now = Date.now();
   const existingSession = draft.reopenedFromWorkoutId
     ? await db.workouts.get(draft.reopenedFromWorkoutId)
     : undefined;
+  const previousDate = existingSession?.date;
 
   const isReopened = Boolean(draft.reopenedFromWorkoutId);
+  const hasExplicitTimeOverride =
+    opts?.startedAt !== undefined ||
+    opts?.date !== undefined ||
+    opts?.durationSec !== undefined ||
+    opts?.resetPausedSec === true;
+
   const preservedFinishedAt =
-    isReopened && opts?.finishedAt === undefined
+    isReopened && opts?.finishedAt === undefined && !hasExplicitTimeOverride
       ? (draft.originalFinishedAt ?? existingSession?.finishedAt)
       : undefined;
   const rawFinishedAt = opts?.finishedAt ?? preservedFinishedAt ?? now;
@@ -256,18 +272,21 @@ export async function finishActiveWorkout(
   const durationSec =
     isReopened &&
     opts?.finishedAt === undefined &&
+    !hasExplicitTimeOverride &&
     (draft.originalDurationSec != null || existingSession?.durationSec != null)
       ? (draft.originalDurationSec ?? existingSession?.durationSec ?? computedDurationSec)
       : computedDurationSec;
 
-  // If this is a back-logged workout (draft.date differs from draft.startedAt's local date
-  // and it wasn't reopened from an existing session), anchor startedAt & finishedAt onto draft.date
-  // while preserving realistic durationSec. Midnight-crossing live sessions keep exact timestamps
-  // because draft.date matches toLocalDateIso(draft.startedAt).
-  let finalStartedAt = draft.startedAt;
+  const finalDate = opts?.date ?? draft.date;
+  let finalStartedAt = opts?.startedAt ?? draft.startedAt;
   let finalFinishedAt = rawFinishedAt;
-  if (!isReopened && draft.date !== toLocalDateIso(draft.startedAt)) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
+
+  if (
+    !hasExplicitTimeOverride &&
+    !isReopened &&
+    finalDate !== toLocalDateIso(draft.startedAt)
+  ) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(finalDate);
     if (match) {
       const y = Number(match[1]);
       const m = Number(match[2]);
@@ -277,18 +296,24 @@ export async function finishActiveWorkout(
       finalFinishedAt = finalStartedAt + clampedDurationSec * 1000;
     }
   }
+
+  const finalPausedSec = opts?.resetPausedSec ? 0 : totalPausedSec;
   const finalDurationSec =
-    finalFinishedAt === rawFinishedAt
-      ? durationSec
-      : Math.max(0, Math.round((finalFinishedAt - finalStartedAt) / 1000));
+    opts?.durationSec !== undefined
+      ? Math.max(0, Math.round(opts.durationSec))
+      : hasExplicitTimeOverride
+        ? Math.max(0, Math.round((finalFinishedAt - finalStartedAt) / 1000) - finalPausedSec)
+        : finalFinishedAt === rawFinishedAt
+          ? durationSec
+          : Math.max(0, Math.round((finalFinishedAt - finalStartedAt) / 1000));
 
   const session: WorkoutSession = {
     id: existingSession?.id ?? draft.reopenedFromWorkoutId ?? generateId('wrk'),
-    date: draft.date,
+    date: finalDate,
     startedAt: finalStartedAt,
     finishedAt: finalFinishedAt,
     durationSec: finalDurationSec,
-    pausedSec: totalPausedSec,
+    pausedSec: finalPausedSec,
     name: opts?.name ?? draft.name,
     routineId: draft.routineId ?? null,
     gymId: draft.gymId ?? null,
@@ -324,6 +349,9 @@ export async function finishActiveWorkout(
   );
 
   await materializeTrainingDay(session.date);
+  if (previousDate && previousDate !== session.date) {
+    await materializeTrainingDay(previousDate);
+  }
   void maybeAutoSyncSuite('workout');
 
   if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
