@@ -1,6 +1,6 @@
 import { db } from '@/lib/db/openlyft-db';
 import { lbToKg } from '@/lib/units';
-import { materializeTrainingDay } from '@/lib/workout/training-days';
+import { materializeTrainingDays } from '@/lib/workout/training-days';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 import type { WorkoutExercise, WorkoutSession, WorkoutSet } from '@/types/workout';
 import type { WeightLogEntry } from '@/types/suite';
@@ -323,8 +323,48 @@ function makeSlug(name: string): string {
   return trimmed ? `ex-${h.toString(36)}` : 'custom-exercise';
 }
 
+const sessionFingerprintCache = new WeakMap<WorkoutSession, string>();
+const sessionTuplesCache = new WeakMap<WorkoutSession, FlatDedupTuple[]>();
+const sessionsByDateCache = new WeakMap<
+  WorkoutSession[],
+  { len: number; first: WorkoutSession | undefined; last: WorkoutSession | undefined; byDate: Map<string, WorkoutSession[]> }
+>();
+
+function getSessionsForDate(sessions: WorkoutSession[], date: string): WorkoutSession[] {
+  const len = sessions.length;
+  if (len === 0) return [];
+  if (len <= 4) {
+    const out: WorkoutSession[] = [];
+    for (let i = 0; i < len; i++) {
+      if (sessions[i].date === date) out.push(sessions[i]);
+    }
+    return out;
+  }
+  const first = sessions[0];
+  const last = sessions[len - 1];
+  let cached = sessionsByDateCache.get(sessions);
+  if (!cached || cached.len !== len || cached.first !== first || cached.last !== last) {
+    const byDate = new Map<string, WorkoutSession[]>();
+    for (let i = 0; i < len; i++) {
+      const s = sessions[i];
+      let arr = byDate.get(s.date);
+      if (!arr) {
+        arr = [s];
+        byDate.set(s.date, arr);
+      } else {
+        arr.push(s);
+      }
+    }
+    cached = { len, first, last, byDate };
+    sessionsByDateCache.set(sessions, cached);
+  }
+  return cached.byDate.get(date) ?? [];
+}
+
 function existingSessionFingerprint(session: WorkoutSession): string {
-  return computeWorkoutFingerprint(
+  const cached = sessionFingerprintCache.get(session);
+  if (cached !== undefined) return cached;
+  const fp = computeWorkoutFingerprint(
     session.date,
     session.exercises.map((ex) => ({
       sourceName: ex.nameSnapshot,
@@ -335,6 +375,8 @@ function existingSessionFingerprint(session: WorkoutSession): string {
       })),
     })),
   );
+  sessionFingerprintCache.set(session, fp);
+  return fp;
 }
 
 interface FlatDedupTuple {
@@ -347,6 +389,8 @@ interface FlatDedupTuple {
 }
 
 function flattenWorkoutSessionTuples(session: WorkoutSession): FlatDedupTuple[] {
+  const cached = sessionTuplesCache.get(session);
+  if (cached) return cached;
   const out: FlatDedupTuple[] = [];
   for (const ex of session.exercises ?? []) {
     const normName = normalizeExerciseKey(ex.nameSnapshot);
@@ -393,6 +437,7 @@ function flattenWorkoutSessionTuples(session: WorkoutSession): FlatDedupTuple[] 
       }
     }
   }
+  sessionTuplesCache.set(session, out);
   return out;
 }
 
@@ -486,7 +531,7 @@ export function isDuplicateImportedWorkout(
   format: ImportFormat,
   resolvedExercises?: Array<{ exerciseId: string; displayName: string; sets: ImportedSet[] }>,
 ): boolean {
-  const sameDay = existingSessions.filter((w) => w.date === incoming.date);
+  const sameDay = getSessionsForDate(existingSessions, incoming.date);
   if (sameDay.length === 0) return false;
 
   for (const ex of sameDay) {
@@ -739,9 +784,7 @@ export async function commitImportPreview(
     if (weightsToInsert.length > 0) await db.weightLogs.bulkPut(weightsToInsert);
   });
 
-  for (const date of affectedDates) {
-    await materializeTrainingDay(date);
-  }
+  await materializeTrainingDays(affectedDates);
 
   return {
     importedWorkouts: sessionsToInsert.length,
