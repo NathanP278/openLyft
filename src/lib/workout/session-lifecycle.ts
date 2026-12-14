@@ -294,9 +294,12 @@ export async function finishActiveWorkout(
       const y = Number(match[1]);
       const m = Number(match[2]);
       const d = Number(match[3]);
-      const clampedDurationSec = Math.min(Math.max(durationSec, 60), 8 * 3600);
-      finalStartedAt = new Date(y, m - 1, d, 12, 0, 0).getTime();
-      finalFinishedAt = finalStartedAt + clampedDurationSec * 1000;
+      const probe = new Date(y, m - 1, d, 12, 0, 0);
+      if (probe.getFullYear() === y && probe.getMonth() === m - 1 && probe.getDate() === d) {
+        const clampedDurationSec = Math.min(Math.max(durationSec, 60), 8 * 3600);
+        finalStartedAt = probe.getTime();
+        finalFinishedAt = finalStartedAt + clampedDurationSec * 1000;
+      }
     }
   }
 

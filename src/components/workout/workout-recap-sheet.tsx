@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
@@ -37,6 +37,28 @@ export interface WorkoutRecapSheetProps {
   onDone: () => void;
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, radius);
+  } else {
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+}
+
 function renderShareCardCanvas(
   session: WorkoutSession,
   recap: WorkoutRecapData,
@@ -51,6 +73,7 @@ function renderShareCardCanvas(
   if (!ctx) return null;
 
   const dark = cardTheme === 'dark';
+  const brandBlue = dark ? '#3B82F6' : '#2563EB';
   ctx.fillStyle = dark ? '#0F1115' : '#F8FAFC';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -58,31 +81,31 @@ function renderShareCardCanvas(
   ctx.fillStyle = dark ? '#161920' : '#FFFFFF';
   ctx.strokeStyle = dark ? '#262B36' : '#E2E8F0';
   ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(64, 64, 952, 1222, 32);
+  drawRoundedRect(ctx, 64, 64, 952, 1222, 32);
   ctx.fill();
   ctx.stroke();
 
   // Brand header
-  ctx.fillStyle = '#3B82F6';
+  ctx.fillStyle = brandBlue;
   ctx.font = '700 32px Inter, system-ui, sans-serif';
-  ctx.fillText('openLyft', 120, 150);
+  ctx.fillText('openLyft', 120, 150, 420);
 
   ctx.fillStyle = dark ? '#94A3B8' : '#64748B';
   ctx.font = '500 28px Inter, system-ui, sans-serif';
-  ctx.fillText(session.date, 800, 150);
+  ctx.fillText(session.date, 800, 150, 180);
 
   // Title & milestone
   ctx.fillStyle = dark ? '#F8FAFC' : '#0F172A';
   ctx.font = '700 62px Inter, system-ui, sans-serif';
-  ctx.fillText(session.name.slice(0, 26), 120, 270);
+  ctx.fillText(session.name.slice(0, 32), 120, 270, 840);
 
-  ctx.fillStyle = '#3B82F6';
+  ctx.fillStyle = brandBlue;
   ctx.font = '600 34px Inter, system-ui, sans-serif';
   ctx.fillText(
     `Workout #${recap.workoutNumber}  ·  ${recap.streak.activeWeeklyStreak}-week streak`,
     120,
     330,
+    840,
   );
 
   // KPI grid
@@ -99,34 +122,33 @@ function renderShareCardCanvas(
     const x = 120 + col * 430;
     const y = 410 + row * 180;
     ctx.fillStyle = dark ? '#1D222B' : '#F1F5F9';
-    ctx.beginPath();
-    ctx.roundRect(x, y, 400, 150, 20);
+    drawRoundedRect(ctx, x, y, 400, 150, 20);
     ctx.fill();
 
     ctx.fillStyle = dark ? '#94A3B8' : '#64748B';
     ctx.font = '600 22px Inter, system-ui, sans-serif';
-    ctx.fillText(item.label, x + 28, y + 52);
+    ctx.fillText(item.label, x + 28, y + 52, 344);
 
     ctx.fillStyle = dark ? '#F8FAFC' : '#0F172A';
     ctx.font = '700 46px Inter, system-ui, sans-serif';
-    ctx.fillText(item.value, x + 28, y + 114);
+    ctx.fillText(item.value, x + 28, y + 114, 344);
   });
 
   // PR Highlights
   if (recap.prs.length > 0) {
     ctx.fillStyle = dark ? '#F59E0B' : '#926706';
     ctx.font = '700 26px Inter, system-ui, sans-serif';
-    ctx.fillText('PR HIGHLIGHTS', 120, 845);
+    ctx.fillText('PR HIGHLIGHTS', 120, 845, 840);
 
     recap.prs.slice(0, 4).forEach((pr, idx) => {
       const y = 900 + idx * 74;
       ctx.fillStyle = dark ? '#F8FAFC' : '#0F172A';
       ctx.font = '600 28px Inter, system-ui, sans-serif';
-      ctx.fillText(pr.exerciseName.slice(0, 28), 120, y);
+      ctx.fillText(pr.exerciseName.slice(0, 34), 120, y, 840);
 
       ctx.fillStyle = dark ? '#F59E0B' : '#926706';
       ctx.font = '600 26px Inter, system-ui, sans-serif';
-      ctx.fillText(`${pr.valueLabel} (${pr.deltaLabel})`, 120, y + 34);
+      ctx.fillText(`${pr.valueLabel} (${pr.deltaLabel})`, 120, y + 34, 840);
     });
   }
 
@@ -145,7 +167,16 @@ export function WorkoutRecapSheet({
   const [showShare, setShowShare] = useState(false);
   const [shareTheme, setShareTheme] = useState<'dark' | 'light'>('dark');
   const [copied, setCopied] = useState(false);
-  const dialogRef = useDialogA11y(open, onDone);
+  const copiedTimerRef = useRef<number | null>(null);
+  const dialogRef = useDialogA11y(open && Boolean(session && recap), onDone);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   const normalizedMuscleMap = useMemo(() => {
     if (!recap) return {};
@@ -167,16 +198,19 @@ export function WorkoutRecapSheet({
       .slice(0, 5);
   }, [recap]);
 
-  if (!open || !session || !recap) return null;
+  const isVisible = Boolean(open && session && recap);
 
-  const durationMin = Math.max(1, Math.round(recap.kpis.durationSec / 60));
-  const milestoneSpan = Math.max(1, recap.nextMilestone - recap.prevMilestone);
-  const milestoneProgressPct = recap.isMilestoneHit
-    ? 100
-    : Math.min(100, Math.max(6, Math.round(((recap.workoutNumber - recap.prevMilestone) / milestoneSpan) * 100)));
-  const remainingToMilestone = Math.max(0, recap.nextMilestone - recap.workoutNumber);
+  const durationMin = recap ? Math.max(1, Math.round(recap.kpis.durationSec / 60)) : 1;
+  const milestoneSpan = recap ? Math.max(1, recap.nextMilestone - recap.prevMilestone) : 1;
+  const milestoneProgressPct = !recap
+    ? 0
+    : recap.isMilestoneHit
+      ? 100
+      : Math.min(100, Math.max(6, Math.round(((recap.workoutNumber - recap.prevMilestone) / milestoneSpan) * 100)));
+  const remainingToMilestone = recap ? Math.max(0, recap.nextMilestone - recap.workoutNumber) : 0;
 
   const handleCopySummary = async () => {
+    if (!session || !recap) return;
     const prLines =
       recap.prs.length > 0
         ? `\nPRs:\n${recap.prs.map((p) => `- ${p.exerciseName}: ${p.valueLabel} (${p.deltaLabel})`).join('\n')}`
@@ -186,13 +220,15 @@ export function WorkoutRecapSheet({
       await navigator.clipboard?.writeText(text);
       setCopied(true);
       triggerHaptic(8);
-      setTimeout(() => setCopied(false), 1800);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard unavailable in insecure contexts
     }
   };
 
   const handleDownloadPng = () => {
+    if (!session || !recap) return;
     const url = renderShareCardCanvas(session, recap, unit, shareTheme);
     if (!url) return;
     const a = document.createElement('a');
@@ -202,9 +238,17 @@ export function WorkoutRecapSheet({
     triggerHaptic(10);
   };
 
+  const handleClose = () => {
+    setShowShare(false);
+    setCopied(false);
+    onDone();
+  };
+
   return (
     <AnimatePresence>
+      {isVisible && session && recap ? (
       <motion.div
+        key={session.id}
         role="dialog"
         aria-modal="true"
         aria-label={isReopened ? 'Workout Updated' : 'Workout Complete'}
@@ -414,7 +458,13 @@ export function WorkoutRecapSheet({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-[#3B82F6]">openLyft</span>
+                  <span
+                    className={`font-bold ${
+                      shareTheme === 'dark' ? 'text-[#3B82F6]' : 'text-[#2563EB]'
+                    }`}
+                  >
+                    openLyft
+                  </span>
                   <span className="opacity-70 tabular-nums">{session.date}</span>
                 </div>
                 <p className="text-sm font-bold truncate">{session.name}</p>
@@ -463,6 +513,7 @@ export function WorkoutRecapSheet({
           <div className="flex items-center gap-2 pt-1">
             <button
               type="button"
+              aria-expanded={showShare}
               onClick={() => setShowShare((v) => !v)}
               className="touch-target h-10 px-3.5 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5 shrink-0"
             >
@@ -471,7 +522,7 @@ export function WorkoutRecapSheet({
             </button>
             <button
               type="button"
-              onClick={onDone}
+              onClick={handleClose}
               className="touch-target flex-1 h-10 px-4 rounded-lg liquid-pill-primary text-sm font-semibold"
             >
               Done
@@ -479,6 +530,7 @@ export function WorkoutRecapSheet({
           </div>
         </motion.div>
       </motion.div>
+      ) : null}
     </AnimatePresence>
   );
 }

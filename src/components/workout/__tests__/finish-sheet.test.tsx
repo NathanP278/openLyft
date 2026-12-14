@@ -54,6 +54,21 @@ describe('resolveFinishTimeWindow & <FinishSheet /> date/time controls', () => {
     const invalid = resolveFinishTimeWindow('2026-12-14', '14:00', '13:00');
     expect(invalid.valid).toBe(false);
     expect(invalid.error).toMatch(/after start/i);
+
+    // Rejects impossible calendar dates (no silent rollover to March 3)
+    expect(resolveFinishTimeWindow('2026-02-31', '10:00', '11:00').valid).toBe(false);
+    expect(resolveFinishTimeWindow('2026-04-31', '10:00', '11:00').valid).toBe(false);
+    expect(resolveFinishTimeWindow('2024-02-29', '10:00', '11:00').valid).toBe(true);
+
+    // Accepts valid overnight sessions <= 12h outside 20:00..06:00
+    const eveningOvernight = resolveFinishTimeWindow('2026-12-14', '18:00', '01:00');
+    expect(eveningOvernight.valid).toBe(true);
+    expect(eveningOvernight.crossedMidnight).toBe(true);
+    expect(eveningOvernight.durationSec).toBe(420 * 60);
+
+    const lateOvernight = resolveFinishTimeWindow('2026-12-14', '22:00', '07:00');
+    expect(lateOvernight.valid).toBe(true);
+    expect(lateOvernight.durationSec).toBe(540 * 60);
   });
 
   it('preserves exact timestamps and pausedSec when date/time inputs are untouched', async () => {

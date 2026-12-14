@@ -124,10 +124,16 @@ export function buildWorkoutRecap(
   }
   const thisWeekDays = distinctWeekDates.size;
 
-  // Build prior bests strictly from sessions completed before `session`
+  // Build prior bests strictly from sessions completed before `session` (deterministic ID tie-break)
   const priorBests = new Map<string, ExercisePriorBest>();
   for (const s of deduped) {
-    if (s.id === session.id || s.finishedAt > session.finishedAt) continue;
+    if (
+      s.id === session.id ||
+      s.finishedAt > session.finishedAt ||
+      (s.finishedAt === session.finishedAt && s.id.localeCompare(session.id) >= 0)
+    ) {
+      continue;
+    }
     const seenInSession = new Set<string>();
     for (const ex of s.exercises) {
       const doneWork = ex.sets.filter((set) => set.done && set.phase !== 'warmup');
@@ -163,7 +169,7 @@ export function buildWorkoutRecap(
           if (w > best.maxWeight) best.maxWeight = w;
           const vol = w * reps;
           if (vol > best.maxVolume) best.maxVolume = vol;
-          const e1rm = estimate1RM(w, reps, set.rir ?? null) ?? 0;
+          const e1rm = estimate1RM(w, reps, eff?.rir ?? set.rir ?? null) ?? 0;
           if (e1rm > best.maxE1rm) best.maxE1rm = e1rm;
           best.weightReps.push({ weightKg: w, reps });
         } else if (reps > 0) {
@@ -218,7 +224,7 @@ export function buildWorkoutRecap(
       };
 
       if (w > 0 && reps > 0) {
-        const e1rm = estimate1RM(w, reps, set.rir ?? null);
+        const e1rm = estimate1RM(w, reps, eff?.rir ?? set.rir ?? null);
         if (e1rm != null && prior.maxE1rm > 0 && e1rm > prior.maxE1rm + 0.05) {
           consider(
             {
@@ -304,7 +310,9 @@ export function buildWorkoutRecap(
       workingSets: countWorkingSets(session),
       totalReps,
       volumeKg: computeWorkingVolumeKg(session),
-      exerciseCount: session.exercises.filter((e) => e.sets.some((s) => s.done)).length,
+      exerciseCount: session.exercises.filter((e) =>
+        e.sets.some((s) => s.done && s.phase !== 'warmup'),
+      ).length,
       prCount: prs.length,
     },
     prs,

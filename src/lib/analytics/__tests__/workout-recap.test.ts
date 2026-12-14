@@ -167,4 +167,83 @@ describe('buildWorkoutRecap', () => {
     expect(recap.streak.weeklyGoalDays).toBe(4);
     expect(recap.streak.goalMetThisWeek).toBe(false);
   });
+
+  it('breaks equal-finishedAt ties deterministically, uses unilateral side RIR for e1RM, and excludes warmup-only exercises from exerciseCount', () => {
+    const sameTs = 1_765_700_000_000;
+    const sA = makeSession('wrk-a', '2026-12-14', sameTs, [
+      {
+        id: 'wa1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sa1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+      },
+    ]);
+    const sB = makeSession('wrk-b', '2026-12-14', sameTs, [
+      {
+        id: 'wb1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sb1', phase: 'work', type: 'normal', weightKg: 90, reps: 8, done: true }],
+      },
+      {
+        id: 'wb2',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Push-up',
+        sets: [{ id: 'sb2', phase: 'warmup', type: 'normal', weightKg: null, reps: 10, done: true }],
+      },
+    ]);
+
+    // sA sorts before sB, so sA must NOT treat sB as prior history (0 PRs), and sB sees sA as prior
+    const recapA = buildWorkoutRecap(sA, [sA, sB], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(recapA.prs).toHaveLength(0);
+    const recapB = buildWorkoutRecap(sB, [sA, sB], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(recapB.prs).toHaveLength(1);
+    // Warmup-only push-up must NOT count in kpis.exerciseCount
+    expect(recapB.kpis.exerciseCount).toBe(1);
+
+    // Unilateral RIR check: prior at 40 kg x 8 @ RIR 3 (Tuchscherer 0.707 -> e1RM 56.58)
+    // Current at 40 kg x 8 @ RIR 0 (Tuchscherer 0.786 -> e1RM 50.89 — lower e1RM than RIR 3? Wait:
+    // At RIR 0, 8 reps = 78.6% 1RM => 40/0.786 = 50.89. At RIR 3, 8 reps = 69.4% 1RM => 40/0.694 = 57.64!
+    // So lifting 40x8 at RIR 3 (higher reserve) implies HIGHER e1RM than 40x8 at RIR 0!)
+    const uniPrior = makeSession('wrk-u1', '2026-12-10', 1_000, [
+      {
+        id: 'wu1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [
+          {
+            id: 'su1',
+            phase: 'work',
+            type: 'normal',
+            done: true,
+            sides: {
+              L: { weightKg: 40, reps: 8, rir: 0, done: true },
+              R: { weightKg: 40, reps: 8, rir: 0, done: true },
+            },
+          },
+        ],
+      },
+    ]);
+    const uniCurr = makeSession('wrk-u2', '2026-12-14', 2_000, [
+      {
+        id: 'wu2',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [
+          {
+            id: 'su2',
+            phase: 'work',
+            type: 'normal',
+            done: true,
+            sides: {
+              L: { weightKg: 40, reps: 8, rir: 3, done: true },
+              R: { weightKg: 40, reps: 8, rir: 3, done: true },
+            },
+          },
+        ],
+      },
+    ]);
+    const uniRecap = buildWorkoutRecap(uniCurr, [uniPrior, uniCurr], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(uniRecap.prs.some((p) => p.kind === 'e1rm')).toBe(true);
+  });
 });

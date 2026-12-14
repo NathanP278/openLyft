@@ -31,6 +31,15 @@ function parseDateIso(dateIso: string): { year: number; month: number; day: numb
   const month = Number(m[2]);
   const day = Number(m[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // Strict calendar round-trip check (rejects 2026-02-31, 2026-04-31, etc.)
+  const check = new Date(year, month - 1, day);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return null;
+  }
   return { year, month, day };
 }
 
@@ -68,17 +77,19 @@ export function resolveFinishTimeWindow(
   const startedAt = new Date(d.year, d.month - 1, d.day, s.hour, s.minute, 0, 0).getTime();
 
   let crossedMidnight = false;
-  let finishedAt = new Date(d.year, d.month - 1, d.day, e.hour, e.minute, 0, 0).getTime();
+  let durationMin = endMin - startMin;
 
   if (endMin < startMin) {
-    if (startMin >= 20 * 60 && endMin <= 6 * 60) {
+    const overnightMin = 24 * 60 - startMin + endMin;
+    if (overnightMin <= 12 * 60) {
       crossedMidnight = true;
-      finishedAt = new Date(d.year, d.month - 1, d.day + 1, e.hour, e.minute, 0, 0).getTime();
+      durationMin = overnightMin;
     } else {
+      const sameDayEnd = new Date(d.year, d.month - 1, d.day, e.hour, e.minute, 0, 0).getTime();
       return {
         valid: false,
         startedAt,
-        finishedAt,
+        finishedAt: sameDayEnd,
         durationSec: 0,
         crossedMidnight: false,
         error: 'End time must be after start time.',
@@ -86,7 +97,10 @@ export function resolveFinishTimeWindow(
     }
   }
 
-  const durationSec = Math.round((finishedAt - startedAt) / 1000);
+  // Derive finishedAt from wall-clock durationMin so DST transitions never distort or reject valid durations
+  const durationSec = durationMin * 60;
+  const finishedAt = startedAt + durationSec * 1000;
+
   if (durationSec < 60) {
     return {
       valid: false,

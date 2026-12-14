@@ -103,4 +103,69 @@ describe('<WorkoutRecapSheet />', () => {
     expect(screen.getByText(/workout updated/i)).toBeInTheDocument();
     expect(screen.queryByText(/new pr/i)).not.toBeInTheDocument();
   });
+
+  it('renders Share Card PNG safely when ctx.roundRect is unavailable, bounds fillText with maxWidth, and sets aria-expanded', () => {
+    const fillText = vi.fn();
+    const arcTo = vi.fn();
+    const origCreate = document.createElement.bind(document);
+    const clickMock = vi.fn();
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            fillStyle: '',
+            strokeStyle: '',
+            lineWidth: 0,
+            font: '',
+            fillRect: vi.fn(),
+            beginPath: vi.fn(),
+            moveTo: vi.fn(),
+            arcTo,
+            closePath: vi.fn(),
+            fill: vi.fn(),
+            stroke: vi.fn(),
+            fillText,
+            // roundRect intentionally omitted to verify Safari <15.4 fallback
+          }),
+          toDataURL: () => 'data:image/png;base64,AAAA',
+        } as unknown as HTMLCanvasElement;
+      }
+      if (tag === 'a') {
+        return { href: '', download: '', click: clickMock } as unknown as HTMLAnchorElement;
+      }
+      return origCreate(tag);
+    }) as typeof document.createElement);
+
+    try {
+      render(
+        <WorkoutRecapSheet
+          open
+          session={sampleSession}
+          recap={recapWithPrs}
+          unit="kg"
+          bodyMapSex="male"
+          onDone={vi.fn()}
+        />,
+      );
+
+      const shareBtn = screen.getByRole('button', { name: /share card/i });
+      expect(shareBtn).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(shareBtn);
+      expect(shareBtn).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(screen.getByRole('button', { name: /download png/i }));
+      expect(clickMock).toHaveBeenCalledTimes(1);
+      expect(arcTo).toHaveBeenCalled();
+      expect(fillText).toHaveBeenCalled();
+      // Every fillText call must supply a finite maxWidth (4th arg)
+      for (const call of fillText.mock.calls) {
+        expect(typeof call[3]).toBe('number');
+        expect(call[3]).toBeGreaterThan(0);
+      }
+    } finally {
+      createSpy.mockRestore();
+    }
+  });
 });
