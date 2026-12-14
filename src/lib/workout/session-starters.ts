@@ -20,19 +20,52 @@ export function toLocalDateIso(timestamp: number = Date.now()): string {
   return `${y}-${m}-${day}`;
 }
 
+interface LastSetsHistoryCache {
+  len: number;
+  first: WorkoutSession | undefined;
+  last: WorkoutSession | undefined;
+  byExercise: Map<string, WorkoutSet[]>;
+}
+
+const lastSetsHistoryCache = new WeakMap<WorkoutSession[], LastSetsHistoryCache>();
+
 function findLastExerciseSets(
   exerciseId: string,
   prevHistory: WorkoutSession[] = [],
 ): WorkoutSet[] {
-  const ordered = [...prevHistory].sort((a, b) => b.finishedAt - a.finishedAt);
-  for (const session of ordered) {
-    const match = session.exercises.find((e) => e.exerciseId === exerciseId);
-    if (match) {
-      const doneWork = match.sets.filter((s) => s.done && s.phase !== 'warmup');
-      if (doneWork.length > 0) return doneWork;
+  const len = prevHistory.length;
+  if (len === 0) return [];
+  const first = prevHistory[0];
+  const last = prevHistory[len - 1];
+  let cached = lastSetsHistoryCache.get(prevHistory);
+  if (!cached || cached.len !== len || cached.first !== first || cached.last !== last) {
+    const bestTsByEx = new Map<string, number>();
+    const byExercise = new Map<string, WorkoutSet[]>();
+
+    for (let i = 0; i < len; i++) {
+      const session = prevHistory[i];
+      const ts = session.finishedAt;
+      const exList = session.exercises;
+      for (let j = 0; j < exList.length; j++) {
+        const ex = exList[j];
+        const prevBestTs = bestTsByEx.get(ex.exerciseId);
+        if (prevBestTs !== undefined && ts <= prevBestTs) continue;
+        const doneWork: WorkoutSet[] = [];
+        for (let k = 0; k < ex.sets.length; k++) {
+          const s = ex.sets[k];
+          if (s.done && s.phase !== 'warmup') doneWork.push(s);
+        }
+        if (doneWork.length > 0) {
+          bestTsByEx.set(ex.exerciseId, ts);
+          byExercise.set(ex.exerciseId, doneWork);
+        }
+      }
     }
+
+    cached = { len, first, last, byExercise };
+    lastSetsHistoryCache.set(prevHistory, cached);
   }
-  return [];
+  return cached.byExercise.get(exerciseId) ?? [];
 }
 
 function extractSetPrefill(prevSet: WorkoutSet | undefined): {

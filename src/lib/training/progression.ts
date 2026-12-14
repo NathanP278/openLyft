@@ -56,51 +56,89 @@ function resolveEquipmentSnapOpts(
   return { stackWeights, dumbbellRack, stepKg };
 }
 
+interface IndexedProgressionHistory {
+  len: number;
+  first: WorkoutSession | undefined;
+  last: WorkoutSession | undefined;
+  byExercise: Map<string, SessionWorkingSnapshot[]>;
+}
+
+const progressionHistoryCache = new WeakMap<WorkoutSession[], IndexedProgressionHistory>();
+
+function getIndexedProgressionHistory(history: WorkoutSession[]): IndexedProgressionHistory {
+  const len = history.length;
+  const first = len > 0 ? history[0] : undefined;
+  const last = len > 0 ? history[len - 1] : undefined;
+  const cached = progressionHistoryCache.get(history);
+  if (cached && cached.len === len && cached.first === first && cached.last === last) {
+    return cached;
+  }
+
+  const ordered = history.slice().sort((a, b) => b.finishedAt - a.finishedAt);
+  const byExercise = new Map<string, SessionWorkingSnapshot[]>();
+
+  for (let i = 0; i < ordered.length; i++) {
+    const session = ordered[i];
+    if (session.isDeload) continue;
+    const exercises = session.exercises;
+    const seenInSession = new Set<string>();
+    for (let j = 0; j < exercises.length; j++) {
+      const match = exercises[j];
+      if (seenInSession.has(match.exerciseId)) continue;
+      seenInSession.add(match.exerciseId);
+
+      const validSets: Array<{ weightKg: number; reps: number; rir: number | null }> = [];
+      let failedZeroRepCount = 0;
+      let maxAttemptedWeightKg = 0;
+
+      const sets = match.sets as WorkoutSet[];
+      for (let k = 0; k < sets.length; k++) {
+        const s = sets[k];
+        if (!s.done || s.phase === 'warmup') continue;
+        const eff = effectiveSetWeightAndReps(s);
+        if (eff) {
+          validSets.push(eff);
+          if (eff.weightKg > maxAttemptedWeightKg) maxAttemptedWeightKg = eff.weightKg;
+        } else if (
+          s.reps === 0 ||
+          (s.sides && Math.min(s.sides.L.reps ?? 0, s.sides.R.reps ?? 0) === 0)
+        ) {
+          failedZeroRepCount += 1;
+          const attemptedW = s.sides
+            ? Math.max(s.sides.L.weightKg ?? 0, s.sides.R.weightKg ?? 0)
+            : (s.weightKg ?? 0);
+          if (attemptedW > maxAttemptedWeightKg) maxAttemptedWeightKg = attemptedW;
+        }
+      }
+
+      if (validSets.length > 0 || failedZeroRepCount > 0) {
+        let list = byExercise.get(match.exerciseId);
+        if (!list) {
+          list = [];
+          byExercise.set(match.exerciseId, list);
+        }
+        list.push({
+          finishedAt: session.finishedAt,
+          sets: validSets,
+          failedZeroRepCount,
+          maxAttemptedWeightKg,
+        });
+      }
+    }
+  }
+
+  const built: IndexedProgressionHistory = { len, first, last, byExercise };
+  progressionHistoryCache.set(history, built);
+  return built;
+}
+
 function extractExerciseHistory(
   history: WorkoutSession[],
   exerciseId: string,
 ): SessionWorkingSnapshot[] {
-  const snapshots: SessionWorkingSnapshot[] = [];
-  const ordered = [...history].sort((a, b) => b.finishedAt - a.finishedAt);
-
-  for (const session of ordered) {
-    if (session.isDeload) continue;
-    const match = session.exercises.find((e) => e.exerciseId === exerciseId);
-    if (!match) continue;
-
-    const validSets: Array<{ weightKg: number; reps: number; rir: number | null }> = [];
-    let failedZeroRepCount = 0;
-    let maxAttemptedWeightKg = 0;
-
-    for (const s of match.sets as WorkoutSet[]) {
-      if (!s.done || s.phase === 'warmup') continue;
-      const eff = effectiveSetWeightAndReps(s);
-      if (eff) {
-        validSets.push(eff);
-        if (eff.weightKg > maxAttemptedWeightKg) maxAttemptedWeightKg = eff.weightKg;
-      } else if (
-        s.reps === 0 ||
-        (s.sides && Math.min(s.sides.L.reps ?? 0, s.sides.R.reps ?? 0) === 0)
-      ) {
-        failedZeroRepCount += 1;
-        const attemptedW = s.sides
-          ? Math.max(s.sides.L.weightKg ?? 0, s.sides.R.weightKg ?? 0)
-          : (s.weightKg ?? 0);
-        if (attemptedW > maxAttemptedWeightKg) maxAttemptedWeightKg = attemptedW;
-      }
-    }
-
-    if (validSets.length > 0 || failedZeroRepCount > 0) {
-      snapshots.push({
-        finishedAt: session.finishedAt,
-        sets: validSets,
-        failedZeroRepCount,
-        maxAttemptedWeightKg,
-      });
-    }
-  }
-
-  return snapshots;
+  if (history.length === 0) return [];
+  const indexed = getIndexedProgressionHistory(history);
+  return indexed.byExercise.get(exerciseId) ?? [];
 }
 
 function hasEffortCapViolation(
