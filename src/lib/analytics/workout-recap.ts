@@ -151,7 +151,7 @@ export function buildWorkoutRecap(
       }
 
       for (const set of doneWork) {
-        const eff = effectiveSetWeightAndReps(set, ex.dbLoadSnapshot);
+        const eff = effectiveSetWeightAndReps(set, { dbLoad: ex.dbLoadSnapshot });
         const reps = eff?.reps ?? getSetReps(set);
         const w = eff?.weightKg ?? 0;
         if (w > 0 && reps > 0) {
@@ -192,7 +192,7 @@ export function buildWorkoutRecap(
       totalReps += getSetReps(set);
       if (!prior || prior.sessions === 0) continue;
 
-      const eff = effectiveSetWeightAndReps(set, ex.dbLoadSnapshot);
+      const eff = effectiveSetWeightAndReps(set, { dbLoad: ex.dbLoadSnapshot });
       const reps = eff?.reps ?? getSetReps(set);
       const w = eff?.weightKg ?? 0;
 

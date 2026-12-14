@@ -7,6 +7,7 @@ import { Trophy, X } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { detectLiveSetPrs, type LivePrHit } from '@/lib/analytics/live-prs';
+import { buildWorkoutRecap } from '@/lib/analytics/workout-recap';
 import { generateWarmupRamp } from '@/lib/training/warmups';
 import {
   computeActiveDurationSec,
@@ -34,6 +35,7 @@ import { KeypadSheet } from '@/components/workout/keypad-sheet';
 import { RestBar } from '@/components/workout/rest-bar';
 import { PocketLock } from '@/components/workout/pocket-lock';
 import { FinishSheet } from '@/components/workout/finish-sheet';
+import { WorkoutRecapSheet } from '@/components/workout/workout-recap-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
@@ -55,7 +57,7 @@ import {
   updateExerciseUnitSnapshot,
 } from '@/components/workout/workout-stage-helpers';
 import type { CatalogExercise } from '@/types/exercise';
-import type { ActiveWorkoutDraft, SetPhase, SetType } from '@/types/workout';
+import type { ActiveWorkoutDraft, SetPhase, SetType, WorkoutSession } from '@/types/workout';
 
 interface KeypadTarget {
   exIdx: number;
@@ -72,6 +74,10 @@ export function WorkoutStage() {
   const [pocketLockOpen, setPocketLockOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
+  const [completedRecap, setCompletedRecap] = useState<{
+    session: WorkoutSession;
+    isReopened: boolean;
+  } | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [muscleSheetOpen, setMuscleSheetOpen] = useState(false);
   const [elapsedLabel, setElapsedLabel] = useState('0:00');
@@ -104,6 +110,7 @@ export function WorkoutStage() {
     [],
   );
   const exerciseNotes = useLiveQuery(() => db.exerciseNotes.toArray(), [], []);
+  const restDays = useLiveQuery(() => db.restDays.toArray(), [], []);
   const sourceRoutine = useLiveQuery(
     () => (draft?.routineId ? db.routines.get(draft.routineId) : undefined),
     [draft?.routineId],
@@ -539,6 +546,35 @@ export function WorkoutStage() {
     [draft?.exercises, catalogById],
   );
 
+  const recapData = useMemo(() => {
+    if (!completedRecap) return null;
+    return buildWorkoutRecap(
+      completedRecap.session,
+      workouts ?? [],
+      restDays ?? [],
+      catalogById,
+      effectiveSettings.weeklyWorkoutGoal ?? 4,
+      unit,
+    );
+  }, [completedRecap, workouts, restDays, catalogById, effectiveSettings.weeklyWorkoutGoal, unit]);
+
+  if (completedRecap && recapData) {
+    return (
+      <WorkoutRecapSheet
+        open
+        session={completedRecap.session}
+        recap={recapData}
+        unit={unit}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        isReopened={completedRecap.isReopened}
+        onDone={() => {
+          setCompletedRecap(null);
+          router.push('/');
+        }}
+      />
+    );
+  }
+
   if (isDraftLoading) {
     return (
       <div className="px-4 sm:px-6 py-6 max-w-3xl mx-auto w-full space-y-4" aria-busy="true">
@@ -863,12 +899,13 @@ export function WorkoutStage() {
         }
         prCount={sessionPrCount}
         onClose={() => setFinishOpenedAt(null)}
-        onFinished={() => {
+        onFinished={(savedSession) => {
+          const wasReopened = Boolean(draft.reopenedFromWorkoutId);
           skipTimer();
           latestDraftRef.current = null;
           setLivePrToast(null);
           setFinishOpenedAt(null);
-          router.push('/');
+          setCompletedRecap({ session: savedSession, isReopened: wasReopened });
         }}
       />
 
