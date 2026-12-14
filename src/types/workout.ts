@@ -94,6 +94,14 @@ export interface ActiveWorkoutDraft {
   updatedAt: number;
 }
 
+export interface RoutineSetTarget {
+  phase: 'warmup' | 'work';
+  targetWeightKg?: number | null;
+  repsMin?: number | null;
+  repsMax?: number | null;
+  targetDurationSec?: number | null;
+}
+
 export interface RoutineSlot {
   id: string;
   exerciseId: string;
@@ -109,6 +117,7 @@ export interface RoutineSlot {
   supersetGroupId?: string | null;
   supersetMode?: 'superset' | 'jump' | null;
   note?: string | null;
+  setTargets?: RoutineSetTarget[];
 }
 
 export interface Routine {

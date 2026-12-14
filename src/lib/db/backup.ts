@@ -89,6 +89,14 @@ export const WorkoutSessionSchema = z.object({
   updatedAt: z.number(),
 });
 
+export const RoutineSetTargetSchema = z.object({
+  phase: z.enum(['warmup', 'work']),
+  targetWeightKg: optNum,
+  repsMin: optNum,
+  repsMax: optNum,
+  targetDurationSec: optNum,
+});
+
 export const RoutineSlotSchema = z.object({
   id: z.string(),
   exerciseId: z.string(),
@@ -104,6 +112,7 @@ export const RoutineSlotSchema = z.object({
   supersetGroupId: optStr,
   supersetMode: z.enum(['superset', 'jump']).nullable().optional(),
   note: optStr,
+  setTargets: z.array(RoutineSetTargetSchema).optional(),
 });
 
 export const RoutineSchema = z.object({
@@ -126,6 +135,15 @@ export const RoutineFolderSchema = z.object({
   updatedAt: z.number(),
 });
 
+const PhotoDataUrlSchema = z
+  .string()
+  .max(62_000)
+  .regex(/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/)
+  .nullable()
+  .optional();
+
+export const BodyweightModeSchema = z.enum(['bodyweight', 'assisted', 'none']);
+
 export const CustomExerciseSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -144,9 +162,13 @@ export const CustomExerciseSchema = z.object({
   dbLoadDefault: DumbbellLoadModeSchema.optional(),
   ladderId: z.string().optional(),
   ladderStep: z.number().optional(),
+  bodyweightLoadPct: z.number().min(0).max(1).optional(),
+  bodyweightMode: BodyweightModeSchema.optional(),
+  biomechanicsNote: z.string().optional(),
   isCustom: z.literal(true).optional(),
   baseExerciseId: optStr,
   notes: optStr,
+  photoDataUrl: PhotoDataUrlSchema,
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -208,6 +230,8 @@ export const GymProfileSchema = z.object({
   barDefaultsKg: z.object({ barbell: z.number(), ezBar: z.number(), trapBar: z.number(), smith: z.number() }),
   dumbbellRackKg: z.array(z.number()).optional(),
   availableEquipment: z.partialRecord(EquipmentKindSchema, z.boolean()).optional(),
+  hasPlates: z.boolean().optional(),
+  cableAttachments: z.array(z.string()).optional(),
   machineStacksKg: z.record(z.string(), z.array(z.number())).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),

@@ -42,6 +42,8 @@ export type EquipmentKind =
 export type DumbbellLoadMode = 'each' | 'total' | 'as';
 export type LoadKind = 'pairs' | 'single' | 'none';
 
+export type BodyweightMode = 'bodyweight' | 'assisted' | 'none';
+
 export interface CatalogExercise {
   id: string; // permanent lowercase kebab-case slug
   name: string;
@@ -60,12 +62,16 @@ export interface CatalogExercise {
   dbLoadDefault?: DumbbellLoadMode;
   ladderId?: string;
   ladderStep?: number;
+  bodyweightLoadPct?: number;
+  bodyweightMode?: BodyweightMode;
+  biomechanicsNote?: string;
 }
 
 export interface CustomExercise extends CatalogExercise {
   isCustom?: true;
   baseExerciseId?: string | null;
   notes?: string | null;
+  photoDataUrl?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -140,6 +146,8 @@ export interface GymProfile {
   };
   dumbbellRackKg?: number[];
   availableEquipment?: Partial<Record<EquipmentKind, boolean>>;
+  hasPlates?: boolean;
+  cableAttachments?: string[];
   machineStacksKg?: Record<string, number[]>;
   createdAt: number;
   updatedAt: number;
