@@ -4,6 +4,26 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.2] — 2026-12-15
+
+Responsive layout, visual density, and data-visualization polish across every primary screen, accompanied by refreshed desktop and mobile README screenshots.
+
+### Added
+
+- **Dashboard Top Muscles Breakdown (`src/app/page.tsx`):** Added an interactive 7-day **Top Muscles** bar breakdown alongside the Home `BodyMap`, stretched bento columns flush, equalized KPI card heights, and consolidated the scheduled session action row.
+- **6-Month Chart Axis & Value Labels (`src/components/stats/monthly-report-view.tsx`):** Added compact Y-axis grid ticks (`0`, mid, max) and per-bar value labels to the 6-Month Comparison chart, and aligned Overview + Main Exercises panels cleanly.
+- **Calendar Period Session Feed (`src/components/stats/gym-calendar-panel.tsx`):** Added a **Logged in Period** quick-jump list to the desktop Month and Quarter summary rails and bumped calendar axis typography for readability.
+- **Weekly Sets Summary & Untrained Muscles (`src/components/stats/muscle-recovery-panel.tsx`):** Added a 3-metric KPI strip (`Weighted Sets`, `Sessions`, `Muscles Hit`) and clickable **Untrained Major Muscles** pills in the Weekly Sets view.
+- **Bodyweight Chart Axes & Side-by-Side Progress Photos (`src/components/stats/body-metrics-panel.tsx`):** Paired Bodyweight tracking beside Progress Photos on desktop, added current weight/delta header and Y-axis ticks to the trend chart, and expanded the 14-point tape grid to 4 columns on large screens.
+
+### Changed
+
+- **Active Workout Ergonomics (`src/components/workout/exercise-card.tsx`, `src/components/workout/set-row.tsx`):** Moved Rest Timer and Notes triggers into the unified `ExerciseCard` header toolbar and widened desktop `SetRow` input columns.
+- **Exercise Library & Routines Density (`src/app/exercises/page.tsx`, `src/components/routines/`):** Upgraded the Exercise Library to a single-row search/filter toolbar and responsive 1/2/3-column hairline grid; updated Routines to a 3-column desktop grid with a dedicated rotation queue row.
+- **Settings Full-Width Grid (`src/app/settings/page.tsx`, `src/components/settings/`):** Expanded Settings to full width with equal-height paired cards and a 2-column Import/Export layout in `BackupPanel`.
+- **Desktop Sidebar & Navigation (`src/components/shell/desktop-sidebar.tsx`, `src/components/shell/app-shell.tsx`):** Streamlined desktop sidebar navigation grouping and refined keyboard shortcut hint sizing.
+- **README Photography (`docs/images/`):** Refreshed all 12 high-DPI desktop and mobile product screenshots to reflect the `v0.6.2` UI.
+
 ## [0.6.11] — 2026-12-14
 
 Open-source release polish on top of `v0.6.1`, adding a flagship README with live product photography, one-click cloud deployments, self-hosting documentation, and GitHub CI/community workflows.
