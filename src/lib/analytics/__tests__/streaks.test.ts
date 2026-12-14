@@ -167,5 +167,11 @@ describe('ISO weekly streaks & calendar grid builder', () => {
     const leap = buildContributionMatrix('2024-01-01', '2024-12-31', [], [], '2024-06-01');
     expect(leap.weeks.flat().filter((c) => c.inRange)).toHaveLength(366);
     expect(leap.monthLabels).toHaveLength(12);
+
+    // Out-of-range padding cell matching referenceDateIso must NOT set isToday: true
+    const nextYear = buildContributionMatrix('2027-01-01', '2027-12-31', [], [], '2026-12-31');
+    const padDec31 = nextYear.weeks.flat().find((c) => c.dateIso === '2026-12-31');
+    expect(padDec31?.inRange).toBe(false);
+    expect(padDec31?.isToday).toBe(false);
   });
 });

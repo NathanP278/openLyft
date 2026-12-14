@@ -12,15 +12,18 @@ import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
 
 export function LiveSessionPill() {
   const pathname = usePathname() ?? '/';
-  const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
+  const isWorkoutRoute =
+    pathname === '/workout' || pathname.startsWith('/workout/');
+  const activeDraft = useLiveQuery(
+    async () => (isWorkoutRoute ? undefined : db.activeWorkout.get('current')),
+    [isWorkoutRoute],
+  );
   const timerMode = useTimerStore((s) => s.mode);
   const timerEndsAt = useTimerStore((s) => s.endsAt);
   const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
 
   const [nowMs, setNowMs] = useState(0);
 
-  const isWorkoutRoute =
-    pathname === '/workout' || pathname.startsWith('/workout/');
   const visible = Boolean(activeDraft) && !isWorkoutRoute;
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export function LiveSessionPill() {
   return (
     <div
       data-testid="live-session-pill"
-      className="mobile-bottom-chrome fixed left-4 right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:hidden z-20 flex justify-center pointer-events-none"
+      className="mobile-bottom-chrome fixed left-4 right-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] lg:hidden z-[35] flex justify-center pointer-events-none"
     >
       <Link
         href="/workout"

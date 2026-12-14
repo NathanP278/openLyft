@@ -388,8 +388,12 @@ export function GymCalendarPanel({
                   onKeyDown={(e) => handleDayKeyDown(idx, e)}
                   onClick={() => toggleSelectedDate(cell.dateIso)}
                   className={`relative h-10 rounded-lg flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${toneClass} ${
-                    cell.isToday ? 'ring-2 ring-emerald' : ''
-                  } ${isSelected ? 'ring-2 ring-foreground' : ''}`}
+                    isSelected
+                      ? 'ring-2 ring-foreground'
+                      : cell.isToday
+                        ? 'ring-2 ring-emerald'
+                        : ''
+                  }`}
                 >
                   <span>{cell.dayOfMonth}</span>
                   {cell.isRestDay && !trained ? (
@@ -495,8 +499,12 @@ export function GymCalendarPanel({
                           onClick={() => toggleSelectedDate(cell.dateIso)}
                           className={`w-full aspect-square max-w-[20px] rounded-[3px] transition-colors ${getContributionCellClass(
                             cell,
-                          )} ${cell.isToday ? 'ring-1 ring-emerald' : ''} ${
-                            isSelected ? 'ring-2 ring-foreground' : ''
+                          )} ${
+                            isSelected
+                              ? 'ring-2 ring-foreground'
+                              : cell.isToday
+                                ? 'ring-1 ring-emerald'
+                                : ''
                           }`}
                         />
                       );
@@ -592,8 +600,12 @@ export function GymCalendarPanel({
                             onClick={() => toggleSelectedDate(cell.dateIso)}
                             className={`w-3 h-3 rounded-[2px] transition-colors ${getContributionCellClass(
                               cell,
-                            )} ${cell.isToday ? 'ring-1 ring-emerald' : ''} ${
-                              isSelected ? 'ring-1 ring-foreground' : ''
+                            )} ${
+                              isSelected
+                                ? 'ring-1 ring-foreground'
+                                : cell.isToday
+                                  ? 'ring-1 ring-emerald'
+                                  : ''
                             }`}
                           />
                         );

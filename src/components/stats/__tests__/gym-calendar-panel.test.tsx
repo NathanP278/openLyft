@@ -219,6 +219,13 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     const restBtn = screen.getByRole('button', { name: /2026-12-09/i });
     expect(restBtn.className).toContain('text-foreground');
 
+    // Selecting Today swaps ring-emerald for ring-foreground so CSS specificity never hides selection
+    const todayBtn = screen.getByRole('button', { name: /2026-12-12/i });
+    expect(todayBtn.className).toContain('ring-emerald');
+    fireEvent.click(todayBtn);
+    expect(todayBtn.className).toContain('ring-foreground');
+    expect(todayBtn.className).not.toContain('ring-emerald');
+
     // Quarter grid stretches weekday column, avoids month-label truncation, and caps column track at 20px
     fireEvent.click(screen.getByRole('button', { name: /^Quarter$/i }));
     const qGrid = screen.getByTestId('quarter-heatmap-grid');

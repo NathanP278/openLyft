@@ -133,7 +133,7 @@ function DesktopTopBar({
   return (
     <header
       data-testid="desktop-top-bar"
-      className="hidden lg:flex h-14 sticky top-0 z-30 border-b border-border bg-background/95 px-6 items-center justify-between gap-4 shrink-0"
+      className="hidden lg:flex h-14 sticky top-[env(safe-area-inset-top)] z-30 border-b border-border bg-background/95 px-6 items-center justify-between gap-4 shrink-0"
     >
       <button
         type="button"
@@ -208,8 +208,12 @@ function AppShellInner({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
   const { openLauncher } = useWorkoutLauncher();
   const isWorkoutRoute = pathname === '/workout' || pathname.startsWith('/workout/');
-  const activeWorkout = useLiveQuery(() => db.activeWorkout.get('current'), []);
-  const hasMinimizedWorkout = !isWorkoutRoute && Boolean(activeWorkout);
+  const hasActiveDraft = useLiveQuery(
+    async () => (isWorkoutRoute ? false : Boolean(await db.activeWorkout.get('current'))),
+    [isWorkoutRoute],
+    false,
+  );
+  const hasMinimizedWorkout = !isWorkoutRoute && Boolean(hasActiveDraft);
   const [initialSyncDone, setInitialSyncDone] = useState<boolean>(() => isTestEnvironment());
 
   // Restore & persist per-route scroll position
@@ -417,7 +421,7 @@ function AppShellInner({ children }: AppShellProps) {
               {children}
             </main>
 
-            <UndoToast />
+            <UndoToast hasMinimizedWorkout={hasMinimizedWorkout} />
             <LiveSessionPill />
             <BottomNav onQuickStart={handleQuickStart} />
           </div>

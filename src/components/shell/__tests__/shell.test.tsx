@@ -151,7 +151,13 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
       expect(screen.getByTestId('app-shell-container').className).toContain(
         'pb-[calc(9.5rem+env(safe-area-inset-bottom))]',
       );
+      const pill = screen.getByTestId('live-session-pill');
+      expect(pill.className).toContain('z-[35]');
+      expect(pill.className).toContain('bottom-[calc(5.75rem+env(safe-area-inset-bottom))]');
     });
+    expect(screen.getByTestId('desktop-top-bar').className).toContain(
+      'top-[env(safe-area-inset-top)]',
+    );
 
     await db.activeWorkout.delete('current');
     await waitFor(() => {

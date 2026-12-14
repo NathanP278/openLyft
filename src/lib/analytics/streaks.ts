@@ -286,7 +286,7 @@ export function buildContributionMatrix(
       column.push({
         dateIso,
         inRange,
-        isToday: Boolean(referenceDateIso && dateIso === referenceDateIso),
+        isToday: inRange && Boolean(referenceDateIso && dateIso === referenceDateIso),
         isFuture: Boolean(referenceDateIso && dateIso > referenceDateIso),
         workoutCount,
         workingSets,

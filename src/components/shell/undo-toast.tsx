@@ -13,7 +13,7 @@ import {
 
 const AUTO_DISMISS_MS = 5000;
 
-export function UndoToast() {
+export function UndoToast({ hasMinimizedWorkout = false }: { hasMinimizedWorkout?: boolean } = {}) {
   const pathname = usePathname() ?? '/';
   const undoToast = useUiStore((s) => s.undoToast);
   const dismissUndoToast = useUiStore((s) => s.dismissUndoToast);
@@ -122,7 +122,9 @@ export function UndoToast() {
       className={`fixed inset-x-0 lg:left-[232px] z-50 flex justify-center px-4 pointer-events-none ${
         isWorkoutRoute
           ? 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))] lg:bottom-6'
-          : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6'
+          : hasMinimizedWorkout
+            ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] lg:bottom-6'
+            : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6'
       }`}
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
