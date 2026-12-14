@@ -1,0 +1,786 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  Crosshair,
+  Play,
+  Plus,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { db } from '@/lib/db/openlyft-db';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
+import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
+import { formatEquipment } from '@/lib/exercises/format';
+import {
+  DURATION_EXIT,
+  EASE_EXPRESSIVE,
+  SPRING_SHEET,
+  isTestEnvironment,
+  triggerHaptic,
+} from '@/lib/motion';
+import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import {
+  copyWorkoutToDraft,
+  startFreestyleWorkout,
+  startSelectedExercisesWorkout,
+  startWorkoutFromRoutine,
+  suggestExercisesForMuscles,
+} from '@/lib/workout/session-starters';
+import { countWorkingSets } from '@/lib/workout/training-days';
+import { BodyMap } from '@/components/muscles/body-map';
+import { ExerciseArt } from '@/components/exercises/exercise-art';
+import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
+import { useWorkoutLauncher } from '@/components/workout/workout-launcher-context';
+import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
+import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
+
+type LauncherView = 'launcher' | 'muscle-select' | 'muscle-exercises';
+
+export interface WorkoutLauncherContentProps {
+  onOpenMusclePicker?: () => void;
+  onLaunched?: () => void;
+  embedded?: boolean;
+}
+
+export function WorkoutLauncherContent({
+  onOpenMusclePicker,
+  onLaunched,
+  embedded = false,
+}: WorkoutLauncherContentProps) {
+  const router = useRouter();
+  const { openMusclePicker } = useWorkoutLauncher();
+
+  const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
+  const routines = useLiveQuery(
+    async () => (await db.routines.toArray()).sort((a, b) => b.updatedAt - a.updatedAt),
+    [],
+    [],
+  );
+  const workouts = useLiveQuery(
+    async () => (await db.workouts.toArray()).sort((a, b) => b.finishedAt - a.finishedAt),
+    [],
+    [],
+  );
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const configs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+
+  const [showAllRecent, setShowAllRecent] = useState(false);
+  const [conflict, setConflict] = useState<{ label: string; action: () => Promise<void> } | null>(null);
+
+  const recentWorkouts = useMemo(
+    () => (workouts ?? []).slice(0, showAllRecent ? 20 : 8),
+    [workouts, showAllRecent],
+  );
+
+  const launchOrConfirm = async (label: string, builder: () => Promise<ActiveWorkoutDraft>) => {
+    const existing = await db.activeWorkout.get('current');
+    const commitDraft = async () => {
+      const draft = await builder();
+      await db.activeWorkout.put(draft);
+      triggerHaptic(10);
+      onLaunched?.();
+      router.push('/workout');
+    };
+    if (existing) {
+      setConflict({ label, action: commitDraft });
+      return;
+    }
+    await commitDraft();
+  };
+
+  const handleStartRoutine = async (routine: Routine) => {
+    await launchOrConfirm(routine.name, async () => {
+      const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
+      return startWorkoutFromRoutine(routine, {
+        gymId: settings?.activeGymId ?? null,
+        prevHistory: workouts ?? [],
+        exerciseConfigs: configMap,
+      });
+    });
+  };
+
+  const handleCopyWorkout = async (session: WorkoutSession) => {
+    await launchOrConfirm(session.name, async () =>
+      copyWorkoutToDraft(session, { gymId: settings?.activeGymId ?? null }),
+    );
+  };
+
+  const handleStartEmpty = async () => {
+    await launchOrConfirm('Empty Workout', async () =>
+      startFreestyleWorkout('Freestyle Workout', settings?.activeGymId ?? null),
+    );
+  };
+
+  const handleTapMuscles = () => {
+    triggerHaptic(8);
+    if (onOpenMusclePicker) {
+      onOpenMusclePicker();
+    } else {
+      openMusclePicker();
+    }
+  };
+
+  const handleResume = () => {
+    triggerHaptic(8);
+    onLaunched?.();
+    router.push('/workout');
+  };
+
+  return (
+    <div className={embedded ? 'space-y-5 max-w-2xl mx-auto w-full' : 'space-y-4'}>
+      {activeDraft ? (
+        <button
+          type="button"
+          onClick={handleResume}
+          className="touch-target w-full rounded-xl p-3.5 bg-emerald/12 border border-emerald/35 hover:bg-emerald/18 flex items-center justify-between gap-3 text-left transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-emerald uppercase tracking-wider">
+              Resume Active Workout
+            </p>
+            <p className="text-sm font-semibold text-foreground truncate">
+              {activeDraft.name} · {countWorkingSets(activeDraft)} sets
+            </p>
+          </div>
+          <ArrowRight className="w-4 h-4 text-emerald shrink-0" aria-hidden="true" />
+        </button>
+      ) : null}
+
+      {/* Quick Start Actions */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => void handleStartEmpty()}
+          className="touch-target rounded-xl p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2.5 transition-colors"
+        >
+          <span className="w-8 h-8 rounded-lg bg-cobalt/15 text-cobalt inline-flex items-center justify-center shrink-0">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-foreground truncate">Empty Workout</p>
+            <p className="text-[11px] text-muted-foreground truncate">Start blank</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleTapMuscles}
+          className="touch-target rounded-xl p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2.5 transition-colors"
+        >
+          <span className="w-8 h-8 rounded-lg bg-cobalt/15 text-cobalt inline-flex items-center justify-center shrink-0">
+            <Crosshair className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-foreground truncate">Tap Muscles</p>
+            <p className="text-[11px] text-muted-foreground truncate">Pick targets</p>
+          </div>
+        </button>
+      </div>
+
+      {/* My Routines First */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            My Routines {(routines?.length ?? 0) > 0 ? `(${routines?.length})` : ''}
+          </h3>
+        </div>
+
+        {(routines?.length ?? 0) === 0 ? (
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 text-xs text-muted-foreground">
+            No routines saved yet. Start an empty workout or pick target muscles above.
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {(routines ?? []).map((routine) => (
+              <div
+                key={routine.id}
+                className="surface-glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-foreground truncate">{routine.name}</p>
+                  <p className="text-[11px] text-muted-foreground truncate tabular-nums">
+                    {routine.slots.length} {routine.slots.length === 1 ? 'exercise' : 'exercises'}
+                    {routine.slots.length > 0
+                      ? ` · ${routine.slots.slice(0, 3).map((s) => s.nameSnapshot).join(', ')}`
+                      : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Start ${routine.name}`}
+                  onClick={() => void handleStartRoutine(routine)}
+                  className="touch-target h-9 px-3 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Start</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Recent Workouts with Copy */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Recent Workouts
+          </h3>
+          {(workouts?.length ?? 0) > 8 && !showAllRecent ? (
+            <button
+              type="button"
+              onClick={() => setShowAllRecent(true)}
+              className="text-[11px] font-medium text-cobalt hover:underline"
+            >
+              Show more
+            </button>
+          ) : null}
+        </div>
+
+        {recentWorkouts.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 text-xs text-muted-foreground">
+            Completed workouts will appear here so you can copy them in one tap.
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {recentWorkouts.map((session) => {
+              const sets = countWorkingSets(session);
+              return (
+                <div
+                  key={session.id}
+                  className="surface-glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-foreground truncate">{session.name}</p>
+                    <p className="text-[11px] text-muted-foreground tabular-nums truncate">
+                      {session.date} · {sets} {sets === 1 ? 'set' : 'sets'} ·{' '}
+                      {session.exercises.length} ex
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Copy ${session.name}`}
+                    onClick={() => void handleCopyWorkout(session)}
+                    className="touch-target h-9 px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Copy</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <ActiveSessionConflictDialog
+        open={Boolean(conflict)}
+        targetLabel={conflict?.label ?? ''}
+        onResume={() => {
+          setConflict(null);
+          handleResume();
+        }}
+        onReplace={() => {
+          const action = conflict?.action;
+          setConflict(null);
+          if (action) void action();
+        }}
+        onClose={() => setConflict(null)}
+      />
+    </div>
+  );
+}
+
+export function StartWorkoutSheet() {
+  const { open, initialView, initialMuscles, openSeq, closeLauncher } = useWorkoutLauncher();
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <StartWorkoutSheetInner
+          key={openSeq}
+          initialView={initialView}
+          initialMuscles={initialMuscles}
+          onClose={closeLauncher}
+        />
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+function StartWorkoutSheetInner({
+  initialView,
+  initialMuscles,
+  onClose,
+}: {
+  initialView: 'launcher' | 'muscle-select';
+  initialMuscles: MuscleSlug[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const dialogRef = useDialogA11y(true, onClose);
+
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const workouts = useLiveQuery(
+    async () => (await db.workouts.toArray()).sort((a, b) => b.finishedAt - a.finishedAt),
+    [],
+    [],
+  );
+  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
+  const configs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+
+  const [view, setView] = useState<LauncherView>(initialView);
+  const [selectedMuscles, setSelectedMuscles] = useState<MuscleSlug[]>(initialMuscles);
+  const [activeMuscleIdx, setActiveMuscleIdx] = useState(0);
+  const [selectedExercises, setSelectedExercises] = useState<CatalogExercise[]>([]);
+  const [query, setQuery] = useState('');
+  const [includeSecondary, setIncludeSecondary] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
+  const [conflict, setConflict] = useState<{ label: string; action: () => Promise<void> } | null>(null);
+
+  useEffect(() => {
+    if (view === 'launcher') return;
+    let cancelled = false;
+    void loadExerciseCatalog().then((items) => {
+      if (!cancelled) setCatalog(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [view]);
+
+  const combinedCatalog = useMemo(() => {
+    const map = new Map<string, CatalogExercise>();
+    for (const ex of catalog) map.set(ex.id, ex);
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return Array.from(map.values());
+  }, [catalog, customExercises]);
+
+  const favIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of configs ?? []) if (c.favourite) set.add(c.id);
+    return set;
+  }, [configs]);
+
+  const usedIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const w of workouts ?? []) {
+      for (const ex of w.exercises) set.add(ex.exerciseId);
+    }
+    return set;
+  }, [workouts]);
+
+  const safeMuscleIdx = Math.min(activeMuscleIdx, Math.max(0, selectedMuscles.length - 1));
+  const activeMuscle: MuscleSlug | null = selectedMuscles[safeMuscleIdx] ?? null;
+
+  const selectedIds = useMemo(
+    () => new Set(selectedExercises.map((e) => e.id)),
+    [selectedExercises],
+  );
+
+  const countForMuscle = (slug: MuscleSlug) =>
+    selectedExercises.filter(
+      (ex) => ex.primaryMuscle === slug || ex.secondaryMuscles.includes(slug),
+    ).length;
+
+  const muscleExercises = useMemo(() => {
+    if (!activeMuscle) return [];
+    const pool = combinedCatalog.filter((ex) =>
+      includeSecondary
+        ? ex.primaryMuscle === activeMuscle || ex.secondaryMuscles.includes(activeMuscle)
+        : ex.primaryMuscle === activeMuscle,
+    );
+    return filterAndRankExercises(pool, query, { favIds, usedIds }).slice(0, 120);
+  }, [combinedCatalog, activeMuscle, includeSecondary, query, favIds, usedIds]);
+
+  const toggleMuscle = (slug: MuscleSlug) => {
+    triggerHaptic(6);
+    setSelectedMuscles((prev) =>
+      prev.includes(slug) ? prev.filter((m) => m !== slug) : [...prev, slug],
+    );
+  };
+
+  const toggleExercise = (ex: CatalogExercise) => {
+    triggerHaptic(6);
+    setSelectedExercises((prev) =>
+      prev.some((item) => item.id === ex.id)
+        ? prev.filter((item) => item.id !== ex.id)
+        : [...prev, ex],
+    );
+  };
+
+  const handleAutoPick = () => {
+    triggerHaptic(8);
+    const suggested = suggestExercisesForMuscles(
+      selectedMuscles,
+      combinedCatalog,
+      workouts ?? [],
+    );
+    setSelectedExercises((prev) => {
+      const map = new Map(prev.map((e) => [e.id, e]));
+      for (const ex of suggested) map.set(ex.id, ex);
+      return Array.from(map.values());
+    });
+  };
+
+  const handleStartTargeted = async () => {
+    if (selectedExercises.length === 0) return;
+    const draft = startSelectedExercisesWorkout(
+      selectedExercises,
+      selectedMuscles,
+      workouts ?? [],
+      { gymId: settings?.activeGymId ?? null },
+    );
+    const existing = await db.activeWorkout.get('current');
+    const commitDraft = async () => {
+      await db.activeWorkout.put(draft);
+      triggerHaptic(10);
+      onClose();
+      router.push('/workout');
+    };
+    if (existing) {
+      setConflict({ label: draft.name, action: commitDraft });
+      return;
+    }
+    await commitDraft();
+  };
+
+  const dialogLabel =
+    view === 'launcher'
+      ? 'Start Workout'
+      : view === 'muscle-select'
+        ? 'Tap Muscles to Train'
+        : 'Pick Exercises by Muscle';
+
+  const bodyMapSex = settings?.bodyMapSex ?? 'male';
+  const nextMuscle =
+    safeMuscleIdx < selectedMuscles.length - 1 ? selectedMuscles[safeMuscleIdx + 1] : null;
+
+  return (
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={dialogLabel}
+      initial={isTestEnvironment() ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={isTestEnvironment() ? undefined : { opacity: 0 }}
+      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+      onClick={onClose}
+    >
+      <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
+        initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
+        transition={SPRING_SHEET}
+        className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 pt-4 pb-3 border-b border-border flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {view !== 'launcher' ? (
+              <button
+                type="button"
+                aria-label={view === 'muscle-exercises' ? 'Back to muscles' : 'Back to launcher'}
+                onClick={() => {
+                  setQuery('');
+                  setView(view === 'muscle-exercises' ? 'muscle-select' : 'launcher');
+                }}
+                className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+            ) : null}
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-foreground truncate">{dialogLabel}</h2>
+              <p className="text-xs text-muted-foreground truncate">
+                {view === 'launcher'
+                  ? 'Start a routine, copy a recent workout, or build one on the fly.'
+                  : view === 'muscle-select'
+                    ? 'Tap any muscles you want to train — no limit.'
+                    : `${selectedExercises.length} ${selectedExercises.length === 1 ? 'exercise' : 'exercises'} selected across ${selectedMuscles.length} ${selectedMuscles.length === 1 ? 'muscle' : 'muscles'}`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Close start workout sheet"
+            onClick={onClose}
+            className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Body */}
+        {view === 'launcher' ? (
+          <div className="flex-1 overflow-y-auto p-5">
+            <WorkoutLauncherContent
+              onOpenMusclePicker={() => setView('muscle-select')}
+              onLaunched={onClose}
+            />
+          </div>
+        ) : view === 'muscle-select' ? (
+          <>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="w-full max-w-[300px] mx-auto">
+                <BodyMap
+                  mode="volume"
+                  size="default"
+                  showViewToggle
+                  selectionMode
+                  sex={bodyMapSex}
+                  values={Object.fromEntries(selectedMuscles.map((m) => [m, 1]))}
+                  selected={selectedMuscles}
+                  onSelectMuscle={toggleMuscle}
+                />
+              </div>
+
+              {selectedMuscles.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground tabular-nums">
+                      Selected ({selectedMuscles.length})
+                    </span>
+                    {selectedMuscles.length >= 2 ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMuscles([])}
+                        className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        Clear all
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedMuscles.map((slug) => (
+                      <button
+                        key={slug}
+                        type="button"
+                        aria-label={`Remove ${MUSCLE_METADATA[slug].label}`}
+                        onClick={() => toggleMuscle(slug)}
+                        className="inline-flex items-center gap-1 bg-cobalt/15 border border-cobalt/30 px-2.5 py-1 rounded-md text-xs font-medium text-cobalt hover:bg-cobalt/20 transition-colors"
+                      >
+                        <span>{MUSCLE_METADATA[slug].label}</span>
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-center text-xs text-muted-foreground">
+                  Tap any region on the body map to select your target muscles.
+                </p>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-border bg-background/60 shrink-0">
+              <button
+                type="button"
+                disabled={selectedMuscles.length === 0}
+                onClick={() => {
+                  setActiveMuscleIdx(0);
+                  setQuery('');
+                  setView('muscle-exercises');
+                }}
+                className="touch-target w-full py-2.5 rounded-lg liquid-pill-primary text-sm font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+              >
+                <span>Choose Exercises ({selectedMuscles.length})</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Muscle Progress Tabs + Search */}
+            <div className="px-5 pt-3 pb-3 border-b border-border space-y-2.5 shrink-0">
+              <div
+                role="tablist"
+                aria-label="Selected muscles"
+                className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                {selectedMuscles.map((slug, idx) => {
+                  const active = idx === safeMuscleIdx;
+                  const count = countForMuscle(slug);
+                  return (
+                    <button
+                      key={slug}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setActiveMuscleIdx(idx);
+                        setQuery('');
+                      }}
+                      className={`touch-target h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
+                        active
+                          ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
+                          : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <span>{MUSCLE_METADATA[slug].label}</span>
+                      <span className="tabular-nums opacity-80">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  aria-label={
+                    activeMuscle
+                      ? `Search ${MUSCLE_METADATA[activeMuscle].label} exercises`
+                      : 'Search exercises'
+                  }
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={
+                    activeMuscle
+                      ? `Search ${MUSCLE_METADATA[activeMuscle].label} exercises...`
+                      : 'Search exercises...'
+                  }
+                  className="liquid-input-well w-full pl-9 pr-3 py-2 rounded-lg text-xs text-foreground"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  aria-pressed={includeSecondary}
+                  onClick={() => setIncludeSecondary((v) => !v)}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-colors ${
+                    includeSecondary
+                      ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
+                      : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Include secondary
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleAutoPick}
+                  className="h-7 px-2.5 rounded-md text-[11px] font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors"
+                >
+                  <Sparkles className="w-3 h-3 text-cobalt" aria-hidden="true" />
+                  <span>Auto-pick</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Exercise Multi-Select List */}
+            <div className="flex-1 overflow-y-auto px-5 py-3 space-y-1.5">
+              {muscleExercises.length === 0 ? (
+                <p className="text-center text-xs text-muted-foreground py-8">
+                  No matching exercises for this filter. Try clearing search or enabling secondary muscles.
+                </p>
+              ) : (
+                muscleExercises.map((ex) => {
+                  const checked = selectedIds.has(ex.id);
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      aria-label={ex.name}
+                      onClick={() => toggleExercise(ex)}
+                      className={`touch-target w-full rounded-xl px-3 py-2 flex items-center gap-3 text-left border transition-colors ${
+                        checked
+                          ? 'bg-cobalt/10 border-cobalt/40'
+                          : 'surface-glass-card hover:border-border-focus'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-md border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          checked
+                            ? 'bg-cobalt border-cobalt text-primary-foreground'
+                            : 'border-border bg-surface-sub'
+                        }`}
+                      >
+                        {checked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                      </span>
+                      <ExerciseArt
+                        artSlug={ex.artSlug}
+                        equipment={ex.equipment}
+                        name={ex.name}
+                        size={36}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer CTAs */}
+            <div className="p-4 border-t border-border bg-background/60 flex items-center gap-2 shrink-0">
+              {nextMuscle ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMuscleIdx((i) => Math.min(i + 1, selectedMuscles.length - 1));
+                    setQuery('');
+                  }}
+                  className="touch-target flex-1 py-2.5 px-3 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1"
+                >
+                  <span className="truncate">Next: {MUSCLE_METADATA[nextMuscle].label}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={selectedExercises.length === 0}
+                onClick={() => void handleStartTargeted()}
+                className={`touch-target py-2.5 px-4 rounded-lg liquid-pill-primary text-xs sm:text-sm font-semibold disabled:opacity-40 ${
+                  nextMuscle ? 'shrink-0' : 'w-full'
+                }`}
+              >
+                Start Workout ({selectedExercises.length})
+              </button>
+            </div>
+          </>
+        )}
+
+        <ActiveSessionConflictDialog
+          open={Boolean(conflict)}
+          targetLabel={conflict?.label ?? ''}
+          onResume={() => {
+            setConflict(null);
+            onClose();
+            router.push('/workout');
+          }}
+          onReplace={() => {
+            const action = conflict?.action;
+            setConflict(null);
+            if (action) void action();
+          }}
+          onClose={() => setConflict(null)}
+        />
+      </motion.div>
+    </motion.div>
+  );
+}
