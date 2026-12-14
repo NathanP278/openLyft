@@ -4,6 +4,25 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] — 2026-12-15
+
+Comprehensive motion architecture overhaul delivering asymmetric Operate-mode physics, zero-rerender 60fps gauges, reduced-motion fidelity, and unified sheet/navigation transitions across the entire app.
+
+### Added
+
+- **Operate-Mode Motion Primitives & Reduced-Motion Invariants (`src/lib/motion.ts`, `src/app/globals.css`, `src/lib/__tests__/motion.test.ts`):**
+  - Added calibrated springs (`SPRING_SNAPPY`, `SPRING_PILL`, `SPRING_SHEET`), exponential arrival (`EASE_OUT_EXPO`), and fast exit (`EASE_EXIT`) curves alongside reduced-motion-safe variant factories (`OVERLAY_BACKDROP_VARIANTS`, `SHEET_PANEL_VARIANTS`, `DIALOG_PANEL_VARIANTS`, `POPOVER_VARIANTS`, `FLOATING_BAR_VARIANTS`, `TAB_PANEL_VARIANTS`, `STEP_PANEL_VARIANTS`, `PR_BANNER_VARIANTS`) that eliminate exit teleport jumps under `prefers-reduced-motion: reduce`.
+  - Added `usePillLayoutId()` so shared-element tab/navigation pills glide smoothly in normal motion and switch cleanly in place under reduced motion.
+  - Added compositor-only `@keyframes set-lock-sweep`, `live-dot-pulse`, `.bar-chart-rect` GPU `scaleY` transitions, `.bm-muscle-layer path` fill transitions, `scrollbar-gutter: stable`, and automated Vitest regression coverage enforcing asymmetric timing, reduced-motion purity, and zero `transition-all` usage.
+- **Tactile Set-Completion Detent & 60fps Workout Gauges (`src/components/workout/`):**
+  - Engineered immediate frame-1 set completion via synchronous optimistic draft updates in `WorkoutStage` before IndexedDB persistence, paired with a unified emerald color/border detent, spring press, SVG checkmark path draw, and compositor-only lock sweep in `SetRow`.
+  - Upgraded `RestBar` and `PocketLock` progress indicators to 60fps `requestAnimationFrame` DOM-ref sweeps with zero React re-renders, and added animated presence to `livePrToast`, `LiveSessionPill`, `PocketLock`, and `ExerciseCard` Notes.
+
+### Changed
+
+- **Unified Asymmetric Overlay Physics (All 19 Sheets & Dialogs):** Added missing `<AnimatePresence>` transitions to `ShareCardCarousel`, `WorkoutDetailSheet`, `ExerciseDetailSheet`, `ExercisePickerSheet`, `RoutineEditorSheet`, `GymProfileSheet`, `ImportWizardSheet`, and `PhotoLightbox`, and upgraded all remaining modals/sheets (`CommandPalette`, `UndoToast`, `StartWorkoutSheet`, `FinishSheet`, `KeypadSheet`, `WorkoutRecapSheet`, `CustomExerciseSheet`, `MuscleDistributionSheet`, `MuscleFocusDialog`, `ActiveSessionConflictDialog`, `OnboardingWizard`) to fast asymmetric exits.
+- **Navigation, Segmented Controls & Data Visualization Continuity:** Added shared-element `usePillLayoutId` indicators across `DesktopSidebar`, `BottomNav`, `Stats`, `Exercises`, `MuscleRecoveryPanel`, `GymCalendarPanel`, `MonthlyReportView`, `ScheduleSwitcher`, `BodyMetricsPanel`, and `ExerciseDetailSheet`; isolated `truncate` to inner text spans and locked consistent tab font weights to eliminate pill clipping and width jitter; replaced `transition-all` width animation in `ShareDeckShell` with compositor-only `scale-x` transitions; and upgraded `GlassSwitch` thumb easing.
+
 ## [0.6.2] — 2026-12-15
 
 Responsive layout, visual density, and data-visualization polish across every primary screen, accompanied by refreshed desktop and mobile README screenshots.
