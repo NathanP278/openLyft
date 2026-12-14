@@ -80,7 +80,7 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     expect(heatmap.textContent).toContain('3');
 
     // Add a 4th working set and verify live heatmap updates immediately
-    fireEvent.click(screen.getByRole('button', { name: /\+ add set/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^add set$/i }));
     expect(screen.getByTestId('routine-live-heatmap').textContent).toContain('4');
 
     // Edit inline Hold (sec) duration directly on the card
@@ -334,7 +334,7 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     const addWarmupBtns = screen.getAllByRole('button', { name: /\+ warm-up/i });
     fireEvent.click(addWarmupBtns[0]);
 
-    const addSetBtns = screen.getAllByRole('button', { name: /\+ add set/i });
+    const addSetBtns = screen.getAllByRole('button', { name: /^add set$/i });
     fireEvent.click(addSetBtns[0]);
 
     // Edit set 1 target weight on Barbell Bench Press

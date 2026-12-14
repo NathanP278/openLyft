@@ -890,7 +890,7 @@ function RoutineEditorSheetInner({
                             className="touch-target flex-1 h-8 px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center justify-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>+ Add Set</span>
+                            <span>Add Set</span>
                           </button>
                           <button
                             type="button"

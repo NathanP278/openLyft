@@ -193,17 +193,17 @@ export function WorkoutLauncherContent({
       ) : null}
 
       {/* Quick Start Actions */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => void handleStartEmpty()}
-          className="touch-target rounded-xl p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2.5 transition-colors"
+          className="touch-target rounded-xl p-2.5 sm:p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2 sm:gap-2.5 transition-colors"
         >
           <span className="w-8 h-8 rounded-lg bg-cobalt/15 text-cobalt inline-flex items-center justify-center shrink-0">
             <Plus className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-foreground truncate">Empty Workout</p>
+            <p className="text-xs font-semibold text-foreground leading-tight">Empty Workout</p>
             <p className="text-[11px] text-muted-foreground truncate">Start blank</p>
           </div>
         </button>
@@ -211,13 +211,13 @@ export function WorkoutLauncherContent({
         <button
           type="button"
           onClick={handleTapMuscles}
-          className="touch-target rounded-xl p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2.5 transition-colors"
+          className="touch-target rounded-xl p-2.5 sm:p-3 surface-glass-card hover:border-border-focus text-left flex items-center gap-2 sm:gap-2.5 transition-colors"
         >
           <span className="w-8 h-8 rounded-lg bg-cobalt/15 text-cobalt inline-flex items-center justify-center shrink-0">
             <Crosshair className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-foreground truncate">Tap Muscles</p>
+            <p className="text-xs font-semibold text-foreground leading-tight">Tap Muscles</p>
             <p className="text-[11px] text-muted-foreground truncate">Pick targets</p>
           </div>
         </button>
@@ -585,7 +585,7 @@ function StartWorkoutSheetInner({
             ) : null}
             <div className="min-w-0">
               <h2 className="text-base font-bold text-foreground truncate">{dialogLabel}</h2>
-              <p className="text-xs text-muted-foreground truncate">
+              <p className="text-xs text-muted-foreground leading-snug line-clamp-2">
                 {view === 'launcher'
                   ? 'Start a routine, copy a recent workout, or build one on the fly.'
                   : view === 'muscle-select'
