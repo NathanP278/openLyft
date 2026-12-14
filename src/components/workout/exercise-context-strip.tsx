@@ -10,7 +10,6 @@ import {
   solvePlates,
 } from '@/lib/training/plates';
 import { formatWeight, kgToLb, type WeightUnit } from '@/lib/units';
-import { isWeightedEquipment } from '@/lib/exercises/format';
 import type { EquipmentKind, ExerciseConfig, GymProfile } from '@/types/exercise';
 import type { RoutineSlot, WorkoutSession } from '@/types/workout';
 
@@ -71,7 +70,6 @@ export function ExerciseContextStrip({
     const raw = nextPrescription(history, effectiveCfg, slot, gym, { equipment, unit });
     if (
       raw &&
-      isWeightedEquipment(equipment) &&
       !effectiveCfg.assisted &&
       raw.weightKg != null &&
       raw.weightKg <= 0

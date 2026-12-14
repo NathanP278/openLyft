@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ExerciseCard } from '@/components/workout/exercise-card';
+import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
 import { WorkoutStage } from '@/components/workout/workout-stage';
 import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
@@ -311,5 +312,169 @@ describe('bodyweight logging UI, Adjust %, inline BW log & Detail views (Track 4
     fireEvent.click(within(tablist).getByRole('tab', { name: /about/i }));
     expect(await screen.findByText(/64% BW · Bodyweight/i)).toBeInTheDocument();
     expect(screen.getByText(/Suprak et al\., 2011/i)).toBeInTheDocument();
+  });
+
+  it('hides Adjust % banner on excluded 0% exercises, formats collapsed summary with signed+effective load, suppresses 0 kg progression strip, and blocks backwards assisted warmups', async () => {
+    const stretchCatalog: CatalogExercise = {
+      id: 'butterfly-stretch',
+      name: 'Butterfly Stretch',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'gluteal',
+      secondaryMuscles: [],
+      equipment: 'bodyweight',
+      bodyweightLoadPct: 0,
+      bodyweightMode: 'none',
+    };
+    const stretchEx: WorkoutExercise = {
+      id: 'wex-stretch',
+      exerciseId: 'butterfly-stretch',
+      nameSnapshot: 'Butterfly Stretch',
+      bodyweightLoadPctSnapshot: 0,
+      bodyweightModeSnapshot: 'none',
+      sets: [{ id: 's-st', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: false }],
+    };
+
+    const { rerender } = render(
+      <ExerciseCard
+        exercise={stretchEx}
+        equipment="bodyweight"
+        catalogExercise={stretchCatalog}
+        bodyweightKgSnapshot={80}
+        unit="kg"
+        prevHints={[]}
+        showEffort={false}
+        effortScale="rir"
+        showIntensifiers={false}
+        onChangeLoadPct={vi.fn()}
+        onCopyPrev={vi.fn()}
+        onEditField={vi.fn()}
+        onToggleDone={vi.fn()}
+        onChangeSetKind={vi.fn()}
+        onDuplicateSet={vi.fn()}
+        onMoveSet={vi.fn()}
+        onDeleteSet={vi.fn()}
+        onAddSet={vi.fn()}
+        onSwapExercise={vi.fn()}
+        onRemoveExercise={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/BW load off/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /adjust %/i })).not.toBeInTheDocument();
+
+    // Collapsed assisted card must show signed+effective load (-20 kg (~56 kg)), NOT "@ 20 kg"
+    const completedAssisted: WorkoutExercise = {
+      id: 'wex-apu-done',
+      exerciseId: 'assisted-pull-up',
+      nameSnapshot: 'Assisted Pull-up',
+      bodyweightLoadPctSnapshot: 0.95,
+      bodyweightModeSnapshot: 'assisted',
+      sets: [
+        { id: 's1', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true },
+        { id: 's2', phase: 'work', type: 'normal', weightKg: 30, reps: 8, done: true },
+      ],
+    };
+    rerender(
+      <ExerciseCard
+        exercise={completedAssisted}
+        equipment="machine"
+        catalogExercise={ASSISTED_PULL_UP_CATALOG}
+        bodyweightKgSnapshot={80}
+        unit="kg"
+        prevHints={[]}
+        showEffort={false}
+        effortScale="rir"
+        showIntensifiers={false}
+        onCopyPrev={vi.fn()}
+        onEditField={vi.fn()}
+        onToggleDone={vi.fn()}
+        onChangeSetKind={vi.fn()}
+        onDuplicateSet={vi.fn()}
+        onMoveSet={vi.fn()}
+        onDeleteSet={vi.fn()}
+        onAddSet={vi.fn()}
+        onSwapExercise={vi.fn()}
+        onRemoveExercise={vi.fn()}
+      />,
+    );
+    const collapsed = screen.getByTestId('exercise-card-wex-apu-done');
+    expect(collapsed.getAttribute('data-collapsed')).toBe('true');
+    expect(collapsed.textContent).toContain('-20 kg (~56 kg)');
+    expect(collapsed.textContent).not.toContain('@ 30 kg');
+
+    // ExerciseContextStrip must NOT prescribe "0 kg × N" on unweighted bodyweight lifts
+    const bwHistory: WorkoutSession[] = [
+      {
+        id: 'wrk-pu-prev',
+        date: '2026-12-10',
+        startedAt: 1000,
+        finishedAt: 2000,
+        durationSec: 1000,
+        pausedSec: 0,
+        name: 'BW',
+        routineId: null,
+        gymId: null,
+        bodyWeightKgSnapshot: 80,
+        exercises: [
+          {
+            id: 'w1',
+            exerciseId: 'push-up',
+            nameSnapshot: 'Push-up',
+            bodyweightLoadPctSnapshot: 0.64,
+            bodyweightModeSnapshot: 'bodyweight',
+            sets: [{ id: 'p1', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: true }],
+          },
+        ],
+        createdAt: 2000,
+        updatedAt: 2000,
+      },
+    ];
+    const stripRender = render(
+      <ExerciseContextStrip
+        exerciseId="push-up"
+        exerciseName="Push-up"
+        equipment="bodyweight"
+        setCount={3}
+        currentWeightKg={null}
+        unit="kg"
+        history={bwHistory}
+        config={{ id: 'push-up', progression: { policy: 'double', stepKg: 2.5, repsMin: 8, repsMax: 12 }, updatedAt: 1 }}
+        gym={null}
+        showProgression
+        showEquipmentMath={false}
+      />,
+    );
+    expect(stripRender.container.firstChild).toBeNull();
+    stripRender.unmount();
+
+    // Assisted lift Add Warm-Up Sets must NOT generate backwards ascending assistance sets
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: Date.now() - 10_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Assisted Check',
+      routineId: null,
+      gymId: null,
+      bodyWeightKgSnapshot: 80,
+      exercises: [
+        {
+          id: 'wex-assist-warm',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          bodyweightLoadPctSnapshot: 0.95,
+          bodyweightModeSnapshot: 'assisted',
+          sets: [{ id: 's-aw', phase: 'work', type: 'normal', weightKg: 40, reps: 8, done: false }],
+        },
+      ],
+      updatedAt: Date.now(),
+    });
+    render(<WorkoutStage />);
+    const warmupBtn = await screen.findByRole('button', { name: /add warm-up sets/i });
+    fireEvent.click(warmupBtn);
+    expect(await screen.findByText(/assisted lifts/i)).toBeInTheDocument();
+    const afterDraft = await db.activeWorkout.get('current');
+    expect(afterDraft?.exercises[0].sets).toHaveLength(1);
   });
 });

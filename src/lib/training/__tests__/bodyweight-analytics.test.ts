@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { computeExerciseHistory, computeExerciseSummary, computeRepMaxLadder } from '@/lib/analytics/exercise-stats';
 import { detectLiveSetPrs } from '@/lib/analytics/live-prs';
+import { buildMonthlyReport } from '@/lib/analytics/monthly-report';
+import { detectPeriodPrs } from '@/lib/analytics/period-prs';
 import { buildWorkoutRecap } from '@/lib/analytics/workout-recap';
 import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
+import { computeMuscleRecovery } from '@/lib/training/recovery';
 import { attachBodyweightSnapshots, startWorkoutFromRoutine } from '@/lib/workout/session-starters';
 import { computeWorkingVolumeKg } from '@/lib/workout/training-days';
 import type { CatalogExercise, ExerciseConfig } from '@/types/exercise';
@@ -242,5 +245,86 @@ describe('bodyweight analytics, effective load & snapshotting (Track 4 Task 3)',
     expect(snapshotted.exercises[0].bodyweightModeSnapshot).toBe('bodyweight');
     expect(snapshotted.exercises[1].bodyweightLoadPctSnapshot).toBe(0.95);
     expect(snapshotted.exercises[1].bodyweightModeSnapshot).toBe('assisted');
+  });
+
+  it('detects bodyweight and assisted PRs correctly in detectPeriodPrs without inverting assisted PRs, and includes BW volume in MonthlyReport.topExercises & recovery', () => {
+    const priorAssisted = makeSession('wrk-p1', '2026-11-10', 1_762_700_000_000, 80, [
+      {
+        id: 'wex-a1',
+        exerciseId: 'assisted-pull-up',
+        nameSnapshot: 'Assisted Pull-up',
+        bodyweightLoadPctSnapshot: 0.95,
+        bodyweightModeSnapshot: 'assisted',
+        sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 25, reps: 8, done: true }], // 51 kg eff
+      },
+      {
+        id: 'wex-pu1',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Push-up',
+        bodyweightLoadPctSnapshot: 0.64,
+        bodyweightModeSnapshot: 'bodyweight',
+        sets: [{ id: 's2', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: true }], // 51.2 kg eff
+      },
+    ]);
+    // Heavier assistance (35 kg -> 41 kg eff) must NOT trigger a PR; lighter assistance (15 kg -> 61 kg eff) MUST trigger PR
+    const easierAssisted = makeSession('wrk-p2', '2026-12-02', 1_764_600_000_000, 80, [
+      {
+        id: 'wex-a2',
+        exerciseId: 'assisted-pull-up',
+        nameSnapshot: 'Assisted Pull-up',
+        bodyweightLoadPctSnapshot: 0.95,
+        bodyweightModeSnapshot: 'assisted',
+        sets: [{ id: 's3', phase: 'work', type: 'normal', weightKg: 35, reps: 8, done: true }], // 41 kg eff (worse!)
+      },
+    ]);
+    expect(detectPeriodPrs([easierAssisted], [priorAssisted], 'kg')).toEqual([]);
+
+    const strongerPeriod = makeSession('wrk-p3', '2026-12-10', 1_765_300_000_000, 80, [
+      {
+        id: 'wex-a3',
+        exerciseId: 'assisted-pull-up',
+        nameSnapshot: 'Assisted Pull-up',
+        bodyweightLoadPctSnapshot: 0.95,
+        bodyweightModeSnapshot: 'assisted',
+        sets: [{ id: 's4', phase: 'work', type: 'normal', weightKg: 15, reps: 8, done: true }], // 61 kg eff (PR!)
+      },
+      {
+        id: 'wex-pu2',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Push-up',
+        bodyweightLoadPctSnapshot: 0.64,
+        bodyweightModeSnapshot: 'bodyweight',
+        sets: [{ id: 's5', phase: 'work', type: 'normal', weightKg: null, reps: 12, done: true }], // 51.2 * 12 = 614.4 (PR!)
+      },
+    ]);
+
+    const prs = detectPeriodPrs([strongerPeriod], [priorAssisted], 'kg');
+    expect(prs.some((p) => p.exerciseId === 'assisted-pull-up' && p.kind === '1rm')).toBe(true);
+    expect(prs.some((p) => p.exerciseId === 'push-up' && p.kind === '1rm')).toBe(true);
+
+    const catalogMap = new Map<string, CatalogExercise>([
+      [
+        'push-up',
+        {
+          id: 'push-up',
+          name: 'Push-up',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'chest',
+          secondaryMuscles: ['triceps'],
+          equipment: 'bodyweight',
+          bodyweightLoadPct: 0.64,
+          bodyweightMode: 'bodyweight',
+        },
+      ],
+    ]);
+    const report = buildMonthlyReport('2026-12', [priorAssisted, strongerPeriod], catalogMap, 'kg');
+    const pushUpTop = report.topExercises.find((e) => e.exerciseId === 'push-up');
+    expect(pushUpTop?.volumeKg).toBeCloseTo(614.4, 1);
+
+    // Recovery uses effective load for rolling e1RM anchors without throwing or NaN
+    const rec = computeMuscleRecovery([priorAssisted, strongerPeriod], catalogMap, {}, 1_765_300_000_000 + 3_600_000);
+    expect(rec.chest.fatigue).toBeGreaterThan(0);
+    expect(Number.isFinite(rec.chest.fatigue)).toBe(true);
   });
 });

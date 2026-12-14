@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { SetRow, type PreviousSetHint } from '@/components/workout/set-row';
-import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
+import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { formatWeight, lbToKg, type WeightUnit } from '@/lib/units';
 import type { BodyweightMode, CatalogExercise, EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
@@ -58,21 +58,58 @@ export interface ExerciseCardProps {
   onLogBodyweight?: (weightKg: number) => void;
 }
 
-function buildCollapsedSummary(exercise: WorkoutExercise, unit: WeightUnit): string {
+function buildCollapsedSummary(
+  exercise: WorkoutExercise,
+  unit: WeightUnit,
+  bodyweightKgSnapshot?: number | null,
+): string {
   const workSets = exercise.sets.filter((s) => s.phase !== 'warmup' && s.done);
   if (workSets.length === 0) return `${exercise.sets.length} sets ✓`;
-  const topWeight = workSets.reduce((m, s) => {
-    const w = s.sides
-      ? Math.max(s.sides.L.weightKg ?? 0, s.sides.R.weightKg ?? 0)
-      : (s.weightKg ?? 0);
-    return Math.max(m, w);
-  }, 0);
+
+  const bwMode = exercise.bodyweightModeSnapshot ?? 'none';
+  const bwPct = exercise.bodyweightLoadPctSnapshot ?? 0;
+  const isBw = bwMode !== 'none' && bwPct > 0;
+  const hasBw = typeof bodyweightKgSnapshot === 'number' && bodyweightKgSnapshot > 0;
+
+  let bestExternal: number | null = null;
+  let bestEffective = -1;
+  for (const s of workSets) {
+    const candidates = s.sides
+      ? [s.sides.L.weightKg ?? null, s.sides.R.weightKg ?? null]
+      : [s.weightKg ?? null];
+    for (const raw of candidates) {
+      const eff = isBw
+        ? computeEffectiveLoadKg(raw, {
+            bodyweightKg: bodyweightKgSnapshot,
+            loadPct: bwPct,
+            mode: bwMode,
+          })
+        : Math.max(0, raw ?? 0);
+      if (eff > bestEffective) {
+        bestEffective = eff;
+        bestExternal = raw;
+      }
+    }
+  }
+
   const first = workSets[0];
   const sampleReps = first.sides
     ? (first.sides.L.reps ?? first.sides.R.reps)
     : first.reps;
   const repsPart = sampleReps != null ? `×${sampleReps}` : '';
-  const weightPart = topWeight > 0 ? ` @ ${formatWeight(topWeight, unit)}` : '';
+
+  if (isBw) {
+    const bwLabel = formatBodyweightSetLabel({
+      externalWeightKg: bestExternal,
+      effectiveWeightKg: Math.max(0, bestEffective),
+      mode: bwMode,
+      hasBodyweightSnapshot: hasBw,
+      unit,
+    });
+    return `${workSets.length}${repsPart} @ ${bwLabel} ✓`;
+  }
+
+  const weightPart = bestEffective > 0 ? ` @ ${formatWeight(bestEffective, unit)}` : '';
   return `${workSets.length}${repsPart}${weightPart} ✓`;
 }
 
@@ -217,7 +254,7 @@ export function ExerciseCard({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs font-medium text-muted-foreground tabular-nums">
-              {buildCollapsedSummary(exercise, unit)}
+              {buildCollapsedSummary(exercise, unit, bodyweightKgSnapshot)}
             </span>
             <ChevronDown className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
           </div>
@@ -237,9 +274,9 @@ export function ExerciseCard({
   const isActiveBw = bwMode !== 'none' && bwPct > 0;
   const isBwEligible =
     isActiveBw ||
-    equipment === 'bodyweight' ||
-    Boolean(catalogExercise?.assisted) ||
-    (catalogExercise?.bodyweightLoadPct ?? 0) > 0;
+    (catalogExercise?.bodyweightLoadPct ?? 0) > 0 ||
+    (catalogExercise?.bodyweightMode == null &&
+      (equipment === 'bodyweight' || Boolean(catalogExercise?.assisted)));
   const weightHeaderLabel = isActiveBw
     ? bwMode === 'assisted'
       ? `-${unit.toUpperCase()}`

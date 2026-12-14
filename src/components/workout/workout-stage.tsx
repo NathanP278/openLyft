@@ -475,6 +475,13 @@ export function WorkoutStage() {
     if (!cur) return;
     const ex = cur.exercises[exIdx];
     if (!ex) return;
+    if (ex.bodyweightModeSnapshot === 'assisted') {
+      setWarmupHints((prev) => ({
+        ...prev,
+        [ex.id]: 'Warm-up ramps are disabled for assisted lifts — add lighter assistance warm-up sets manually.',
+      }));
+      return;
+    }
     const firstWork = ex.sets.find((s) => s.phase !== 'warmup');
     const workWeightKg = firstWork
       ? firstWork.sides
@@ -484,7 +491,10 @@ export function WorkoutStage() {
     if (!workWeightKg || workWeightKg <= 0) {
       setWarmupHints((prev) => ({
         ...prev,
-        [ex.id]: 'Enter a working weight first to generate warm-up sets.',
+        [ex.id]:
+          ex.bodyweightModeSnapshot === 'bodyweight'
+            ? 'Enter added working weight first, or add bodyweight warm-up sets manually.'
+            : 'Enter a working weight first to generate warm-up sets.',
       }));
       return;
     }

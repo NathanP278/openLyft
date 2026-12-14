@@ -48,10 +48,18 @@ export function detectPeriodPrs(
   for (const session of priorSessions) {
     const volByEx = new Map<string, number>();
     for (const ex of session.exercises) {
-      const exVol = computeWorkingVolumeKg({ exercises: [ex] });
+      const exVol = computeWorkingVolumeKg({
+        exercises: [ex],
+        bodyWeightKgSnapshot: session.bodyWeightKgSnapshot,
+      });
       volByEx.set(ex.exerciseId, (volByEx.get(ex.exerciseId) ?? 0) + exVol);
       for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff || eff.weightKg <= 0) continue;
         recordRepMax(bestPriorRepMax, ex.exerciseId, eff.weightKg, eff.reps);
         const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
@@ -79,7 +87,10 @@ export function detectPeriodPrs(
     const sessionVolByEx = new Map<string, { name: string; vol: number }>();
 
     for (const ex of session.exercises) {
-      const exVol = computeWorkingVolumeKg({ exercises: [ex] });
+      const exVol = computeWorkingVolumeKg({
+        exercises: [ex],
+        bodyWeightKgSnapshot: session.bodyWeightKgSnapshot,
+      });
       const prevEntry = sessionVolByEx.get(ex.exerciseId);
       sessionVolByEx.set(ex.exerciseId, {
         name: ex.nameSnapshot,
@@ -89,7 +100,12 @@ export function detectPeriodPrs(
       let bestSetE1rm = 0;
       let bestSetDetail = '';
       for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff || eff.weightKg <= 0) continue;
 
         const prevRungs = runningRepMax.get(ex.exerciseId);

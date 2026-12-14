@@ -217,7 +217,10 @@ function buildReportCore(
     for (const ex of session.exercises) {
       const sets = ex.sets.filter((s) => s.done && s.phase !== 'warmup').length;
       if (sets <= 0) continue;
-      const vol = computeWorkingVolumeKg({ exercises: [ex] });
+      const vol = computeWorkingVolumeKg({
+        exercises: [ex],
+        bodyWeightKgSnapshot: session.bodyWeightKgSnapshot,
+      });
       const cur = exStats.get(ex.exerciseId) ?? {
         exerciseId: ex.exerciseId,
         name: ex.nameSnapshot,

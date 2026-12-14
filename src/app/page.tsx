@@ -184,7 +184,7 @@ export default function HomePage() {
         exerciseConfigs: cfgMap,
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
-        catalogMap: catalogById,
+        catalogMap: catalog.length > 0 ? catalogById : undefined,
         configs: cfgMap,
       });
       await db.activeWorkout.put(draft);
@@ -195,7 +195,9 @@ export default function HomePage() {
   const handleStartFreestyle = async () => {
     await startWithGuard('Freestyle Workout', async () => {
       const base = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
-      const draft = await attachLatestBodyweightSnapshots(base, { catalogMap: catalogById });
+      const draft = await attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalog.length > 0 ? catalogById : undefined,
+      });
       await db.activeWorkout.put(draft);
       router.push('/workout');
     });
@@ -236,7 +238,7 @@ export default function HomePage() {
         gymId: effectiveSettings.activeGymId,
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
-        catalogMap: catalogById,
+        catalogMap: catalog.length > 0 ? catalogById : undefined,
         configs: cfgMap,
       });
       await db.activeWorkout.put(draft);

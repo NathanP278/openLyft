@@ -52,7 +52,12 @@ function buildRollingE1rmAnchors(
     if (session.finishedAt < cutoff || session.finishedAt > nowMs) continue;
     for (const ex of session.exercises) {
       for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff || eff.weightKg <= 0) continue;
         const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
         if (e1rm && e1rm > (anchors.get(ex.exerciseId) ?? 0)) {
@@ -121,7 +126,12 @@ export function computeMuscleRecovery(
 
       for (const s of ex.sets) {
         if (!s.done || s.phase === 'warmup') continue;
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         const hasHoldWork =
           !eff &&
           ((s.durationSec ?? 0) > 0 ||

@@ -17,6 +17,7 @@ import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import {
   attachLatestBodyweightSnapshots,
+  copyWorkoutToDraft,
   reopenFinishedWorkout,
   startFreestyleWorkout,
 } from '@/lib/workout/session-engine';
@@ -33,7 +34,7 @@ import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import type { BodyMapMode } from '@/components/muscles/body-map';
 import type { CatalogExercise } from '@/types/exercise';
-import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
+import type { Routine, WorkoutSession } from '@/types/workout';
 
 type StatsTab = 'overview' | 'calendar' | 'muscles' | 'body';
 
@@ -128,36 +129,12 @@ function StatsPageContent() {
   const handleRepeatSession = (session: WorkoutSession) => {
     setSelectedSession(null);
     void startWithGuard(`Repeat ${session.name}`, async () => {
-      const now = Date.now();
-      const draft: ActiveWorkoutDraft = {
-        id: 'current',
-        date: getTodayIsoDate(new Date(now)),
-        startedAt: now,
-        pausedSec: 0,
-        name: session.name,
-        routineId: session.routineId ?? null,
+      const base = copyWorkoutToDraft(session, {
         gymId: effectiveSettings.activeGymId,
-        exercises: session.exercises.map((ex) => ({
-          ...ex,
-          id: generateId('wex'),
-          note: null,
-          swappedFrom: null,
-          sets: ex.sets.map((s) => ({
-            ...s,
-            id: generateId('set'),
-            done: false,
-            halfDone: false,
-            completedAt: null,
-            sides: s.sides
-              ? {
-                  L: { ...s.sides.L, done: false },
-                  R: { ...s.sides.R, done: false },
-                }
-              : null,
-          })),
-        })),
-        updatedAt: now,
-      };
+      });
+      const draft = await attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalog.length > 0 ? catalogById : undefined,
+      });
       await db.activeWorkout.put(draft);
       router.push('/workout');
     });
@@ -251,7 +228,9 @@ function StatsPageContent() {
     void startWithGuard(`Log workout (${dateIso})`, async () => {
       const now = Date.now();
       const base = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId, now);
-      const draft = await attachLatestBodyweightSnapshots(base, { catalogMap: catalogById });
+      const draft = await attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalog.length > 0 ? catalogById : undefined,
+      });
       await db.activeWorkout.put({
         ...draft,
         date: dateIso,
