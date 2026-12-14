@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MuscleDistributionBars } from '@/components/muscles/muscle-distribution-bars';
 import { SevenDayStrip } from '@/components/muscles/seven-day-strip';
 import { MuscleRadarChart } from '@/components/muscles/muscle-radar-chart';
+import { BodyMap } from '@/components/muscles/body-map';
 import type { MuscleDistributionRow, RadarAxis, SevenDayStripItem } from '@/lib/muscles/distribution';
 
 describe('MuscleDistributionBars', () => {
@@ -162,5 +163,23 @@ describe('MuscleRadarChart', () => {
       expect(pts).not.toContain('NaN');
       expect(pts).not.toContain('Infinity');
     }
+  });
+});
+
+describe('BodyMap surfaceTheme', () => {
+  it('scopes card theme tokens on light mode and omits opaque base webp image on transparent sticker mode', async () => {
+    const { container, rerender } = render(
+      <BodyMap mode="volume" values={{ chest: 1 }} surfaceTheme="light" />,
+    );
+    const root = container.firstElementChild as HTMLElement | null;
+    expect(root).not.toBeNull();
+    expect(root).toHaveAttribute('data-surface-theme', 'light');
+    expect(root?.style.getPropertyValue('--accent-cobalt')).toBe('#3b63e6');
+
+    rerender(<BodyMap mode="volume" values={{ chest: 1 }} surfaceTheme="transparent" />);
+    const transparentRoot = container.firstElementChild as HTMLElement | null;
+    expect(transparentRoot).toHaveAttribute('data-surface-theme', 'transparent');
+    await screen.findByLabelText('Front muscle map');
+    expect(container.querySelector('image')).toBeNull();
   });
 });

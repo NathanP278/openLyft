@@ -18,6 +18,7 @@ import {
 export type BodyMapMode = 'volume' | 'recovery' | 'untrained';
 export type BodyMapView = 'both' | 'front' | 'back';
 export type BodyMapSize = 'mini' | 'compact' | 'default' | 'hero';
+export type BodyMapSurfaceTheme = 'dark' | 'light' | 'transparent';
 
 export interface BodyMapProps {
   /**
@@ -31,6 +32,7 @@ export interface BodyMapProps {
   sex?: BodySex;
   view?: BodyMapView;
   size?: BodyMapSize;
+  surfaceTheme?: BodyMapSurfaceTheme;
   showViewToggle?: boolean;
   selectionMode?: boolean;
   valueLabels?: Partial<Record<MuscleSlug, string>>;
@@ -51,6 +53,26 @@ const ROOT_TOKENS: CSSProperties = {
   '--bm-selected-stroke': 'var(--foreground)',
   '--bm-selected-glow': 'color-mix(in srgb, var(--accent-cobalt, #0080ff) 55%, transparent)',
 } as CSSProperties;
+
+const SURFACE_THEME_TOKENS: Record<BodyMapSurfaceTheme, CSSProperties> = {
+  dark: {
+    ...ROOT_TOKENS,
+    '--bm-base-filter': 'brightness(0.56) contrast(1.18) saturate(0.85)',
+    '--accent-cobalt': '#6c8eff',
+  } as CSSProperties,
+  light: {
+    ...ROOT_TOKENS,
+    '--bm-base-filter': 'brightness(0.90) contrast(1.10)',
+    '--accent-cobalt': '#3b63e6',
+  } as CSSProperties,
+  transparent: {
+    ...ROOT_TOKENS,
+    '--accent-cobalt': '#6c8eff',
+    '--bm-base': 'rgba(255, 255, 255, 0.20)',
+    '--bm-inert': 'rgba(255, 255, 255, 0.12)',
+    '--bm-stroke': 'rgba(255, 255, 255, 0.42)',
+  } as CSSProperties,
+};
 
 const SIZE_HEIGHT_CLASS: Record<BodyMapSize, string> = {
   mini: 'h-9',
@@ -133,6 +155,7 @@ interface BodyViewSvgProps {
   viewData: SplitBodyView;
   mode: BodyMapMode;
   size: BodyMapSize;
+  surfaceTheme?: BodyMapSurfaceTheme;
   values: Partial<Record<MuscleSlug, number>>;
   selectedSet: ReadonlySet<MuscleSlug>;
   hoveredSlug?: MuscleSlug | null;
@@ -151,6 +174,7 @@ function BodyViewSvg({
   viewData,
   mode,
   size,
+  surfaceTheme,
   values,
   selectedSet,
   hoveredSlug,
@@ -167,8 +191,9 @@ function BodyViewSvg({
   const rawId = useId();
   const clipId = `bm-clip-${sex}-${side}-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const isMini = size === 'mini';
+  const isTransparent = surfaceTheme === 'transparent';
   const interactive = !isMini && (Boolean(onSelectMuscle) || canInspect);
-  const unworkedFill = imgFailed ? 'var(--bm-base)' : 'transparent';
+  const unworkedFill = imgFailed || isTransparent ? 'var(--bm-base)' : 'transparent';
 
   const handleActivate = (slug: MuscleSlug) => {
     onHoverMuscle?.(null);
@@ -210,11 +235,11 @@ function BodyViewSvg({
         </clipPath>
       </defs>
 
-      {/* Silhouette fallback rendered immediately while WebP loads or in headless/jsdom */}
+      {/* Silhouette fallback rendered immediately while WebP loads, in headless/jsdom, or on transparent sticker mode */}
       <g
         data-body-inert="true"
         aria-hidden="true"
-        className={imgLoaded && !imgFailed ? 'opacity-0 transition-opacity duration-150' : undefined}
+        className={!isTransparent && imgLoaded && !imgFailed ? 'opacity-0 transition-opacity duration-150' : undefined}
       >
         {INERT_BODY_PARTS.map((part) => {
           const paths = viewData.inert[part];
@@ -242,7 +267,7 @@ function BodyViewSvg({
         )}
       </g>
 
-      {!imgFailed ? (
+      {!isTransparent && !imgFailed ? (
         <image
           href={getBodyBaseArtUrl(sex, side)}
           x="0"
@@ -371,6 +396,7 @@ export function BodyMap({
   sex = 'male',
   view = 'both',
   size = 'default',
+  surfaceTheme,
   showViewToggle = false,
   selectionMode = false,
   valueLabels,
@@ -413,6 +439,7 @@ export function BodyMap({
   const showFront = effectiveView === 'both' || effectiveView === 'front';
   const showBack = effectiveView === 'both' || effectiveView === 'back';
   const heightClass = SIZE_HEIGHT_CLASS[size];
+  const rootStyle = surfaceTheme ? SURFACE_THEME_TOKENS[surfaceTheme] : ROOT_TOKENS;
 
   if (!geometry) {
     return (
@@ -422,8 +449,9 @@ export function BodyMap({
         data-sex={sex}
         data-view={effectiveView}
         data-size={size}
+        data-surface-theme={surfaceTheme}
         aria-busy="true"
-        style={ROOT_TOKENS}
+        style={rootStyle}
         className={`flex items-center justify-center w-full overflow-hidden py-0.5 ${isMini ? 'gap-0.5' : 'gap-4'} ${heightClass} ${className ?? ''}`.trim()}
       >
         {showFront ? (
@@ -486,7 +514,8 @@ export function BodyMap({
       data-sex={sex}
       data-view={effectiveView}
       data-size={size}
-      style={ROOT_TOKENS}
+      data-surface-theme={surfaceTheme}
+      style={rootStyle}
       className={`flex flex-col items-center ${isMini ? '' : 'gap-2.5'} ${className ?? ''}`.trim()}
     >
       {showViewToggle && !isMini ? (
@@ -532,6 +561,7 @@ export function BodyMap({
               viewData={sexViews.front}
               mode={mode}
               size={size}
+              surfaceTheme={surfaceTheme}
               values={values}
               selectedSet={selectedSet}
               hoveredSlug={hoveredMuscle ?? focusedMuscle}
@@ -553,6 +583,7 @@ export function BodyMap({
               viewData={sexViews.back}
               mode={mode}
               size={size}
+              surfaceTheme={surfaceTheme}
               values={values}
               selectedSet={selectedSet}
               hoveredSlug={hoveredMuscle ?? focusedMuscle}

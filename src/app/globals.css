@@ -359,3 +359,6 @@ dialog.onboarding-dialog::backdrop { background: rgba(0, 0, 0, 0.76); overflow: 
 .bm-svg { isolation: isolate; }
 .bm-muscle-layer { mix-blend-mode: color; }
 .light .bm-muscle-layer { mix-blend-mode: multiply; }
+[data-surface-theme="dark"] .bm-muscle-layer { mix-blend-mode: color; }
+[data-surface-theme="light"] .bm-muscle-layer { mix-blend-mode: multiply; }
+[data-surface-theme="transparent"] .bm-muscle-layer { mix-blend-mode: normal; }
