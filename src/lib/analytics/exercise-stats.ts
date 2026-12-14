@@ -6,6 +6,7 @@ import type {
   SetPhase,
   SetType,
   SideSetData,
+  WorkoutExercise,
   WorkoutSession,
   WorkoutSet,
 } from '@/types/workout';
@@ -129,16 +130,70 @@ export interface ExerciseHistoryResult {
   recentComparison: RecentSessionComparison | null;
 }
 
+interface SessionMatchSlice {
+  session: WorkoutSession;
+  matching: WorkoutExercise[];
+}
+
+interface IndexedSessionsByExercise {
+  len: number;
+  first: WorkoutSession | undefined;
+  last: WorkoutSession | undefined;
+  byExercise: Map<string, SessionMatchSlice[]>;
+}
+
+const sessionsByExerciseCache = new WeakMap<WorkoutSession[], IndexedSessionsByExercise>();
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function sortSessionsChronologically(sessions: WorkoutSession[]): WorkoutSession[] {
-  return [...sessions].sort((a, b) => {
-    if (a.finishedAt !== b.finishedAt) return a.finishedAt - b.finishedAt;
-    if (a.startedAt !== b.startedAt) return a.startedAt - b.startedAt;
-    return a.id.localeCompare(b.id);
-  });
+function getChronologicalSlicesForExercise(
+  sessions: WorkoutSession[],
+  exerciseId: string,
+): SessionMatchSlice[] {
+  const len = sessions.length;
+  if (len === 0) return [];
+  const first = sessions[0];
+  const last = sessions[len - 1];
+  let cached = sessionsByExerciseCache.get(sessions);
+  if (!cached || cached.len !== len || cached.first !== first || cached.last !== last) {
+    const sorted = sessions.slice().sort((a, b) => {
+      if (a.finishedAt !== b.finishedAt) return a.finishedAt - b.finishedAt;
+      if (a.startedAt !== b.startedAt) return a.startedAt - b.startedAt;
+      return a.id.localeCompare(b.id);
+    });
+    const byExercise = new Map<string, SessionMatchSlice[]>();
+    const perSession = new Map<string, WorkoutExercise[]>();
+
+    for (let i = 0; i < sorted.length; i++) {
+      const session = sorted[i];
+      const exList = session.exercises;
+      perSession.clear();
+      for (let j = 0; j < exList.length; j++) {
+        const ex = exList[j];
+        let arr = perSession.get(ex.exerciseId);
+        if (!arr) {
+          arr = [ex];
+          perSession.set(ex.exerciseId, arr);
+        } else {
+          arr.push(ex);
+        }
+      }
+      for (const [exId, matching] of perSession.entries()) {
+        let list = byExercise.get(exId);
+        if (!list) {
+          list = [];
+          byExercise.set(exId, list);
+        }
+        list.push({ session, matching });
+      }
+    }
+
+    cached = { len, first, last, byExercise };
+    sessionsByExerciseCache.set(sessions, cached);
+  }
+  return cached.byExercise.get(exerciseId) ?? [];
 }
 
 function extractSetDurationSec(s: WorkoutSet): { total: number; best: number | null } {
@@ -163,11 +218,22 @@ function extractSetReps(s: WorkoutSet): number {
     const rReps = s.sides.R.done ? Math.max(0, s.sides.R.reps ?? 0) : 0;
     return lReps + rReps;
   }
-  const baseReps =
-    s.reps !== null && s.reps !== undefined
-      ? Math.max(0, s.reps)
-      : (s.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0);
-  const dropReps = s.drops?.reduce((sum, d) => sum + Math.max(0, d.reps), 0) ?? 0;
+  let baseReps = 0;
+  if (s.reps !== null && s.reps !== undefined) {
+    baseReps = s.reps > 0 ? s.reps : 0;
+  } else if (s.clusters) {
+    for (let i = 0; i < s.clusters.length; i++) {
+      const r = s.clusters[i].reps;
+      if (r > 0) baseReps += r;
+    }
+  }
+  let dropReps = 0;
+  if (s.drops) {
+    for (let i = 0; i < s.drops.length; i++) {
+      const r = s.drops[i].reps;
+      if (r > 0) dropReps += r;
+    }
+  }
   return baseReps + dropReps;
 }
 
@@ -211,55 +277,63 @@ export function computeRepMaxLadder(
   exerciseId: string,
   sessions: WorkoutSession[],
 ): RepMaxRecord[] {
-  const candidates: Array<{
+  const slices = getChronologicalSlicesForExercise(sessions, exerciseId);
+  if (slices.length === 0) return [];
+
+  const rungCount = REP_MAX_RUNGS.length;
+  const bestByRung: Array<{
     weightKg: number;
     actualReps: number;
     date: string;
     workoutId: string;
     finishedAt: number;
-  }> = [];
+  } | null> = new Array(rungCount).fill(null);
 
-  for (const session of sessions) {
-    for (const ex of session.exercises) {
-      if (ex.exerciseId !== exerciseId) continue;
-      for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, {
-          dbLoad: ex.dbLoadSnapshot,
-          bodyweightKg: session.bodyWeightKgSnapshot,
-          loadPct: ex.bodyweightLoadPctSnapshot,
-          mode: ex.bodyweightModeSnapshot,
-        });
+  for (let si = 0; si < slices.length; si++) {
+    const { session, matching } = slices[si];
+    for (let ei = 0; ei < matching.length; ei++) {
+      const ex = matching[ei];
+      const effOpts = {
+        dbLoad: ex.dbLoadSnapshot,
+        bodyweightKg: session.bodyWeightKgSnapshot,
+        loadPct: ex.bodyweightLoadPctSnapshot,
+        mode: ex.bodyweightModeSnapshot,
+      };
+      const sets = ex.sets;
+      for (let ki = 0; ki < sets.length; ki++) {
+        const eff = effectiveSetWeightAndReps(sets[ki], effOpts);
         if (!eff || eff.weightKg <= 0 || eff.reps <= 0) continue;
-        candidates.push({
-          weightKg: round2(eff.weightKg),
-          actualReps: eff.reps,
-          date: session.date,
-          workoutId: session.id,
-          finishedAt: session.finishedAt,
-        });
+        const w = round2(eff.weightKg);
+        const reps = eff.reps;
+
+        for (let r = 0; r < rungCount; r++) {
+          if (reps < REP_MAX_RUNGS[r]) break;
+          const cur = bestByRung[r];
+          if (
+            !cur ||
+            w > cur.weightKg ||
+            (w === cur.weightKg && reps > cur.actualReps) ||
+            (w === cur.weightKg && reps === cur.actualReps && session.finishedAt > cur.finishedAt)
+          ) {
+            bestByRung[r] = {
+              weightKg: w,
+              actualReps: reps,
+              date: session.date,
+              workoutId: session.id,
+              finishedAt: session.finishedAt,
+            };
+          }
+        }
       }
     }
   }
 
   const ladder: RepMaxRecord[] = [];
-  for (const rung of REP_MAX_RUNGS) {
-    let best: (typeof candidates)[number] | null = null;
-    for (const c of candidates) {
-      if (c.actualReps < rung) continue;
-      if (
-        !best ||
-        c.weightKg > best.weightKg ||
-        (c.weightKg === best.weightKg && c.actualReps > best.actualReps) ||
-        (c.weightKg === best.weightKg &&
-          c.actualReps === best.actualReps &&
-          c.finishedAt > best.finishedAt)
-      ) {
-        best = c;
-      }
-    }
+  for (let r = 0; r < rungCount; r++) {
+    const best = bestByRung[r];
     if (best) {
       ladder.push({
-        reps: rung,
+        reps: REP_MAX_RUNGS[r],
         weightKg: best.weightKg,
         actualReps: best.actualReps,
         date: best.date,
@@ -278,7 +352,7 @@ export function computeExerciseSummary(
   exerciseId: string,
   sessions: WorkoutSession[],
 ): ExerciseSummary {
-  const sorted = sortSessionsChronologically(sessions);
+  const slices = getChronologicalSlicesForExercise(sessions, exerciseId);
 
   let sessionCount = 0;
   let totalWorkingSets = 0;
@@ -289,9 +363,8 @@ export function computeExerciseSummary(
   let mostReps: number | null = null;
   const historyPoints: ExerciseHistoryPoint[] = [];
 
-  for (const session of sorted) {
-    const matching = session.exercises.filter((e) => e.exerciseId === exerciseId);
-    if (matching.length === 0) continue;
+  for (let si = 0; si < slices.length; si++) {
+    const { session, matching } = slices[si];
 
     let sessionBestE1rm: number | null = null;
     let sessionTopWeight = 0;
@@ -301,8 +374,30 @@ export function computeExerciseSummary(
     let sessionTotalDurationSec = 0;
     let sessionTotalDistanceM = 0;
 
-    for (const ex of matching) {
-      for (const s of ex.sets) {
+    for (let ei = 0; ei < matching.length; ei++) {
+      const ex = matching[ei];
+      const isBw = Boolean(
+        ex.bodyweightModeSnapshot &&
+          ex.bodyweightModeSnapshot !== 'none' &&
+          (ex.bodyweightLoadPctSnapshot ?? 0) > 0,
+      );
+      const bwOpts = isBw
+        ? {
+            bodyweightKg: session.bodyWeightKgSnapshot,
+            loadPct: ex.bodyweightLoadPctSnapshot,
+            mode: ex.bodyweightModeSnapshot,
+          }
+        : null;
+      const effOpts = {
+        dbLoad: ex.dbLoadSnapshot,
+        bodyweightKg: session.bodyWeightKgSnapshot,
+        loadPct: ex.bodyweightLoadPctSnapshot,
+        mode: ex.bodyweightModeSnapshot,
+      };
+
+      const sets = ex.sets;
+      for (let ki = 0; ki < sets.length; ki++) {
+        const s = sets[ki];
         if (!s.done || s.phase === 'warmup') continue;
         sessionSets += 1;
         sessionTotalReps += extractSetReps(s);
@@ -320,12 +415,7 @@ export function computeExerciseSummary(
           sessionTotalDistanceM += dist;
         }
 
-        const eff = effectiveSetWeightAndReps(s, {
-          dbLoad: ex.dbLoadSnapshot,
-          bodyweightKg: session.bodyWeightKgSnapshot,
-          loadPct: ex.bodyweightLoadPctSnapshot,
-          mode: ex.bodyweightModeSnapshot,
-        });
+        const eff = effectiveSetWeightAndReps(s, effOpts);
         if (!eff) continue;
 
         if (eff.weightKg > 0) {
@@ -334,29 +424,16 @@ export function computeExerciseSummary(
           }
           if (eff.weightKg > sessionTopWeight) sessionTopWeight = round2(eff.weightKg);
 
-          const isBw = Boolean(
-            ex.bodyweightModeSnapshot &&
-              ex.bodyweightModeSnapshot !== 'none' &&
-              (ex.bodyweightLoadPctSnapshot ?? 0) > 0,
-          );
           const setVol = s.sides
             ? round2(
                 (s.sides.L.done
-                  ? (isBw
-                      ? computeEffectiveLoadKg(s.sides.L.weightKg, {
-                          bodyweightKg: session.bodyWeightKgSnapshot,
-                          loadPct: ex.bodyweightLoadPctSnapshot,
-                          mode: ex.bodyweightModeSnapshot,
-                        })
+                  ? (bwOpts
+                      ? computeEffectiveLoadKg(s.sides.L.weightKg, bwOpts)
                       : (s.sides.L.weightKg ?? 0)) * Math.max(0, s.sides.L.reps ?? 0)
                   : 0) +
                   (s.sides.R.done
-                    ? (isBw
-                        ? computeEffectiveLoadKg(s.sides.R.weightKg, {
-                            bodyweightKg: session.bodyWeightKgSnapshot,
-                            loadPct: ex.bodyweightLoadPctSnapshot,
-                            mode: ex.bodyweightModeSnapshot,
-                          })
+                    ? (bwOpts
+                        ? computeEffectiveLoadKg(s.sides.R.weightKg, bwOpts)
                         : (s.sides.R.weightKg ?? 0)) * Math.max(0, s.sides.R.reps ?? 0)
                     : 0),
               )
@@ -427,15 +504,14 @@ export function computeExerciseHistory(
   exerciseId: string,
   sessions: WorkoutSession[],
 ): ExerciseHistoryResult {
-  const sorted = sortSessionsChronologically(sessions);
+  const slices = getChronologicalSlicesForExercise(sessions, exerciseId);
   const chronologicalEntries: ExerciseSessionLogEntry[] = [];
 
   let priorBestWeight: number | null = null;
   let priorBestE1rm: number | null = null;
 
-  for (const session of sorted) {
-    const matching = session.exercises.filter((e) => e.exerciseId === exerciseId);
-    if (matching.length === 0) continue;
+  for (let si = 0; si < slices.length; si++) {
+    const { session, matching } = slices[si];
 
     let workingSets = 0;
     let totalReps = 0;
@@ -450,13 +526,14 @@ export function computeExerciseHistory(
     let bodyweightLoadPctSnapshot: number | null | undefined;
     let nameSnapshot: string | undefined;
     const distinctNotes: string[] = [];
-    const seenNotes = new Set<string>();
+    let seenNotes: Set<string> | null = null;
 
     const sets: ExerciseSessionSetEntry[] = [];
     let peakWeightCandidate: { setIndex: number; weightKg: number; reps: number } | null = null;
     let peakE1rmCandidate: { setIndex: number; e1rm: number; reps: number } | null = null;
 
-    for (const ex of matching) {
+    for (let ei = 0; ei < matching.length; ei++) {
+      const ex = matching[ei];
       if (dbLoadSnapshot === undefined && ex.dbLoadSnapshot !== undefined) {
         dbLoadSnapshot = ex.dbLoadSnapshot;
       }
@@ -474,23 +551,40 @@ export function computeExerciseHistory(
         nameSnapshot = trimmedName;
       }
       const trimmedNote = ex.note?.trim();
-      if (trimmedNote && !seenNotes.has(trimmedNote)) {
-        seenNotes.add(trimmedNote);
-        distinctNotes.push(trimmedNote);
+      if (trimmedNote) {
+        if (!seenNotes) seenNotes = new Set<string>();
+        if (!seenNotes.has(trimmedNote)) {
+          seenNotes.add(trimmedNote);
+          distinctNotes.push(trimmedNote);
+        }
       }
 
-      for (const s of ex.sets) {
+      const isBw = Boolean(
+        ex.bodyweightModeSnapshot &&
+          ex.bodyweightModeSnapshot !== 'none' &&
+          (ex.bodyweightLoadPctSnapshot ?? 0) > 0,
+      );
+      const bwOpts = isBw
+        ? {
+            bodyweightKg: session.bodyWeightKgSnapshot,
+            loadPct: ex.bodyweightLoadPctSnapshot,
+            mode: ex.bodyweightModeSnapshot,
+          }
+        : null;
+      const effOpts = {
+        dbLoad: ex.dbLoadSnapshot,
+        bodyweightKg: session.bodyWeightKgSnapshot,
+        loadPct: ex.bodyweightLoadPctSnapshot,
+        mode: ex.bodyweightModeSnapshot,
+      };
+
+      const exSets = ex.sets;
+      for (let ki = 0; ki < exSets.length; ki++) {
+        const s = exSets[ki];
         if (!s.done) continue;
 
         const setIndex = sets.length;
-        const setEffectiveKg =
-          ex.bodyweightModeSnapshot && ex.bodyweightModeSnapshot !== 'none' && (ex.bodyweightLoadPctSnapshot ?? 0) > 0
-            ? computeEffectiveLoadKg(s.weightKg, {
-                bodyweightKg: session.bodyWeightKgSnapshot,
-                loadPct: ex.bodyweightLoadPctSnapshot,
-                mode: ex.bodyweightModeSnapshot,
-              })
-            : undefined;
+        const setEffectiveKg = bwOpts ? computeEffectiveLoadKg(s.weightKg, bwOpts) : undefined;
         sets.push({
           id: s.id,
           phase: s.phase,
@@ -536,12 +630,7 @@ export function computeExerciseHistory(
           totalDistanceM += dist;
         }
 
-        const eff = effectiveSetWeightAndReps(s, {
-          dbLoad: ex.dbLoadSnapshot,
-          bodyweightKg: session.bodyWeightKgSnapshot,
-          loadPct: ex.bodyweightLoadPctSnapshot,
-          mode: ex.bodyweightModeSnapshot,
-        });
+        const eff = effectiveSetWeightAndReps(s, effOpts);
         if (!eff) continue;
 
         if (eff.weightKg > 0 && eff.reps > 0) {
