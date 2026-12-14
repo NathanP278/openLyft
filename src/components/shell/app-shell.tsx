@@ -133,64 +133,66 @@ function DesktopTopBar({
   return (
     <header
       data-testid="desktop-top-bar"
-      className="hidden lg:flex h-14 sticky top-[env(safe-area-inset-top)] z-30 border-b border-border bg-background/95 px-6 items-center justify-between gap-4 shrink-0"
+      className="hidden lg:flex h-14 sticky top-[env(safe-area-inset-top)] z-30 border-b border-border bg-background/95 items-center shrink-0"
     >
-      <button
-        type="button"
-        onClick={() => {
-          triggerHaptic(6);
-          setCommandPaletteOpen(true);
-        }}
-        className="w-64 h-9 px-3 rounded-lg bg-surface-sub border border-border hover:border-border-focus text-xs text-muted-foreground hover:text-foreground flex items-center justify-between gap-2 transition-colors"
-      >
-        <span className="inline-flex items-center gap-2 truncate">
-          <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Quick jump…</span>
-        </span>
-        <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border text-muted-foreground">
-          ⌘K
-        </kbd>
-      </button>
+      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(6);
+            setCommandPaletteOpen(true);
+          }}
+          className="w-64 h-9 px-3 rounded-lg bg-surface-sub border border-border hover:border-border-focus text-xs text-muted-foreground hover:text-foreground flex items-center justify-between gap-2 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2 truncate">
+            <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Quick jump…</span>
+          </span>
+          <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border text-muted-foreground">
+            ⌘K
+          </kbd>
+        </button>
 
-      <div className="flex items-center gap-2">
-        {activeDraft ? (
-          <Link
-            href="/workout"
-            data-testid="desktop-live-session-link"
-            className="h-9 px-3.5 rounded-lg bg-card border border-cobalt/40 hover:border-cobalt/75 text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald shrink-0" aria-hidden="true" />
-            <Activity className="w-3.5 h-3.5 text-cobalt shrink-0" aria-hidden="true" />
-            <span className="truncate max-w-[180px]">{activeDraft.name}</span>
-            <span className="font-semibold text-cobalt tabular-nums">{timerDisplay}</span>
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={onQuickStart}
-            aria-label="Start Workout"
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-              pageOwnsPrimaryCta
-                ? 'liquid-pill-glass text-foreground'
-                : 'liquid-pill-primary'
-            }`}
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
-            <span>Quick Workout</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {activeDraft ? (
+            <Link
+              href="/workout"
+              data-testid="desktop-live-session-link"
+              className="h-9 px-3.5 rounded-lg bg-card border border-cobalt/40 hover:border-cobalt/75 text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald shrink-0" aria-hidden="true" />
+              <Activity className="w-3.5 h-3.5 text-cobalt shrink-0" aria-hidden="true" />
+              <span className="truncate max-w-[180px]">{activeDraft.name}</span>
+              <span className="font-semibold text-cobalt tabular-nums">{timerDisplay}</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={onQuickStart}
+              aria-label="Start Workout"
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+                pageOwnsPrimaryCta
+                  ? 'liquid-pill-glass text-foreground'
+                  : 'liquid-pill-primary'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
+              <span>Quick Workout</span>
+            </button>
+          )}
 
-        {themeCtx && (
-          <button
-            type="button"
-            onClick={cycleTheme}
-            aria-label={`Switch theme (current: ${themeCtx.theme})`}
-            title={`Theme: ${themeCtx.theme}`}
-            className="h-9 w-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
-          >
-            <ThemeIcon className="w-4 h-4" aria-hidden="true" />
-          </button>
-        )}
+          {themeCtx && (
+            <button
+              type="button"
+              onClick={cycleTheme}
+              aria-label={`Switch theme (current: ${themeCtx.theme})`}
+              title={`Theme: ${themeCtx.theme}`}
+              className="h-9 w-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+            >
+              <ThemeIcon className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );

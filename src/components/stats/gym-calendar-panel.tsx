@@ -173,6 +173,44 @@ export function GymCalendarPanel({
     [viewYear, sessions, effectiveRestDays, referenceDateIso],
   );
 
+  const monthSummary = useMemo(() => {
+    let activeDays = 0;
+    let totalWorkouts = 0;
+    let totalWorkingSets = 0;
+    let restCount = 0;
+    for (const cell of monthCells) {
+      if (!cell.inMonth) continue;
+      if (cell.workoutCount > 0) {
+        activeDays += 1;
+        totalWorkouts += cell.workoutCount;
+        totalWorkingSets += cell.workingSets;
+      } else if (cell.isRestDay) {
+        restCount += 1;
+      }
+    }
+    return { activeDays, totalWorkouts, totalWorkingSets, restDays: restCount };
+  }, [monthCells]);
+
+  const quarterRestDays = useMemo(() => {
+    let count = 0;
+    for (const week of quarterMatrix.weeks) {
+      for (const cell of week) {
+        if (cell.inRange && cell.workoutCount === 0 && cell.isRestDay) count += 1;
+      }
+    }
+    return count;
+  }, [quarterMatrix.weeks]);
+
+  const yearRestDays = useMemo(() => {
+    let count = 0;
+    for (const week of yearMatrix.weeks) {
+      for (const cell of week) {
+        if (cell.inRange && cell.workoutCount === 0 && cell.isRestDay) count += 1;
+      }
+    }
+    return count;
+  }, [yearMatrix.weeks]);
+
   const todayYearWeekIdx = useMemo(
     () => yearMatrix.weeks.findIndex((col) => col.some((c) => c.inRange && c.isToday)),
     [yearMatrix.weeks],
@@ -188,10 +226,13 @@ export function GymCalendarPanel({
       return;
     }
     if (todayYearWeekIdx < 0) return;
-    const approxWeekPx = 15; // 12px tile + 3px gap
+    const approxWeekPx =
+      container.scrollWidth > 0
+        ? container.scrollWidth / Math.max(1, yearMatrix.weeks.length)
+        : 15;
     const targetLeft = Math.max(0, todayYearWeekIdx * approxWeekPx - container.clientWidth / 2);
     container.scrollLeft = targetLeft;
-  }, [zoom, viewYear, safeRefYear, todayYearWeekIdx]);
+  }, [zoom, viewYear, safeRefYear, todayYearWeekIdx, yearMatrix.weeks.length]);
 
   const sessionsByDate = useMemo(() => {
     const map = new Map<string, WorkoutSession[]>();
@@ -270,6 +311,113 @@ export function GymCalendarPanel({
     return map;
   }, [yearMatrix.monthLabels]);
 
+  const renderDayInspector = () => {
+    if (!selectedDateIso) return null;
+    return (
+      <div className="rounded-xl bg-surface-sub border border-border p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-foreground tabular-nums">
+            {selectedDateIso}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onToggleRestDay(selectedDateIso)}
+              className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-[11px] font-medium text-foreground inline-flex items-center gap-1"
+            >
+              <Moon className="w-3 h-3 text-amber" aria-hidden="true" />
+              <span>{selectedIsRest ? 'Remove Rest Day' : 'Mark Rest Day'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedIsFuture}
+              title={selectedIsFuture ? 'Cannot log workouts on future dates' : undefined}
+              onClick={() => onStartBacklogWorkout(selectedDateIso)}
+              className="touch-target px-3 py-1.5 rounded-lg liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45"
+            >
+              <Plus className="w-3 h-3" aria-hidden="true" />
+              <span>Log workout for this day</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Close day details"
+              onClick={() => setSelectedDateIso(null)}
+              className="touch-target w-7 h-7 rounded-md liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {selectedSessions.length > 0 ? (
+          <div className="divide-y divide-border rounded-lg border border-border bg-card overflow-hidden">
+            {selectedSessions.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onSelectSession(s)}
+                className="w-full text-left hover:bg-surface-elevated px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors"
+              >
+                <span className="font-semibold text-foreground truncate">{s.name}</span>
+                <span className="text-muted-foreground tabular-nums shrink-0">
+                  {countWorkingSets(s)} {countWorkingSets(s) === 1 ? 'set' : 'sets'} ·{' '}
+                  {Math.max(1, Math.round(s.durationSec / 60))}m
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {selectedIsRest
+              ? 'Logged as a Rest Day.'
+              : 'No workouts logged on this date.'}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderPeriodSummaryRail = (
+    periodTitle: string,
+    stats: { activeDays: number; totalWorkouts: number; totalWorkingSets: number; restDays: number },
+  ) => (
+    <aside
+      data-testid="calendar-side-panel"
+      className="space-y-3 lg:border-l lg:border-border lg:pl-6"
+    >
+      {selectedDateIso ? (
+        renderDayInspector()
+      ) : (
+        <div className="hidden lg:block space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-foreground">{periodTitle}</p>
+            <p className="text-[11px] text-muted-foreground">
+              Select any day to inspect sessions or log a workout.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-px rounded-xl bg-border border border-border overflow-hidden tabular-nums">
+            <div className="bg-surface-sub p-3 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Active Days</p>
+              <p className="text-lg font-bold text-foreground">{stats.activeDays}</p>
+            </div>
+            <div className="bg-surface-sub p-3 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Workouts</p>
+              <p className="text-lg font-bold text-foreground">{stats.totalWorkouts}</p>
+            </div>
+            <div className="bg-surface-sub p-3 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Working Sets</p>
+              <p className="text-lg font-bold text-foreground">{stats.totalWorkingSets}</p>
+            </div>
+            <div className="bg-surface-sub p-3 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Rest Days</p>
+              <p className="text-lg font-bold text-foreground">{stats.restDays}</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+
   return (
     <section className="surface-glass-card rounded-xl p-4 sm:p-5 space-y-5">
       {/* Header + Streak Summary + Zoom Switcher */}
@@ -323,202 +471,215 @@ export function GymCalendarPanel({
         </div>
       </div>
 
-      {/* MONTH VIEW — 7-column intensity calendar */}
+      {/* MONTH VIEW — 7-column intensity calendar + desktop side summary/inspector */}
       {zoom === 'month' ? (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-label="Previous month"
-              onClick={() => stepMonth(-1)}
-              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
-            >
-              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <h3 className="text-sm font-semibold text-foreground tabular-nums">
-              {MONTH_NAMES[viewMonth]} {viewYear}
-            </h3>
-            <button
-              type="button"
-              aria-label="Next month"
-              onClick={() => stepMonth(1)}
-              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
-            >
-              <ChevronRight className="w-4 h-4" aria-hidden="true" />
-            </button>
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+          <div className="space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-label="Previous month"
+                onClick={() => stepMonth(-1)}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <h3 className="text-sm font-semibold text-foreground tabular-nums">
+                {MONTH_NAMES[viewMonth]} {viewYear}
+              </h3>
+              <button
+                type="button"
+                aria-label="Next month"
+                onClick={() => stepMonth(1)}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground">
+              {WEEKDAYS.map((wd) => (
+                <span key={wd} className="py-1">
+                  {wd}
+                </span>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1.5">
+              {monthCells.map((cell, idx) => {
+                const isSelected = selectedDateIso === cell.dateIso;
+                const trained = cell.workoutCount > 0;
+                const toneClass = !cell.inMonth
+                  ? 'opacity-30 text-muted-foreground bg-surface-sub/50 border border-transparent'
+                  : trained
+                    ? `${HEATMAP_TILE_CLASS[cell.intensity]} ${
+                        cell.intensity === 4 ? 'text-primary-foreground' : 'text-foreground'
+                      }`
+                    : cell.isRestDay
+                      ? `${REST_TILE_CLASS} text-foreground`
+                      : 'bg-surface-sub border border-border/50 text-foreground hover:bg-surface-elevated';
+
+                return (
+                  <button
+                    key={cell.dateIso}
+                    ref={(el) => {
+                      dayButtonRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    aria-label={`${cell.dateIso}${
+                      trained
+                        ? `, ${cell.workoutCount} workout${cell.workoutCount === 1 ? '' : 's'}, ${cell.workingSets} working ${cell.workingSets === 1 ? 'set' : 'sets'}`
+                        : cell.isRestDay
+                          ? ', Rest day'
+                          : ''
+                    }`}
+                    aria-pressed={isSelected}
+                    onKeyDown={(e) => handleDayKeyDown(idx, e)}
+                    onClick={() => toggleSelectedDate(cell.dateIso)}
+                    className={`relative h-10 sm:h-11 rounded-lg flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${toneClass} ${
+                      isSelected
+                        ? 'ring-2 ring-foreground'
+                        : cell.isToday
+                          ? 'ring-2 ring-emerald'
+                          : ''
+                    }`}
+                  >
+                    <span>{cell.dayOfMonth}</span>
+                    {cell.isRestDay && !trained ? (
+                      <span aria-hidden="true" className="text-[9px] leading-none text-amber">
+                        R
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted-foreground">
-            {WEEKDAYS.map((wd) => (
-              <span key={wd} className="py-1">
-                {wd}
-              </span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5">
-            {monthCells.map((cell, idx) => {
-              const isSelected = selectedDateIso === cell.dateIso;
-              const trained = cell.workoutCount > 0;
-              const toneClass = !cell.inMonth
-                ? 'opacity-30 text-muted-foreground bg-surface-sub/50 border border-transparent'
-                : trained
-                  ? `${HEATMAP_TILE_CLASS[cell.intensity]} ${
-                      cell.intensity === 4 ? 'text-primary-foreground' : 'text-foreground'
-                    }`
-                  : cell.isRestDay
-                    ? `${REST_TILE_CLASS} text-foreground`
-                    : 'bg-surface-sub border border-border/50 text-foreground hover:bg-surface-elevated';
-
-              return (
-                <button
-                  key={cell.dateIso}
-                  ref={(el) => {
-                    dayButtonRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  aria-label={`${cell.dateIso}${
-                    trained
-                      ? `, ${cell.workoutCount} workout${cell.workoutCount === 1 ? '' : 's'}, ${cell.workingSets} working ${cell.workingSets === 1 ? 'set' : 'sets'}`
-                      : cell.isRestDay
-                        ? ', Rest day'
-                        : ''
-                  }`}
-                  aria-pressed={isSelected}
-                  onKeyDown={(e) => handleDayKeyDown(idx, e)}
-                  onClick={() => toggleSelectedDate(cell.dateIso)}
-                  className={`relative h-10 rounded-lg flex flex-col items-center justify-center text-xs font-semibold tabular-nums transition-colors ${toneClass} ${
-                    isSelected
-                      ? 'ring-2 ring-foreground'
-                      : cell.isToday
-                        ? 'ring-2 ring-emerald'
-                        : ''
-                  }`}
-                >
-                  <span>{cell.dayOfMonth}</span>
-                  {cell.isRestDay && !trained ? (
-                    <span aria-hidden="true" className="text-[9px] leading-none text-amber">
-                      R
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
+          {renderPeriodSummaryRail(`${MONTH_NAMES[viewMonth]} Summary`, monthSummary)}
         </div>
       ) : zoom === 'quarter' ? (
-        /* QUARTER VIEW — Responsive 7×13–14 zero-scroll GitHub contribution matrix */
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-label="Previous quarter"
-              onClick={() => stepQuarter(-1)}
-              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <div className="text-center min-w-0">
-              <h3 className="text-sm font-semibold text-foreground tabular-nums truncate">
-                {quarterRange.label}
-              </h3>
-              <p className="text-[11px] text-muted-foreground tabular-nums">
-                {quarterMatrix.summary.activeDays} active{' '}
-                {quarterMatrix.summary.activeDays === 1 ? 'day' : 'days'} ·{' '}
-                {quarterMatrix.summary.totalWorkingSets}{' '}
-                {quarterMatrix.summary.totalWorkingSets === 1 ? 'set' : 'sets'}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="Next quarter"
-              onClick={() => stepQuarter(1)}
-              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div
-            data-testid="quarter-heatmap-grid"
-            className="grid grid-cols-[26px_minmax(0,1fr)] gap-1.5 items-stretch"
-          >
-            {/* Top-left spacer + Mon/Wed/Fri weekday labels stretched to match tile row heights */}
-            <div className="flex flex-col gap-1">
-              <div className="h-4 shrink-0" aria-hidden="true" />
-              <div className="flex-1 grid grid-rows-7 gap-1 text-[10px] font-medium text-muted-foreground leading-none">
-                <span className="flex items-center">Mon</span>
-                <span aria-hidden="true" />
-                <span className="flex items-center">Wed</span>
-                <span aria-hidden="true" />
-                <span className="flex items-center">Fri</span>
-                <span aria-hidden="true" />
-                <span aria-hidden="true" />
+        /* QUARTER VIEW — Responsive 7×13–14 zero-scroll GitHub contribution matrix + desktop side summary/inspector */
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+          <div className="space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-label="Previous quarter"
+                onClick={() => stepQuarter(-1)}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <div className="text-center min-w-0">
+                <h3 className="text-sm font-semibold text-foreground tabular-nums truncate">
+                  {quarterRange.label}
+                </h3>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {quarterMatrix.summary.activeDays} active{' '}
+                  {quarterMatrix.summary.activeDays === 1 ? 'day' : 'days'} ·{' '}
+                  {quarterMatrix.summary.totalWorkingSets}{' '}
+                  {quarterMatrix.summary.totalWorkingSets === 1 ? 'set' : 'sets'}
+                </p>
               </div>
+              <button
+                type="button"
+                aria-label="Next quarter"
+                onClick={() => stepQuarter(1)}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-foreground shrink-0"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Responsive columns — shrinks smoothly at 360px and caps at 20px with uniform gutters on desktop */}
-            <div className="space-y-1 min-w-0">
-              <div
-                className="grid gap-1 h-4 items-center text-[10px] font-medium text-muted-foreground"
-                style={{
-                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 20px))`,
-                }}
-              >
-                {quarterMatrix.weeks.map((_, wIdx) => (
-                  <span key={wIdx} className="overflow-visible whitespace-nowrap leading-none">
-                    {quarterMonthByWeek.get(wIdx) ?? ''}
-                  </span>
-                ))}
+            <div
+              data-testid="quarter-heatmap-grid"
+              className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 items-stretch max-w-[620px] mx-auto"
+            >
+              {/* Top-left spacer + Mon/Wed/Fri weekday labels stretched to match tile row heights */}
+              <div className="flex flex-col gap-1.5">
+                <div className="h-4 shrink-0" aria-hidden="true" />
+                <div className="flex-1 grid grid-rows-7 gap-1 sm:gap-1.5 text-[10px] font-medium text-muted-foreground leading-none">
+                  <span className="flex items-center">Mon</span>
+                  <span aria-hidden="true" />
+                  <span className="flex items-center">Wed</span>
+                  <span aria-hidden="true" />
+                  <span className="flex items-center">Fri</span>
+                  <span aria-hidden="true" />
+                  <span aria-hidden="true" />
+                </div>
               </div>
-              <div
-                className="grid gap-1"
-                style={{
-                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 20px))`,
-                }}
-              >
-                {quarterMatrix.weeks.map((week, wIdx) => (
-                  <div key={wIdx} className="grid grid-rows-7 gap-1">
-                    {week.map((cell) => {
-                      if (!cell.inRange) {
+
+              {/* Responsive columns — shrinks smoothly at 360px and caps at 36px with uniform gutters on desktop */}
+              <div className="space-y-1.5 min-w-0">
+                <div
+                  className="grid gap-1 sm:gap-1.5 h-4 items-center text-[10px] font-medium text-muted-foreground"
+                  style={{
+                    gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 36px))`,
+                  }}
+                >
+                  {quarterMatrix.weeks.map((_, wIdx) => (
+                    <span key={wIdx} className="overflow-visible whitespace-nowrap leading-none">
+                      {quarterMonthByWeek.get(wIdx) ?? ''}
+                    </span>
+                  ))}
+                </div>
+                <div
+                  className="grid gap-1 sm:gap-1.5"
+                  style={{
+                    gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 36px))`,
+                  }}
+                >
+                  {quarterMatrix.weeks.map((week, wIdx) => (
+                    <div key={wIdx} className="grid grid-rows-7 gap-1 sm:gap-1.5">
+                      {week.map((cell) => {
+                        if (!cell.inRange) {
+                          return (
+                            <span
+                              key={cell.dateIso}
+                              aria-hidden="true"
+                              className="w-full aspect-square max-w-[36px] rounded-[4px] sm:rounded-[5px] opacity-0"
+                            />
+                          );
+                        }
+                        const isSelected = selectedDateIso === cell.dateIso;
                         return (
-                          <span
+                          <button
                             key={cell.dateIso}
-                            aria-hidden="true"
-                            className="w-full aspect-square max-w-[20px] rounded-[3px] opacity-0"
+                            type="button"
+                            aria-label={buildContributionAriaLabel(cell)}
+                            aria-pressed={isSelected}
+                            title={buildContributionAriaLabel(cell)}
+                            onClick={() => toggleSelectedDate(cell.dateIso)}
+                            className={`w-full aspect-square max-w-[36px] rounded-[4px] sm:rounded-[5px] transition-colors ${getContributionCellClass(
+                              cell,
+                            )} ${
+                              isSelected
+                                ? 'ring-2 ring-foreground'
+                                : cell.isToday
+                                  ? 'ring-1 ring-emerald'
+                                  : ''
+                            }`}
                           />
                         );
-                      }
-                      const isSelected = selectedDateIso === cell.dateIso;
-                      return (
-                        <button
-                          key={cell.dateIso}
-                          type="button"
-                          aria-label={buildContributionAriaLabel(cell)}
-                          aria-pressed={isSelected}
-                          title={buildContributionAriaLabel(cell)}
-                          onClick={() => toggleSelectedDate(cell.dateIso)}
-                          className={`w-full aspect-square max-w-[20px] rounded-[3px] transition-colors ${getContributionCellClass(
-                            cell,
-                          )} ${
-                            isSelected
-                              ? 'ring-2 ring-foreground'
-                              : cell.isToday
-                                ? 'ring-1 ring-emerald'
-                                : ''
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
+
+          {renderPeriodSummaryRail(`Q${viewQuarter} ${viewYear} Summary`, {
+            activeDays: quarterMatrix.summary.activeDays,
+            totalWorkouts: quarterMatrix.summary.totalWorkouts,
+            totalWorkingSets: quarterMatrix.summary.totalWorkingSets,
+            restDays: quarterRestDays,
+          })}
         </div>
       ) : (
-        /* YEAR VIEW — Continuous 7×52–53 GitHub contribution heatmap inside bounded horizontal scroll */
-        <div className="space-y-3">
+        /* YEAR VIEW — Full-width fluid 7×52–53 GitHub contribution heatmap (edge-to-edge on desktop, bounded scroll on mobile) */
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -547,17 +708,17 @@ export function GymCalendarPanel({
             </button>
           </div>
 
-          <div className="grid grid-cols-[26px_minmax(0,1fr)] gap-1.5 items-start">
-            <div className="space-y-1">
-              <div className="h-4" aria-hidden="true" />
-              <div className="grid grid-rows-7 gap-[3px] text-[10px] font-medium text-muted-foreground leading-none">
-                <span className="h-3 flex items-center">Mon</span>
-                <span className="h-3" aria-hidden="true" />
-                <span className="h-3 flex items-center">Wed</span>
-                <span className="h-3" aria-hidden="true" />
-                <span className="h-3 flex items-center">Fri</span>
-                <span className="h-3" aria-hidden="true" />
-                <span className="h-3" aria-hidden="true" />
+          <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 items-stretch">
+            <div className="flex flex-col gap-1.5 pb-1.5">
+              <div className="h-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1 grid grid-rows-7 gap-[3px] lg:gap-1 text-[10px] font-medium text-muted-foreground leading-none">
+                <span className="flex items-center">Mon</span>
+                <span aria-hidden="true" />
+                <span className="flex items-center">Wed</span>
+                <span aria-hidden="true" />
+                <span className="flex items-center">Fri</span>
+                <span aria-hidden="true" />
+                <span aria-hidden="true" />
               </div>
             </div>
 
@@ -566,27 +727,38 @@ export function GymCalendarPanel({
               data-testid="year-heatmap-scroll"
               className="overflow-x-auto pb-1.5 min-w-0"
             >
-              <div className="inline-block min-w-max space-y-1">
-                <div className="flex gap-[3px] h-4 items-center text-[10px] font-medium text-muted-foreground">
+              <div className="w-full min-w-[760px] space-y-1.5">
+                <div
+                  className="grid gap-[3px] lg:gap-1 h-4 items-center text-[10px] font-medium text-muted-foreground"
+                  style={{
+                    gridTemplateColumns: `repeat(${yearMatrix.weeks.length}, minmax(12px, 1fr))`,
+                  }}
+                >
                   {yearMatrix.weeks.map((_, wIdx) => {
                     const monthLabel = yearMonthByWeek.get(wIdx);
                     return (
-                      <span key={wIdx} className="w-3 shrink-0 overflow-visible whitespace-nowrap">
+                      <span key={wIdx} className="overflow-visible whitespace-nowrap leading-none">
                         {monthLabel ?? ''}
                       </span>
                     );
                   })}
                 </div>
-                <div className="flex gap-[3px]">
+                <div
+                  data-testid="year-heatmap-grid"
+                  className="grid gap-[3px] lg:gap-1"
+                  style={{
+                    gridTemplateColumns: `repeat(${yearMatrix.weeks.length}, minmax(12px, 1fr))`,
+                  }}
+                >
                   {yearMatrix.weeks.map((week, wIdx) => (
-                    <div key={wIdx} className="grid grid-rows-7 gap-[3px] shrink-0">
+                    <div key={wIdx} className="grid grid-rows-7 gap-[3px] lg:gap-1">
                       {week.map((cell) => {
                         if (!cell.inRange) {
                           return (
                             <span
                               key={cell.dateIso}
                               aria-hidden="true"
-                              className="w-3 h-3 rounded-[2px] opacity-0"
+                              className="w-full aspect-square rounded-[2px] lg:rounded-[3px] opacity-0"
                             />
                           );
                         }
@@ -599,7 +771,7 @@ export function GymCalendarPanel({
                             aria-pressed={isSelected}
                             title={buildContributionAriaLabel(cell)}
                             onClick={() => toggleSelectedDate(cell.dateIso)}
-                            className={`w-3 h-3 rounded-[2px] transition-colors ${getContributionCellClass(
+                            className={`w-full aspect-square rounded-[2px] lg:rounded-[3px] transition-colors ${getContributionCellClass(
                               cell,
                             )} ${
                               isSelected
@@ -617,6 +789,29 @@ export function GymCalendarPanel({
               </div>
             </div>
           </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl bg-border border border-border overflow-hidden tabular-nums">
+            <div className="bg-surface-sub px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Active Days</p>
+              <p className="text-base font-bold text-foreground">{yearMatrix.summary.activeDays}</p>
+            </div>
+            <div className="bg-surface-sub px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Workouts</p>
+              <p className="text-base font-bold text-foreground">{yearMatrix.summary.totalWorkouts}</p>
+            </div>
+            <div className="bg-surface-sub px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Working Sets</p>
+              <p className="text-base font-bold text-foreground">
+                {yearMatrix.summary.totalWorkingSets}
+              </p>
+            </div>
+            <div className="bg-surface-sub px-3.5 py-2.5 space-y-0.5">
+              <p className="text-[11px] text-muted-foreground">Rest Days</p>
+              <p className="text-base font-bold text-foreground">{yearRestDays}</p>
+            </div>
+          </div>
+
+          {renderDayInspector()}
         </div>
       )}
 
@@ -641,69 +836,6 @@ export function GymCalendarPanel({
           <span>More</span>
         </div>
       </div>
-
-      {/* Shared Day Detail Inspection Drawer (works across Month, Quarter & Year) */}
-      {selectedDateIso ? (
-        <div className="rounded-xl bg-surface-sub border border-border p-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-foreground tabular-nums">
-              {selectedDateIso}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onToggleRestDay(selectedDateIso)}
-                className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-[11px] font-medium text-foreground inline-flex items-center gap-1"
-              >
-                <Moon className="w-3 h-3 text-amber" aria-hidden="true" />
-                <span>{selectedIsRest ? 'Remove Rest Day' : 'Mark Rest Day'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={selectedIsFuture}
-                title={selectedIsFuture ? 'Cannot log workouts on future dates' : undefined}
-                onClick={() => onStartBacklogWorkout(selectedDateIso)}
-                className="touch-target px-3 py-1.5 rounded-lg liquid-pill-primary text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-45"
-              >
-                <Plus className="w-3 h-3" aria-hidden="true" />
-                <span>Log workout for this day</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Close day details"
-                onClick={() => setSelectedDateIso(null)}
-                className="touch-target w-7 h-7 rounded-md liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          {selectedSessions.length > 0 ? (
-            <div className="divide-y divide-border rounded-lg border border-border bg-card overflow-hidden">
-              {selectedSessions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onSelectSession(s)}
-                  className="w-full text-left hover:bg-surface-elevated px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors"
-                >
-                  <span className="font-semibold text-foreground truncate">{s.name}</span>
-                  <span className="text-muted-foreground tabular-nums shrink-0">
-                    {countWorkingSets(s)} sets · {Math.max(1, Math.round(s.durationSec / 60))}m
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {selectedIsRest
-                ? 'Logged as a Rest Day.'
-                : 'No workouts logged on this date.'}
-            </p>
-          )}
-        </div>
-      ) : null}
     </section>
   );
 }

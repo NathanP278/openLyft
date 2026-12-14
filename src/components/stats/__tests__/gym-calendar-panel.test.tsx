@@ -226,17 +226,20 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     expect(todayBtn.className).toContain('ring-foreground');
     expect(todayBtn.className).not.toContain('ring-emerald');
 
-    // Quarter grid stretches weekday column, avoids month-label truncation, and caps column track at 20px
+    // Quarter grid stretches weekday column, avoids month-label truncation, uses desktop-friendly tile cap, and pairs with a summary side rail
     fireEvent.click(screen.getByRole('button', { name: /^Quarter$/i }));
     const qGrid = screen.getByTestId('quarter-heatmap-grid');
     expect(qGrid.className).not.toContain('items-start');
     const octLabel = screen.getByText('Oct');
     expect(octLabel.className).toContain('overflow-visible');
     expect(octLabel.className).not.toContain('truncate');
-    expect(octLabel.parentElement?.style.gridTemplateColumns).toMatch(/minmax\(0(px)?,\s*20px\)/);
+    expect(octLabel.parentElement?.style.gridTemplateColumns).toMatch(/minmax\(0(px)?,\s*36px\)/);
+    expect(screen.getByTestId('calendar-side-panel')).toBeInTheDocument();
 
-    // Year view preserves user scrollLeft when restDays mutates in the same year
+    // Year view uses fluid CSS grid columns to fill large desktop screens edge-to-edge while preserving scroll on narrow viewports
     fireEvent.click(screen.getByRole('button', { name: /^Year$/i }));
+    const yearGrid = screen.getByTestId('year-heatmap-grid');
+    expect(yearGrid.style.gridTemplateColumns).toMatch(/minmax\(12px,\s*1fr\)/);
     const yearScroll = screen.getByTestId('year-heatmap-scroll');
     yearScroll.scrollLeft = 42;
     rerender(
