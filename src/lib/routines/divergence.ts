@@ -97,19 +97,38 @@ export function buildUpdatedRoutineFromDraft(
       ? (workSets[0].sides.L.durationSec ?? workSets[0].sides.R.durationSec ?? null)
       : (workSets[0]?.durationSec ?? null);
 
-    const rebuiltTargets = ex.sets.map((s) => ({
-      phase: s.phase,
-      targetWeightKg: s.sides ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null) : (s.weightKg ?? null),
-      repsMin: isHoldExercise
+    const rebuiltTargets = ex.sets.map((s) => {
+      const loggedReps = s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? null) : (s.reps ?? null);
+      const minReps = isHoldExercise
         ? null
-        : (s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? fallbackSlot?.repsMin ?? 8) : (s.reps ?? fallbackSlot?.repsMin ?? 8)),
-      repsMax: isHoldExercise
+        : (loggedReps ?? fallbackSlot?.repsMin ?? 8);
+      const rawMax = isHoldExercise
         ? null
-        : (fallbackSlot?.repsMax ?? (s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? 12) : (s.reps ?? 12))),
-      targetDurationSec: isHoldExercise
-        ? (s.sides ? (s.sides.L.durationSec ?? s.sides.R.durationSec ?? 30) : (s.durationSec ?? 30))
-        : null,
-    }));
+        : (fallbackSlot?.repsMax ?? loggedReps ?? 12);
+      const maxReps =
+        minReps != null && rawMax != null ? Math.max(minReps, rawMax) : rawMax;
+
+      return {
+        phase: s.phase,
+        targetWeightKg: s.sides ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null) : (s.weightKg ?? null),
+        repsMin: minReps,
+        repsMax: maxReps,
+        targetDurationSec: isHoldExercise
+          ? (s.sides ? (s.sides.L.durationSec ?? s.sides.R.durationSec ?? 30) : (s.durationSec ?? 30))
+          : null,
+      };
+    });
+
+    const rebuiltWorkWeights = rebuiltTargets
+      .filter((t) => t.phase === 'work')
+      .map((t) => t.targetWeightKg)
+      .filter((w): w is number => typeof w === 'number' && w > 0);
+    const syncedTargetWeightKg =
+      rebuiltWorkWeights.length > 0
+        ? Math.max(...rebuiltWorkWeights)
+        : sameExerciseAsFallback
+          ? (fallbackSlot.targetWeightKg ?? null)
+          : null;
 
     return {
       id: fallbackSlot?.id ?? generateId('slot'),
@@ -119,7 +138,7 @@ export function buildUpdatedRoutineFromDraft(
       warmupSets: warmupCount,
       repsMin: isHoldExercise ? null : (fallbackSlot?.repsMin ?? 8),
       repsMax: isHoldExercise ? null : (fallbackSlot?.repsMax ?? 12),
-      targetWeightKg: sameExerciseAsFallback ? (fallbackSlot.targetWeightKg ?? null) : null,
+      targetWeightKg: syncedTargetWeightKg,
       targetDurationSec: isHoldExercise
         ? (firstHoldSec ?? (sameExerciseAsFallback ? (fallbackSlot.targetDurationSec ?? 30) : 30))
         : sameExerciseAsFallback

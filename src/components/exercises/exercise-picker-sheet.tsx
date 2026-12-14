@@ -136,7 +136,7 @@ function ExercisePickerSheetInner({
     return Array.from(map.values());
   }, [providedCatalog, loadedCatalog, customExercises]);
 
-  const results = useMemo(() => {
+  const filteredResults = useMemo(() => {
     const pool = applyGymFilter
       ? combined.filter((ex) => customById.has(ex.id) || isExerciseAvailableInGym(ex, activeGym))
       : combined;
@@ -147,8 +147,7 @@ function ExercisePickerSheetInner({
       favIds,
       usedIds,
     });
-    const filtered = usedOnly ? ranked.filter((ex) => usedIds.has(ex.id)) : ranked;
-    return filtered.slice(0, 120);
+    return usedOnly ? ranked.filter((ex) => usedIds.has(ex.id)) : ranked;
   }, [
     combined,
     applyGymFilter,
@@ -164,12 +163,16 @@ function ExercisePickerSheetInner({
   ]);
 
   const customResults = useMemo(
-    () => results.filter((ex) => customById.has(ex.id)),
-    [results, customById],
+    () => filteredResults.filter((ex) => customById.has(ex.id)),
+    [filteredResults, customById],
   );
   const libraryResults = useMemo(
-    () => results.filter((ex) => !customById.has(ex.id)),
-    [results, customById],
+    () => filteredResults.filter((ex) => !customById.has(ex.id)).slice(0, 120),
+    [filteredResults, customById],
+  );
+  const results = useMemo(
+    () => [...customResults, ...libraryResults],
+    [customResults, libraryResults],
   );
 
   const toggleMultiSelection = (ex: CatalogExercise) => {

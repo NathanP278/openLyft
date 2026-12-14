@@ -441,9 +441,12 @@ function StartWorkoutSheetInner({
 
   const handleAutoPick = () => {
     triggerHaptic(8);
+    const pool = applyGymFilter
+      ? combinedCatalog.filter((ex) => isExerciseAvailableInGym(ex, activeGym))
+      : combinedCatalog;
     const suggested = suggestExercisesForMuscles(
       selectedMuscles,
-      combinedCatalog,
+      pool,
       workouts ?? [],
     );
     setSelectedExercises((prev) => {

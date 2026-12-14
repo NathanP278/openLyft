@@ -32,6 +32,7 @@ import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import { kgToLb, lbToKg, round2 } from '@/lib/units';
 import type { CatalogExercise, CustomExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine, RoutineSetTarget, RoutineSlot } from '@/types/workout';
 
@@ -673,7 +674,9 @@ function RoutineEditorSheetInner({
                               placeholder="—"
                               value={slot.targetDurationSec ?? ''}
                               onChange={(e) => {
-                                const val = e.target.value ? Math.max(5, Number(e.target.value)) : null;
+                                const raw = e.target.value;
+                                const parsed = raw === '' ? null : Math.max(0, Math.floor(Number(raw)));
+                                const val = parsed != null && Number.isFinite(parsed) ? parsed : null;
                                 updateSlot(slot.id, {
                                   targetDurationSec: val,
                                   setTargets: targets.map((t) => ({
@@ -681,6 +684,17 @@ function RoutineEditorSheetInner({
                                     targetDurationSec: val,
                                   })),
                                 });
+                              }}
+                              onBlur={() => {
+                                if (slot.targetDurationSec != null && slot.targetDurationSec > 0 && slot.targetDurationSec < 5) {
+                                  updateSlot(slot.id, {
+                                    targetDurationSec: 5,
+                                    setTargets: targets.map((t) => ({
+                                      ...t,
+                                      targetDurationSec: 5,
+                                    })),
+                                  });
+                                }
                               }}
                               className="w-12 bg-transparent text-foreground font-mono tabular-nums text-right focus:outline-none"
                             />
@@ -717,7 +731,7 @@ function RoutineEditorSheetInner({
 
                         {/* Per-Set Target Table (Workout-Style) */}
                         <div className="space-y-1.5">
-                          <div className="grid grid-cols-[36px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <div className="grid grid-cols-[28px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                             <span>Set</span>
                             <span>Target ({unit})</span>
                             <span>{isHold ? 'Hold (s)' : 'Reps'}</span>
@@ -730,11 +744,17 @@ function RoutineEditorSheetInner({
                             const badgeLabel = isWarmup ? 'W' : String(workNum);
                             const canDeleteRow = isWarmup || workingCount > 1;
                             const setLabel = isWarmup ? `warmup ${tIdx + 1}` : `set ${workNum}`;
+                            const displayTargetWeight =
+                              target.targetWeightKg == null
+                                ? ''
+                                : unit === 'lb'
+                                  ? round2(kgToLb(target.targetWeightKg))
+                                  : round2(target.targetWeightKg);
 
                             return (
                               <div
                                 key={`${slot.id}-t-${tIdx}`}
-                                className="grid grid-cols-[36px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 items-center"
+                                className="grid grid-cols-[28px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 items-center"
                               >
                                 <span
                                   className={`h-8 rounded-lg inline-flex items-center justify-center text-xs font-bold tabular-nums border ${
@@ -753,32 +773,48 @@ function RoutineEditorSheetInner({
                                   step={0.5}
                                   aria-label={`Target weight for ${setLabel}`}
                                   placeholder="—"
-                                  value={target.targetWeightKg ?? ''}
+                                  value={displayTargetWeight}
                                   onChange={(e) => {
-                                    const nextVal = e.target.value === '' ? null : Math.max(0, Number(e.target.value));
+                                    const raw = e.target.value;
+                                    const parsed = raw === '' ? null : Math.max(0, Number(raw));
+                                    const nextKg =
+                                      parsed == null || !Number.isFinite(parsed)
+                                        ? null
+                                        : unit === 'lb'
+                                          ? Math.round(lbToKg(parsed) * 10000) / 10000
+                                          : parsed;
                                     updateSlotTargets(slot.id, (rows) =>
-                                      rows.map((r, i) => (i === tIdx ? { ...r, targetWeightKg: nextVal } : r)),
+                                      rows.map((r, i) => (i === tIdx ? { ...r, targetWeightKg: nextKg } : r)),
                                     );
                                   }}
-                                  className="liquid-input-well w-full min-w-0 h-8 px-2.5 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                                  className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                                 />
 
                                 {isHold ? (
                                   <input
                                     type="number"
                                     inputMode="numeric"
-                                    min={5}
+                                    min={1}
                                     step={5}
                                     aria-label={`Target hold for ${setLabel}`}
                                     placeholder="30"
                                     value={target.targetDurationSec ?? ''}
                                     onChange={(e) => {
-                                      const nextVal = e.target.value === '' ? null : Math.max(5, Number(e.target.value));
+                                      const raw = e.target.value;
+                                      const parsed = raw === '' ? null : Math.max(0, Math.floor(Number(raw)));
+                                      const nextVal = parsed != null && Number.isFinite(parsed) ? parsed : null;
                                       updateSlotTargets(slot.id, (rows) =>
                                         rows.map((r, i) => (i === tIdx ? { ...r, targetDurationSec: nextVal } : r)),
                                       );
                                     }}
-                                    className="liquid-input-well w-full min-w-0 h-8 px-2.5 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                                    onBlur={() => {
+                                      if (target.targetDurationSec != null && target.targetDurationSec > 0 && target.targetDurationSec < 5) {
+                                        updateSlotTargets(slot.id, (rows) =>
+                                          rows.map((r, i) => (i === tIdx ? { ...r, targetDurationSec: 5 } : r)),
+                                        );
+                                      }
+                                    }}
+                                    className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                                   />
                                 ) : (
                                   <div className="flex items-center gap-1 min-w-0">
@@ -795,7 +831,7 @@ function RoutineEditorSheetInner({
                                           rows.map((r, i) => (i === tIdx ? { ...r, repsMin: nextVal } : r)),
                                         );
                                       }}
-                                      className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
+                                      className="liquid-input-well w-full min-w-0 h-8 px-1 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
                                     />
                                     <span className="text-[10px] text-muted-foreground shrink-0">–</span>
                                     <input
@@ -811,7 +847,7 @@ function RoutineEditorSheetInner({
                                           rows.map((r, i) => (i === tIdx ? { ...r, repsMax: nextVal } : r)),
                                         );
                                       }}
-                                      className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
+                                      className="liquid-input-well w-full min-w-0 h-8 px-1 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
                                     />
                                   </div>
                                 )}
@@ -823,7 +859,7 @@ function RoutineEditorSheetInner({
                                   onClick={() =>
                                     updateSlotTargets(slot.id, (rows) => rows.filter((_, i) => i !== tIdx))
                                   }
-                                  className="touch-target w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral disabled:opacity-25"
+                                  className="touch-target w-7 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral disabled:opacity-25"
                                 >
                                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>

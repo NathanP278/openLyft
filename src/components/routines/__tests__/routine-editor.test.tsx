@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { db } from '@/lib/db/openlyft-db';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { RoutineSchema } from '@/lib/db/backup';
 import { startWorkoutFromRoutine } from '@/lib/workout/session-starters';
 import type { CatalogExercise } from '@/types/exercise';
@@ -385,5 +386,113 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     ];
     const progressedDraft = startWorkoutFromRoutine(saved, { prevHistory: history });
     expect(progressedDraft.exercises[0].sets.find((s) => s.phase === 'work')?.weightKg).toBe(95);
+  });
+
+  it('converts target weights between lb display and kg storage and allows typing multi-digit hold seconds without premature clamping', async () => {
+    await db.userSettings.put({
+      ...createDefaultUserSettings(Date.now()),
+      weightUnit: 'lb',
+      unitSystem: 'imperial',
+      onboardingCompleted: true,
+    });
+
+    const { unmount } = render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-lb-1',
+          name: 'LB Push',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-lb-1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 1,
+              repsMin: 5,
+              repsMax: 5,
+              restSec: 90,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByText(/Target \(lb\)/i);
+    const weightInput = screen.getByLabelText(/target weight for set 1/i) as HTMLInputElement;
+    fireEvent.change(weightInput, { target: { value: '135' } });
+    expect(weightInput.value).toBe('135');
+
+    // Typing '3' then '30' in Hold (sec) must NOT clamp '3' to '5' mid-typing
+    const holdInput = screen.getByLabelText(/hold \(sec\) for barbell bench press/i) as HTMLInputElement;
+    fireEvent.change(holdInput, { target: { value: '3' } });
+    expect(holdInput.value).toBe('3');
+    fireEvent.change(holdInput, { target: { value: '30' } });
+    expect(holdInput.value).toBe('30');
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-lb-1');
+      expect(saved?.slots[0].targetWeightKg).toBeCloseTo(61.23, 1);
+      expect(saved?.slots[0].setTargets?.[0].targetWeightKg).toBeCloseTo(61.23, 1);
+      expect(saved?.slots[0].targetDurationSec).toBe(30);
+    });
+
+    const saved = (await db.routines.get('rtn-lb-1'))!;
+    unmount();
+
+    // Reopen and verify 135 lb renders back (not 61.23)
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={saved}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText(/Target \(lb\)/i);
+    const reopenedWeight = screen.getByLabelText(/target weight for set 1/i) as HTMLInputElement;
+    expect(Number(reopenedWeight.value)).toBeCloseTo(135, 0);
+    await db.userSettings.clear();
+  });
+
+  it('always displays My Custom Exercises in ExercisePickerSheet even when >120 built-in exercises precede them alphabetically', async () => {
+    const bigCatalog: CatalogExercise[] = Array.from({ length: 130 }, (_, idx) => ({
+      id: `aaa-built-in-${String(idx).padStart(3, '0')}`,
+      name: `AAA Built-In ${String(idx).padStart(3, '0')}`,
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'chest',
+      secondaryMuscles: [],
+      equipment: 'barbell',
+    }));
+    await db.customExercises.put({
+      id: 'custom-z-press',
+      name: 'Z-Press Custom',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'front-delts',
+      secondaryMuscles: [],
+      equipment: 'barbell',
+      isCustom: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    render(
+      <ExercisePickerSheet
+        open
+        catalog={bigCatalog}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText(/My Custom Exercises/i)).toBeInTheDocument();
+    expect(screen.getByText('Z-Press Custom')).toBeInTheDocument();
   });
 });

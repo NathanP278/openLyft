@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { StartWorkoutSheet } from '@/components/workout/start-workout-sheet';
 import { WorkoutLauncherProvider, useWorkoutLauncher } from '@/components/workout/workout-launcher-context';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
@@ -34,6 +35,10 @@ function makeEx(
 const TEST_CATALOG: CatalogExercise[] = [
   makeEx('barbell-full-squat', 'Barbell Full Squat', 'quadriceps', ['gluteal']),
   makeEx('leg-press', 'Leg Press', 'quadriceps', ['gluteal']),
+  {
+    ...makeEx('dumbbell-goblet-squat', 'Dumbbell Goblet Squat', 'quadriceps', ['gluteal']),
+    equipment: 'dumbbell',
+  },
   makeEx('barbell-rdl', 'Barbell Romanian Deadlift', 'hamstring', ['gluteal']),
   makeEx('barbell-bench-press', 'Barbell Bench Press', 'chest', ['triceps']),
   makeEx('barbell-bent-over-row', 'Barbell Bent Over Row', 'lats', ['biceps']),
@@ -235,5 +240,47 @@ describe('<StartWorkoutSheet />', () => {
       ]);
     });
     expect(mockPush).toHaveBeenCalledWith('/workout');
+  });
+
+  it('respects active gym equipment filter when using Auto-pick in Tap-a-Muscle', async () => {
+    await db.gymProfiles.put({
+      id: 'gym-db-only',
+      name: 'DB Studio',
+      plateUnit: 'kg',
+      platePairs: {},
+      barDefaultsKg: { barbell: 20, ezBar: 10, trapBar: 25, smith: 15 },
+      availableEquipment: { dumbbell: true, bodyweight: true },
+      hasPlates: false,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await db.userSettings.put({
+      ...createDefaultUserSettings(1),
+      activeGymId: 'gym-db-only',
+      onboardingCompleted: true,
+    });
+
+    render(
+      <WorkoutLauncherProvider>
+        <TestHarness mode="muscle-select" />
+      </WorkoutLauncherProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger' }));
+    const dialog = await screen.findByRole('dialog', { name: /tap muscles to train/i });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Quads' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /choose exercises \(1\)/i }));
+
+    await within(dialog).findByText('Dumbbell Goblet Squat');
+    fireEvent.click(within(dialog).getByRole('button', { name: /auto-pick/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /start workout \(1\)/i }));
+
+    await waitFor(async () => {
+      const draft = await db.activeWorkout.get('current');
+      expect(draft?.exercises.map((e) => e.exerciseId)).toEqual(['dumbbell-goblet-squat']);
+    });
+
+    await db.gymProfiles.clear();
+    await db.userSettings.clear();
   });
 });

@@ -350,6 +350,7 @@ export function OnboardingWizard({
       weeklyWorkoutGoal,
       bodyweightInput,
       bodyweightSource,
+      gymSelection,
       starterProgramId,
       touched,
     });
@@ -363,6 +364,7 @@ export function OnboardingWizard({
     weeklyWorkoutGoal,
     bodyweightInput,
     bodyweightSource,
+    gymSelection,
     starterProgramId,
     touched,
   ]);

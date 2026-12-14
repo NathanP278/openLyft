@@ -177,6 +177,23 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(strip.textContent).toContain('87.5 kg');
     // 87.5 kg on 20 kg bar = 33.75/side -> 25 + 5 + 2.5 + 1.25 (4 plates, heaviest tie-break)
     expect(strip.textContent).toMatch(/25 \+ 5 \+ 2\.5 \+ 1\.25/);
+
+    // When gym explicitly disables plates (hasPlates: false), plate math is suppressed
+    rerender(
+      <ExerciseContextStrip
+        exerciseId="barbell-bench-press"
+        exerciseName="Barbell Bench Press"
+        setCount={2}
+        currentWeightKg={87.5}
+        unit="kg"
+        history={SESSIONS}
+        config={cfg}
+        gym={{ ...gym, hasPlates: false }}
+        showProgression={false}
+        showEquipmentMath
+      />,
+    );
+    expect(container.firstChild).toBeNull();
   });
 
   it('converts weights to lb for lb GymProfile plate solving and shows plateDelta / Pin # / catalog assisted direction', () => {

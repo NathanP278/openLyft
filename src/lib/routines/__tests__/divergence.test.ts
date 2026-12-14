@@ -157,4 +157,21 @@ describe('routine divergence detection & updater', () => {
     expect(updated.slots[0].repsMax).toBe(8);
     expect(updated.slots[1].exerciseId).toBe('tricep-pushdown');
   });
+
+  it('keeps repsMin <= repsMax and syncs slot.targetWeightKg from rebuilt setTargets when logged reps exceed prior repsMax', () => {
+    const diverged = makeMatchingDraft();
+    diverged.exercises[0].sets = [
+      { id: 's1', phase: 'work', type: 'normal', weightKg: 92.5, reps: 11, done: true },
+      { id: 's2', phase: 'work', type: 'normal', weightKg: 90, reps: 10, done: true },
+    ];
+    const updated = buildUpdatedRoutineFromDraft(BASE_ROUTINE, diverged, 6000);
+    const slot = updated.slots[0];
+    expect(slot.targetWeightKg).toBe(92.5);
+    expect(slot.setTargets).toBeDefined();
+    for (const target of slot.setTargets ?? []) {
+      if (target.repsMin != null && target.repsMax != null) {
+        expect(target.repsMin).toBeLessThanOrEqual(target.repsMax);
+      }
+    }
+  });
 });

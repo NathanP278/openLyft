@@ -98,6 +98,7 @@ export function ExerciseContextStrip({
     }
 
     // 2. Plate solver (converting kg -> lb when gym plate inventory is in lb)
+    if (gym?.hasPlates === false) return null;
     const isPlateLoaded =
       equipment === 'barbell' ||
       equipment === 'ez-bar' ||

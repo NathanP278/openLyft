@@ -607,6 +607,11 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       fireEvent.change(screen.getByLabelText(/Bodyweight/i), {
         target: { value: '84.5' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      // Step 4: pick Dumbbells & Bench preset
+      expect(await screen.findByText(/Step 4 of 5/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Dumbbells & Bench/i }));
 
       // Simulate reload (unmount + remount)
       firstRender.unmount();
@@ -614,7 +619,17 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       render(<OnboardingWizardGate initialSyncDone forceAutoOpen />);
       await screen.findByTestId('onboarding-wizard');
 
-      // Wait for async hydration to finish and verify draft edits were NOT clobbered
+      // Wait for async hydration to finish and verify Step 4 gymSelection draft edit survived reload
+      await waitFor(() => {
+        expect(screen.getByText(/Step 4 of 5/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Dumbbells & Bench/i })).toHaveAttribute(
+          'aria-pressed',
+          'true'
+        );
+      });
+
+      // Navigate back to verify Step 3, Step 2, & Step 1 draft edits survived hydration too
+      fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
       await waitFor(() => {
         expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /6 days per week/i })).toHaveAttribute(
@@ -624,7 +639,6 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
         expect((screen.getByLabelText(/Bodyweight/i) as HTMLInputElement).value).toBe('84.5');
       });
 
-      // Navigate back to verify Step 2 & Step 1 draft edits survived hydration too
       fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
       expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
       expect(
