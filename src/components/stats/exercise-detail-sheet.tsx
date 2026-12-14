@@ -2,15 +2,15 @@
 
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Pencil, Star, Trash2, Trophy, X } from 'lucide-react';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
   SPRING_PILL,
-  SPRING_SHEET,
   isTestEnvironment,
   triggerHaptic,
+  usePillLayoutId,
 } from '@/lib/motion';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
@@ -348,46 +348,50 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
   const baseId = useId();
   const dialogRef = useDialogA11y(Boolean(exerciseId), onClose);
 
-  if (!exerciseId) return null;
-
-  const exercise = catalogById.get(exerciseId);
+  const exercise = exerciseId ? catalogById.get(exerciseId) : undefined;
   const titleId = `${baseId}-title`;
-
   const skipMotion = isTestEnvironment();
 
   return (
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      initial={skipMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
-      className={`modal-viewport-overlay fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
-    >
-      <motion.div
-        ref={dialogRef}
-        tabIndex={-1}
-        initial={skipMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={SPRING_SHEET}
-        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 pb-7 overflow-y-auto space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <ExerciseDetailSheetBody
+    <AnimatePresence>
+      {exerciseId ? (
+        <motion.div
           key={exerciseId}
-          {...props}
-          exerciseId={exerciseId}
-          exercise={exercise}
-          baseId={baseId}
-          titleId={titleId}
-        />
-      </motion.div>
-    </motion.div>
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={skipMotion ? false : 'hidden'}
+          animate="visible"
+          exit={skipMotion ? undefined : 'hidden'}
+          className={`modal-viewport-overlay fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+        >
+          <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
+            variants={SHEET_PANEL_VARIANTS}
+            initial={skipMotion ? false : 'hidden'}
+            animate="visible"
+            exit={skipMotion ? undefined : 'hidden'}
+            className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 pb-7 overflow-y-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ExerciseDetailSheetBody
+              key={exerciseId}
+              {...props}
+              exerciseId={exerciseId}
+              exercise={exercise}
+              baseId={baseId}
+              titleId={titleId}
+            />
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -413,6 +417,7 @@ function ExerciseDetailSheetBody({
   titleId,
   onClose,
 }: ExerciseDetailSheetBodyProps) {
+  const detailTabPillId = usePillLayoutId(`${baseId}-tab-pill`);
   const [currentUi, setUiState] = useState<SheetUiState>(DEFAULT_UI_STATE);
   const tabButtonRefs = useRef<Partial<Record<DetailTab, HTMLButtonElement | null>>>({});
   const chartPointRefs = useRef<Array<SVGGElement | null>>([]);
@@ -830,21 +835,21 @@ function ExerciseDetailSheetBody({
                       patchUi({ pickedTab: tab.id });
                     }}
                     onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    className={`touch-target relative px-3 py-1.5 rounded-md text-xs font-medium text-center transition-colors truncate tabular-nums ${
+                    className={`touch-target relative px-3 py-1.5 rounded-md text-xs font-medium text-center transition-colors tabular-nums ${
                       selected
-                        ? 'text-foreground font-semibold'
+                        ? 'text-foreground'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {selected ? (
                       <motion.span
-                        layoutId={isTestEnvironment() ? undefined : `${baseId}-tab-pill`}
+                        layoutId={detailTabPillId}
                         transition={SPRING_PILL}
                         aria-hidden="true"
                         className="absolute inset-0 rounded-md bg-surface-elevated border border-border-focus/60"
                       />
                     ) : null}
-                    <span className="relative z-10">{tab.label}</span>
+                    <span className="relative z-10 block truncate">{tab.label}</span>
                   </button>
                 );
               })}

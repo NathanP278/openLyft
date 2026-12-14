@@ -1,9 +1,15 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Trophy, X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
-import { triggerHaptic } from '@/lib/motion';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  isTestEnvironment,
+  triggerHaptic,
+} from '@/lib/motion';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import {
   formatCompactVolume,
@@ -53,15 +59,18 @@ export function ShareCardCarousel({
   bodyMapSex = 'male',
   onClose,
 }: ShareCardCarouselProps) {
-  if (!open) return null;
   return (
-    <ShareCardCarouselInner
-      key={report.periodKey}
-      report={report}
-      unit={unit}
-      bodyMapSex={bodyMapSex}
-      onClose={onClose}
-    />
+    <AnimatePresence>
+      {open ? (
+        <ShareCardCarouselInner
+          key={report.periodKey}
+          report={report}
+          unit={unit}
+          bodyMapSex={bodyMapSex}
+          onClose={onClose}
+        />
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -522,17 +531,27 @@ function ShareCardCarouselInner({
     }
   };
 
+  const skipMotion = isTestEnvironment();
+
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label="Share Report Cards"
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={skipMotion ? false : 'hidden'}
+      animate="visible"
+      exit={skipMotion ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        variants={SHEET_PANEL_VARIANTS}
+        initial={skipMotion ? false : 'hidden'}
+        animate="visible"
+        exit={skipMotion ? undefined : 'hidden'}
         className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5"
         onClick={(e) => e.stopPropagation()}
       >
@@ -564,7 +583,7 @@ function ShareCardCarouselInner({
           exporting={exporting}
           exportError={exportError}
         />
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

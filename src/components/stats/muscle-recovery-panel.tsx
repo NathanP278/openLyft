@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 import { MUSCLES_21, MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import {
   computeLast7DaysStrip,
@@ -47,6 +49,7 @@ export function MuscleRecoveryPanel({
   initialMode,
 }: MuscleRecoveryPanelProps) {
   const [mode, setMode] = useState<BodyMapMode>(initialMode ?? 'recovery');
+  const modePillId = usePillLayoutId('muscle-mode-pill');
   const [showAll, setShowAll] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleSlug | null>(null);
@@ -194,21 +197,35 @@ export function MuscleRecoveryPanel({
               ['volume', 'Weekly Sets'],
               ['untrained', 'Untrained'],
             ] as const
-          ).map(([m, label]) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-              className={`touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
-                mode === m
-                  ? 'bg-surface-elevated text-foreground font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([m, label]) => {
+            const active = mode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setMode(m);
+                }}
+                className={`relative touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
+                  active
+                    ? 'text-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId={modePillId}
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-md segmented-pill-active"
+                  />
+                ) : null}
+                <span className="relative z-10">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

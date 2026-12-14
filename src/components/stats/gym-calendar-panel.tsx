@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Calendar,
   ChevronLeft,
@@ -10,6 +11,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
+import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 import {
   buildCalendarDays,
   buildContributionMatrix,
@@ -125,6 +127,7 @@ export function GymCalendarPanel({
   const initialQuarter = (Math.floor(safeRefMonthIdx / 3) + 1) as 1 | 2 | 3 | 4;
 
   const [zoom, setZoom] = useState<CalendarZoom>('month');
+  const zoomPillId = usePillLayoutId('calendar-zoom-pill');
   const [viewYear, setViewYear] = useState<number>(safeRefYear);
   const [viewMonth, setViewMonth] = useState<number>(safeRefMonthIdx);
   const [viewQuarter, setViewQuarter] = useState<1 | 2 | 3 | 4>(initialQuarter);
@@ -516,24 +519,36 @@ export function GymCalendarPanel({
               ['quarter', 'Quarter'],
               ['year', 'Year'],
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={zoom === id}
-              onClick={() => {
-                setZoom(id);
-                setSelectedDateIso(null);
-              }}
-              className={`touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
-                zoom === id
-                  ? 'segmented-pill-active'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([id, label]) => {
+            const active = zoom === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setZoom(id);
+                  setSelectedDateIso(null);
+                }}
+                className={`relative touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
+                  active
+                    ? 'text-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId={zoomPillId}
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-md segmented-pill-active"
+                  />
+                ) : null}
+                <span className="relative z-10">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

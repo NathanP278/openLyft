@@ -313,10 +313,10 @@ export function ShareDeckShell({
                 >
                   <span
                     aria-hidden="true"
-                    className={`h-2 rounded-full transition-all block ${
+                    className={`h-2 w-2 rounded-full transition-[transform,background-color] duration-200 [transition-timing-function:var(--ease-out-expo)] motion-reduce:transition-none block ${
                       active
-                        ? 'w-5 bg-cobalt'
-                        : 'w-2 bg-muted-foreground/35 hover:bg-muted-foreground/60'
+                        ? 'scale-x-[2.2] bg-cobalt'
+                        : 'scale-x-100 bg-muted-foreground/35 hover:bg-muted-foreground/60'
                     }`}
                   />
                 </button>

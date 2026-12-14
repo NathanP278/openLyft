@@ -6,11 +6,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { Activity, BarChart3, Calendar, Scale } from 'lucide-react';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
   SPRING_PILL,
+  TAB_PANEL_VARIANTS,
   isTestEnvironment,
   triggerHaptic,
+  usePillLayoutId,
 } from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
@@ -39,6 +39,7 @@ import type { Routine, WorkoutSession } from '@/types/workout';
 type StatsTab = 'overview' | 'calendar' | 'muscles' | 'body';
 
 function StatsPageContent() {
+  const statsTabPillId = usePillLayoutId('stats-tab-active-pill');
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -305,7 +306,7 @@ function StatsPageContent() {
             >
               {active ? (
                 <motion.span
-                  layoutId="stats-tab-active-pill"
+                  layoutId={statsTabPillId}
                   transition={SPRING_PILL}
                   aria-hidden="true"
                   className="absolute inset-0 rounded-md bg-surface-elevated border border-border-focus/60"
@@ -322,10 +323,10 @@ function StatsPageContent() {
         <motion.div
           key={tab}
           role="tabpanel"
-          initial={isTestEnvironment() ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={isTestEnvironment() ? undefined : { opacity: 0, y: -4 }}
-          transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+          variants={TAB_PANEL_VARIANTS}
+          initial={isTestEnvironment() ? false : 'enter'}
+          animate="visible"
+          exit={isTestEnvironment() ? undefined : 'exit'}
         >
           {tab === 'overview' ? (
             <MonthlyReportView

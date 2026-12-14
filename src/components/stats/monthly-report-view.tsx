@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Award, Calendar, Share2, Trophy } from 'lucide-react';
+import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 import {
   buildMonthlyReport,
   buildPeriodReport,
@@ -95,6 +97,8 @@ export function MonthlyReportView({
   sidePanel,
 }: MonthlyReportViewProps) {
   const [range, setRange] = useState<RangeMode>('month');
+  const rangePillId = usePillLayoutId('report-range-pill');
+  const metricPillId = usePillLayoutId('report-metric-pill');
   const [metric, setMetric] = useState<BarMetric>('volumeKg');
   const [shareOpen, setShareOpen] = useState(false);
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleSlug | null>(null);
@@ -192,24 +196,36 @@ export function MonthlyReportView({
           aria-label="Report timeframe"
           className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
         >
-          {(['month', 'quarter', 'year'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={range === m}
-              onClick={() => {
-                setRange(m);
-                setSelectedPeriod('');
-              }}
-              className={`touch-target h-8 px-3 rounded-md text-xs font-medium capitalize inline-flex items-center transition-colors ${
-                range === m
-                  ? 'bg-surface-elevated text-foreground font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {m === 'year' ? 'Year' : m}
-            </button>
-          ))}
+          {(['month', 'quarter', 'year'] as const).map((m) => {
+            const active = range === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  triggerHaptic(6);
+                  setRange(m);
+                  setSelectedPeriod('');
+                }}
+                className={`relative touch-target h-8 px-3 rounded-md text-xs font-medium capitalize inline-flex items-center transition-colors ${
+                  active
+                    ? 'text-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId={rangePillId}
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-md segmented-pill-active"
+                  />
+                ) : null}
+                <span className="relative z-10">{m === 'year' ? 'Year' : m}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2">
@@ -299,21 +315,35 @@ export function MonthlyReportView({
                   ['workingSets', 'Sets'],
                   ['durationSec', 'Time'],
                 ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={metric === key}
-                  onClick={() => setMetric(key)}
-                  className={`touch-target h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
-                    metric === key
-                      ? 'bg-surface-elevated text-foreground font-semibold'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([key, label]) => {
+                const active = metric === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setMetric(key);
+                    }}
+                    className={`relative touch-target h-7 px-2.5 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
+                      active
+                        ? 'text-foreground font-semibold'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId={metricPillId}
+                        transition={SPRING_PILL}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-md segmented-pill-active"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -356,6 +386,7 @@ export function MonthlyReportView({
               {report.sixMonthBars.map((bar, idx) => {
                 const val = bar[metric];
                 const h = val > 0 ? Math.max(10, Math.round((val / maxBarValue) * 124)) : 4;
+                const scaleY = h / 124;
                 const slotW = (548 - 44) / Math.max(1, report.sixMonthBars.length);
                 const barW = Math.min(52, Math.max(30, Math.round(slotW * 0.56)));
                 const x = Math.round(44 + idx * slotW + (slotW - barW) / 2);
@@ -370,10 +401,12 @@ export function MonthlyReportView({
                     <title>{`${bar.label}: ${val}`}</title>
                     <rect
                       x={x}
-                      y={y}
+                      y={32}
                       width={barW}
-                      height={h}
-                      rx={6}
+                      height={124}
+                      rx={4}
+                      className="bar-chart-rect"
+                      style={{ transform: `scaleY(${scaleY.toFixed(4)})` }}
                       fill={
                         isSelected
                           ? 'var(--accent-cobalt, #6c8eff)'

@@ -2,7 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Camera, ChevronDown, ChevronUp, Columns2, Lock, Plus, Ruler, Scale, Trash2, X } from 'lucide-react';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  POPOVER_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  SPRING_PILL,
+  isTestEnvironment,
+  triggerHaptic,
+  usePillLayoutId,
+} from '@/lib/motion';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { compressImageToWebp } from '@/lib/media/progress-photos';
@@ -138,45 +148,59 @@ function PhotoLightbox({
   onClose: () => void;
 }) {
   const dialogRef = useDialogA11y(Boolean(photo), onClose);
-  if (!photo) return null;
+  const skipMotion = isTestEnvironment();
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Progress photo from ${photo.date}`}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-      onClick={onClose}
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="relative max-w-lg w-full surface-elevated-sheet rounded-xl p-4 space-y-3"
-      >
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-foreground capitalize">
-            {photo.pose} · {photo.date}
-          </span>
-          <button
-            type="button"
-            aria-label="Close photo preview"
-            onClick={onClose}
-            className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+    <AnimatePresence>
+      {photo ? (
+        <motion.div
+          key={photo.id}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Progress photo from ${photo.date}`}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={skipMotion ? false : 'hidden'}
+          animate="visible"
+          exit={skipMotion ? undefined : 'hidden'}
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-center justify-center bg-[var(--surface-scrim)] p-4"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
+            variants={SHEET_PANEL_VARIANTS}
+            initial={skipMotion ? false : 'hidden'}
+            animate="visible"
+            exit={skipMotion ? undefined : 'hidden'}
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-lg w-full surface-elevated-sheet rounded-xl p-4 space-y-3"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-        <LocalPhotoImg
-          blob={photo.blob}
-          alt={`${photo.pose} progress photo (${photo.date}) full size`}
-          className="w-full max-h-[75dvh] object-contain rounded-lg bg-surface-sub"
-        />
-      </div>
-    </div>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-foreground capitalize">
+                {photo.pose} · {photo.date}
+              </span>
+              <button
+                type="button"
+                aria-label="Close photo preview"
+                onClick={onClose}
+                className="touch-target w-8 h-8 rounded-full liquid-pill-glass inline-flex items-center justify-center text-foreground"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <LocalPhotoImg
+              blob={photo.blob}
+              alt={`${photo.pose} progress photo (${photo.date}) full size`}
+              className="w-full max-h-[75dvh] object-contain rounded-lg bg-surface-sub"
+            />
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
 export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
+  const posePillId = usePillLayoutId('body-pose-pill');
   const [weightInput, setWeightInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [tapeOpen, setTapeOpen] = useState(false);
@@ -540,22 +564,34 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
             aria-label="Progress photo pose"
             className="inline-flex self-start rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
           >
-            {POSES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                aria-pressed={poseFilter === p.id}
-                onClick={() => {
-                  setPoseFilter(p.id);
-                  setCompareOpen(false);
-                }}
-                className={`touch-target h-8 px-3 rounded-md text-xs font-medium transition-colors ${
-                  poseFilter === p.id ? 'bg-surface-elevated text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+            {POSES.map((p) => {
+              const active = poseFilter === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    triggerHaptic(6);
+                    setPoseFilter(p.id);
+                    setCompareOpen(false);
+                  }}
+                  className={`relative touch-target h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                    active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId={posePillId}
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-md segmented-pill-active"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{p.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {photoError ? <p className="text-xs text-coral">{photoError}</p> : null}
@@ -681,8 +717,17 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           )}
         </button>
 
-        {tapeOpen ? (
-          <form onSubmit={handleSaveMeasurements} className="space-y-3 pt-1 border-t border-border">
+        <AnimatePresence initial={false}>
+          {tapeOpen ? (
+            <motion.form
+              key="tape-form"
+              variants={POPOVER_VARIANTS}
+              initial={isTestEnvironment() ? false : 'hidden'}
+              animate="visible"
+              exit={isTestEnvironment() ? undefined : 'hidden'}
+              onSubmit={handleSaveMeasurements}
+              className="space-y-3 pt-1 border-t border-border"
+            >
             <div className="flex items-center justify-between gap-2 text-xs pt-2">
               <span className="text-muted-foreground">Tape unit</span>
               <div role="group" aria-label="Tape measurement unit" className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5">
@@ -729,8 +774,9 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
             >
               Save Measurements
             </button>
-          </form>
-        ) : null}
+            </motion.form>
+          ) : null}
+        </AnimatePresence>
 
         {measurements.length > 0 ? (
           <div className="divide-y divide-border/40 border-t border-border/60 pt-1 text-xs tabular-nums">
