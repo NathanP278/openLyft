@@ -144,12 +144,14 @@ function resolveSetEffectiveMetrics(
       const sideRawW = activeSide.weightKg ?? 0;
       const sideEffW =
         ex.bodyweightModeSnapshot === 'bodyweight' || ex.bodyweightModeSnapshot === 'assisted'
-          ? computeEffectiveLoadKg({
-              bodyweightKg: sessionBodyweightKg ?? null,
-              loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
-              addedWeightKg: sideRawW,
-              mode: ex.bodyweightModeSnapshot,
-            })
+          ? computeEffectiveLoadKg(
+              ex.bodyweightModeSnapshot === 'assisted' ? Math.abs(sideRawW) : sideRawW,
+              {
+                bodyweightKg: sessionBodyweightKg ?? null,
+                loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
+                mode: ex.bodyweightModeSnapshot,
+              },
+            )
           : Math.max(0, sideRawW);
       return { weightKg: sideEffW, reps: sideReps, rir: activeSide.rir ?? set.rir ?? null };
     }
@@ -161,14 +163,16 @@ function resolveSetEffectiveMetrics(
   const rawW = set.weightKg ?? 0;
   let fallbackW = 0;
   if (ex.bodyweightModeSnapshot === 'bodyweight' || ex.bodyweightModeSnapshot === 'assisted') {
-    fallbackW = computeEffectiveLoadKg({
-      bodyweightKg: sessionBodyweightKg ?? null,
-      loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
-      addedWeightKg: rawW,
-      mode: ex.bodyweightModeSnapshot,
-    });
+    fallbackW = computeEffectiveLoadKg(
+      ex.bodyweightModeSnapshot === 'assisted' ? Math.abs(rawW) : rawW,
+      {
+        bodyweightKg: sessionBodyweightKg ?? null,
+        loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
+        mode: ex.bodyweightModeSnapshot,
+      },
+    );
   } else if (rawW > 0) {
-    fallbackW = ex.dbLoadSnapshot === 'per-hand' ? rawW * 2 : rawW;
+    fallbackW = ex.dbLoadSnapshot === 'each' ? rawW * 2 : rawW;
   }
   return { weightKg: fallbackW, reps: fallbackReps, rir: set.rir ?? null };
 }
