@@ -1,0 +1,50 @@
+[[workload]]
+name = "full-app"
+run = ["node", "--import", "tsx", "scripts/bench/full-app.ts"]
+warmup = 1
+timeout = "60s"
+
+[[workload]]
+name = "catalog-search"
+run = ["node", "--import", "tsx", "scripts/bench/catalog-search.ts"]
+warmup = 1
+timeout = "60s"
+
+[[workload]]
+name = "analytics"
+run = ["node", "--import", "tsx", "scripts/bench/analytics.ts"]
+warmup = 1
+timeout = "60s"
+
+[[workload]]
+name = "recovery"
+run = ["node", "--import", "tsx", "scripts/bench/recovery.ts"]
+warmup = 1
+timeout = "60s"
+
+[[workload]]
+name = "import-export"
+run = ["node", "--import", "tsx", "scripts/bench/import-export.ts"]
+warmup = 1
+timeout = "60s"
+
+[[workload]]
+name = "plates-progression"
+run = ["node", "--import", "tsx", "scripts/bench/plates-progression.ts"]
+warmup = 1
+timeout = "60s"
+
+[checks]
+typecheck = ["npx", "tsc", "--noEmit"]
+test = ["npx", "vitest", "run"]
+
+[proof]
+runs = 7
+max_runs = 21
+min_gain = "3%"
+max_memory_growth = "20%"
+fuzz = 32
+planted_bugs = 3
+
+[plays]
+native = "never"

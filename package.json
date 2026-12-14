@@ -34,6 +34,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "tsx scripts/bench/report-timings.ts",
+    "bench:full": "tsx scripts/bench/full-app.ts",
     "exercise-db:build": "tsx scripts/build-exercise-catalog.ts",
     "exercise-art:build": "tsx scripts/build-exercise-art.ts"
   },
