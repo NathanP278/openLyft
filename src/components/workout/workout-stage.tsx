@@ -3,7 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Trophy, X } from 'lucide-react';
+import {
+  PR_BANNER_VARIANTS,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { detectLiveSetPrs, type LivePrHit } from '@/lib/analytics/live-prs';
@@ -89,15 +94,27 @@ export function WorkoutStage() {
   const [warmupHints, setWarmupHints] = useState<Record<string, string>>({});
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  const [optimisticDraft, setOptimisticDraft] = useState<ActiveWorkoutDraft | null>(null);
+
   const draftQuery = useLiveQuery(
     () => db.activeWorkout.get('current').then((d) => d ?? null),
     [],
     'loading' as const,
   );
-  const draft =
+  const liveDraft =
     draftQuery === 'loading'
       ? undefined
       : (draftQuery ?? (finishOpenedAt !== null ? finishDraftSnapshot : null));
+  const draft =
+    liveDraft === undefined
+      ? undefined
+      : liveDraft === null
+        ? null
+        : optimisticDraft &&
+            optimisticDraft.id === liveDraft.id &&
+            optimisticDraft.updatedAt >= liveDraft.updatedAt
+          ? optimisticDraft
+          : liveDraft;
   const isDraftLoading = draftQuery === 'loading';
   const latestDraftRef = useRef<ActiveWorkoutDraft | null>(null);
   useEffect(() => {
@@ -240,6 +257,7 @@ export function WorkoutStage() {
       updatedAt: Math.max(next.updatedAt, (latestDraftRef.current?.updatedAt ?? 0) + 1),
     };
     latestDraftRef.current = stamped;
+    setOptimisticDraft(stamped);
     await db.activeWorkout.put(stamped);
   };
 
@@ -686,30 +704,37 @@ export function WorkoutStage() {
       />
 
       <div className="px-4 sm:px-6 py-5 pb-36 max-w-3xl mx-auto w-full space-y-4">
-      {livePrToast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="live-pr-banner"
-          className="surface-glass-card rounded-xl border border-amber/40 bg-amber/10 px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Trophy className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
-            <span className="font-semibold text-foreground truncate">
-              New {livePrToast.kind === 'e1rm' ? 'Est. 1RM' : livePrToast.kind === 'volume' ? 'Set Volume' : 'Weight'} PR ·{' '}
-              {livePrToast.exerciseName} ({formatWeight(livePrToast.valueKg, unit)})
-            </span>
-          </div>
-          <button
-            type="button"
-            aria-label="Dismiss PR banner"
-            onClick={() => setLivePrToast(null)}
-            className="touch-target w-7 h-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+      <AnimatePresence>
+        {livePrToast ? (
+          <motion.div
+            key={`${livePrToast.exerciseName}-${livePrToast.kind}-${livePrToast.valueKg}`}
+            role="status"
+            aria-live="polite"
+            data-testid="live-pr-banner"
+            variants={PR_BANNER_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
+            className="surface-glass-card rounded-xl border border-amber/40 bg-amber/10 px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
           >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
+            <div className="flex items-center gap-2 min-w-0">
+              <Trophy className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
+              <span className="font-semibold text-foreground truncate">
+                New {livePrToast.kind === 'e1rm' ? 'Est. 1RM' : livePrToast.kind === 'volume' ? 'Set Volume' : 'Weight'} PR ·{' '}
+                {livePrToast.exerciseName} ({formatWeight(livePrToast.valueKg, unit)})
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss PR banner"
+              onClick={() => setLivePrToast(null)}
+              className="touch-target w-7 h-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {draft.exercises.length === 0 ? (
         <div className="surface-glass-card rounded-xl p-8 text-center space-y-4">

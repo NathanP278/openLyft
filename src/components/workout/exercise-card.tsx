@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { POPOVER_VARIANTS, isTestEnvironment } from '@/lib/motion';
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -589,8 +591,16 @@ export function ExerciseCard({
       ) : null}
 
       {/* Expandable Exercise Notes Drawer */}
-      {(onSavePinnedExerciseNote || onChangeSessionNote) && notesOpen ? (
-            <div className="rounded-lg bg-surface-sub border border-border p-3 space-y-2.5 text-xs">
+      <AnimatePresence initial={false}>
+        {(onSavePinnedExerciseNote || onChangeSessionNote) && notesOpen ? (
+          <motion.div
+            key="notes-drawer"
+            variants={POPOVER_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
+            className="rounded-lg bg-surface-sub border border-border p-3 space-y-2.5 text-xs"
+          >
               {onSavePinnedExerciseNote ? (
                 <label className="block space-y-1">
                   <span className="text-[11px] font-semibold text-foreground">
@@ -647,8 +657,9 @@ export function ExerciseCard({
                   />
                 </label>
               ) : null}
-            </div>
-      ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Plan 03 Context Strip Slot */}
       {contextStrip ? <div>{contextStrip}</div> : null}

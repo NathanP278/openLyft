@@ -1,11 +1,15 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { SkipForward, Timer } from 'lucide-react';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import { playRestChime } from '@/lib/pwa/sound';
-import { SPRING_SHEET, isTestEnvironment } from '@/lib/motion';
+import {
+  FLOATING_BAR_VARIANTS,
+  isTestEnvironment,
+  usePrefersReducedMotion,
+} from '@/lib/motion';
 
 export function formatClockMs(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -41,6 +45,8 @@ export function RestBar({
   const evaluateTick = useTimerStore((s) => s.evaluateTick);
 
   const [tick, setTick] = useState({ remainingMs: 0, overtimeMs: 0, expired: false });
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
     if (mode === 'idle' || endsAt === null) return;
@@ -70,6 +76,38 @@ export function RestBar({
 
   const isActive = mode !== 'idle' && endsAt !== null;
 
+  // Drive the visual progress sweep at 60fps directly on the compositor thread
+  // without causing 60Hz React re-renders (pauses when hidden or reduced-motion).
+  useEffect(() => {
+    if (!isActive || endsAt === null || reducedMotion || isTestEnvironment()) return;
+    let rafId = 0;
+    const totalMs = Math.max(1, durationSec * 1000);
+
+    const step = () => {
+      if (document.visibilityState === 'visible' && progressBarRef.current) {
+        const remaining = Math.max(0, endsAt - Date.now());
+        const ratio = Math.min(1, Math.max(0, (totalMs - remaining) / totalMs));
+        progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+        if (remaining > 0) {
+          rafId = window.requestAnimationFrame(step);
+        }
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        window.cancelAnimationFrame(rafId);
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [isActive, endsAt, durationSec, reducedMotion]);
+
   const progressPct = tick.expired
     ? 100
     : Math.min(
@@ -96,21 +134,23 @@ export function RestBar({
         <motion.div
           key="rest-bar"
           data-testid="rest-bar"
-          initial={isTestEnvironment() ? false : { opacity: 0, y: 24, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={isTestEnvironment() ? undefined : { opacity: 0, y: 20, scale: 0.97 }}
-          transition={SPRING_SHEET}
+          variants={FLOATING_BAR_VARIANTS}
+          initial={isTestEnvironment() ? false : 'hidden'}
+          animate="visible"
+          exit={isTestEnvironment() ? undefined : 'hidden'}
           className="mobile-bottom-chrome fixed left-4 right-4 lg:left-[calc(232px+1rem)] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 max-w-2xl mx-auto surface-floating-bar rounded-xl px-4 py-3 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Timer
-                className={`w-4 h-4 ${tick.expired ? 'text-amber' : 'text-cobalt'}`}
+                className={`w-4 h-4 transition-colors duration-200 ${
+                  tick.expired ? 'text-amber live-dot-pulse' : 'text-cobalt'
+                }`}
                 aria-hidden="true"
               />
               <span className="text-xs font-medium text-muted-foreground">{label}</span>
               <span
-                className={`text-lg font-bold tabular-nums ${
+                className={`text-lg font-bold tabular-nums transition-colors duration-200 ${
                   tick.expired ? 'text-amber' : 'text-foreground'
                 }`}
               >
@@ -147,10 +187,11 @@ export function RestBar({
 
           <div className="h-1 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
             <div
-              className={`h-full w-full rounded-full origin-left transition-transform duration-200 motion-reduce:transition-none ${
-                tick.expired ? 'bg-amber' : 'bg-cobalt'
-              }`}
-              style={{ transform: `scaleX(${progressPct / 100})` }}
+              ref={progressBarRef}
+              className={`h-full w-full rounded-full origin-left transition-colors duration-200 ${
+                reducedMotion ? 'motion-reduce:transition-none' : ''
+              } ${tick.expired ? 'bg-amber' : 'bg-cobalt'}`}
+              style={{ transform: `scaleX(${(progressPct / 100).toFixed(4)})` }}
             />
           </div>
         </motion.div>

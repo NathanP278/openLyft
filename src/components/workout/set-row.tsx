@@ -2,14 +2,15 @@
 
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, ArrowUp, Check, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import { kgToLb, round2, type WeightUnit } from '@/lib/units';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
+  EASE_OUT_EXPO,
+  POPOVER_VARIANTS,
   SPRING_SNAPPY,
   isTestEnvironment,
   triggerHaptic,
+  usePrefersReducedMotion,
 } from '@/lib/motion';
 import { isWeightedEquipment } from '@/lib/exercises/format';
 import { formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
@@ -90,6 +91,14 @@ export function SetRow({
   onDelete,
 }: SetRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lockPulseKey, setLockPulseKey] = useState(0);
+  const reducedMotion = usePrefersReducedMotion();
+  const skipMotion = isTestEnvironment() || reducedMotion;
+
+  const triggerCompletionDetent = () => {
+    if (skipMotion) return;
+    setLockPulseKey((k) => k + 1);
+  };
 
   const badge = getSetBadgeLabel(set, workingIndex);
   const badgeTone =
@@ -139,7 +148,7 @@ export function SetRow({
     <div className="space-y-1.5">
       <div
         data-completed={set.done ? 'true' : 'false'}
-        className={`grid items-center gap-1 sm:gap-2 rounded-lg px-1 sm:px-2 py-1.5 transition-colors ${
+        className={`relative overflow-hidden grid items-center gap-1 sm:gap-2 rounded-lg px-1 sm:px-2 py-1.5 transition-colors duration-200 ${
           showEffort
             ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_96px_76px_56px_46px]'
             : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_104px_82px_46px]'
@@ -245,13 +254,19 @@ export function SetRow({
             {(['L', 'R'] as const).map((side) => {
               const sideDone = Boolean(set.sides?.[side].done);
               return (
-                <button
+                <motion.button
                   key={side}
                   type="button"
-                  onClick={() => onToggleDone(side)}
+                  whileTap={skipMotion ? undefined : { scale: 0.91 }}
+                  transition={SPRING_SNAPPY}
+                  onClick={() => {
+                    triggerHaptic(8);
+                    if (!sideDone) triggerCompletionDetent();
+                    onToggleDone(side);
+                  }}
                   aria-label={`Complete set ${index + 1} side ${side}`}
                   aria-pressed={sideDone}
-                  className={`touch-target h-8 w-full rounded-md text-[11px] font-bold transition-colors ${
+                  className={`touch-target h-8 w-full rounded-md text-[11px] font-bold transition-colors duration-150 ${
                     sideDone
                       ? 'bg-emerald text-primary-foreground'
                       : set.halfDone
@@ -260,48 +275,71 @@ export function SetRow({
                   }`}
                 >
                   {side}
-                </button>
+                </motion.button>
               );
             })}
           </div>
         ) : (
           <motion.button
             type="button"
-            whileTap={isTestEnvironment() ? undefined : { scale: 0.92 }}
+            whileTap={skipMotion ? undefined : { scale: 0.91 }}
             transition={SPRING_SNAPPY}
             onClick={() => {
               triggerHaptic(8);
+              if (!set.done) triggerCompletionDetent();
               onToggleDone();
             }}
             aria-label={`Complete set ${index + 1}`}
             aria-pressed={set.done}
-            className={`touch-target h-9 w-full rounded-md inline-flex items-center justify-center transition-colors ${
+            className={`touch-target h-9 w-full rounded-md border inline-flex items-center justify-center transition-[background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out-expo)] ${
               set.done
-                ? 'bg-emerald text-primary-foreground'
-                : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                ? 'bg-emerald border-emerald text-primary-foreground'
+                : 'bg-card border-border text-muted-foreground hover:bg-surface-elevated hover:border-border-focus hover:text-foreground'
             }`}
           >
-            <motion.span
-              key={set.done ? 'done' : 'idle'}
-              initial={isTestEnvironment() ? false : { scale: set.done ? 0.7 : 1 }}
-              animate={{ scale: 1 }}
-              transition={SPRING_SNAPPY}
-              className="inline-flex items-center justify-center"
+            <motion.svg
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="w-4 h-4"
+              animate={skipMotion ? undefined : { scale: set.done ? [0.88, 1.06, 1] : 1 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
             >
-              <Check className="w-4 h-4 stroke-[2.25]" aria-hidden="true" />
-            </motion.span>
+              <motion.path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                animate={
+                  lockPulseKey > 0 && !skipMotion
+                    ? { pathLength: [0.001, 1] }
+                    : { pathLength: 1 }
+                }
+                transition={{ duration: 0.19, ease: EASE_OUT_EXPO }}
+              />
+            </motion.svg>
           </motion.button>
         )}
+
+        {lockPulseKey > 0 ? (
+          <span
+            key={lockPulseKey}
+            aria-hidden="true"
+            onAnimationEnd={() => setLockPulseKey(0)}
+            className="set-lock-sweep pointer-events-none absolute inset-0 rounded-lg"
+          />
+        ) : null}
       </div>
 
       {/* Quick SET Popover */}
       <AnimatePresence>
         {menuOpen ? (
           <motion.div
-            initial={isTestEnvironment() ? false : { opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, y: -4 }}
-            transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+            variants={POPOVER_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
             className="bg-surface-sub border border-border rounded-lg p-2 flex flex-wrap items-center gap-1.5 text-xs"
           >
           <button
