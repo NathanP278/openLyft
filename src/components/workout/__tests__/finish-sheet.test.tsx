@@ -156,4 +156,43 @@ describe('resolveFinishTimeWindow & <FinishSheet /> date/time controls', () => {
     expect(finishedSession!.durationSec).toBe(55 * 60);
     expect(finishedSession!.pausedSec).toBe(0);
   });
+
+  it('blocks saving when Duration (min) is empty or out of bounds and keeps date edits intact across idle-trim and back-logged drafts', () => {
+    const start = new Date(2026, 11, 14, 10, 0, 0).getTime();
+    const openedAt = new Date(2026, 11, 14, 10, 40, 0).getTime();
+    const backlogged = makeDraft({
+      date: '2026-12-10',
+      startedAt: start,
+      pausedSec: 0,
+    });
+
+    render(
+      <FinishSheet
+        open
+        openedAt={openedAt}
+        draft={backlogged}
+        sourceRoutine={null}
+        unit="kg"
+        onClose={vi.fn()}
+        onFinished={vi.fn()}
+      />,
+    );
+
+    const startInput = screen.getByLabelText(/start time/i) as HTMLInputElement;
+    const endInput = screen.getByLabelText(/end time/i) as HTMLInputElement;
+    const durationInput = screen.getByLabelText(/duration \(min\)/i) as HTMLInputElement;
+
+    // Back-logged draft anchors Start=12:00 and End after 12:00 (not 10:40 before noon)
+    expect(startInput.value).toBe('12:00');
+    expect(endInput.value > '12:00').toBe(true);
+
+    // Clearing or setting >720 disables Save with inline alert
+    fireEvent.change(durationInput, { target: { value: '' } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /finish & save workout/i })).toBeDisabled();
+
+    fireEvent.change(durationInput, { target: { value: '800' } });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /finish & save workout/i })).toBeDisabled();
+  });
 });

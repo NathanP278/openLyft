@@ -104,31 +104,38 @@ function FinishSheetInner({
   const [routineChoice, setRoutineChoice] = useState<'keep' | 'update'>('keep');
 
   const isReopened = Boolean(draft.reopenedFromWorkoutId);
-  const initialStartMs =
-    !isReopened && draft.date !== toLocalDateIso(draft.startedAt)
-      ? (() => {
-          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
-          return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).getTime() : draft.startedAt;
-        })()
-      : draft.startedAt;
-  const initialEndMs = isReopened
+  const isBacklogged = !isReopened && draft.date !== toLocalDateIso(draft.startedAt);
+  const rawInitialEndMs = isReopened
     ? (draft.originalFinishedAt ?? openedAt)
     : trimToLastSet
       ? forgotten.suggestedFinishedAt
       : openedAt;
   const initialDurationMin = Math.max(
     1,
-    Math.round(
-      (isReopened && draft.originalDurationSec != null
-        ? draft.originalDurationSec
-        : computeActiveDurationSec(draft, initialEndMs, {
-            trimmedToLastSet: !isReopened && trimToLastSet,
-          }).durationSec) / 60,
+    Math.min(
+      12 * 60,
+      Math.round(
+        (isReopened && draft.originalDurationSec != null
+          ? draft.originalDurationSec
+          : computeActiveDurationSec(draft, rawInitialEndMs, {
+              trimmedToLastSet: !isReopened && trimToLastSet,
+            }).durationSec) / 60,
+      ),
     ),
   );
+  const initialStartMs = isBacklogged
+    ? (() => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
+        return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).getTime() : draft.startedAt;
+      })()
+    : draft.startedAt;
+  const initialEndMs = isBacklogged
+    ? initialStartMs + initialDurationMin * 60_000
+    : rawInitialEndMs;
+  const initialStartHHMM = formatLocalHHMM(initialStartMs);
 
   const [dateInput, setDateInput] = useState(draft.date);
-  const [startInput, setStartInput] = useState(() => formatLocalHHMM(initialStartMs));
+  const [startInput, setStartInput] = useState(() => initialStartHHMM);
   const [endInput, setEndInput] = useState(() => formatLocalHHMM(initialEndMs));
   const [durationInput, setDurationInput] = useState(() => String(initialDurationMin));
   const [timeTouched, setTimeTouched] = useState(false);
@@ -138,8 +145,25 @@ function FinishSheetInner({
     [dateInput, startInput, endInput],
   );
 
+  const durationValidationError = useMemo(() => {
+    if (!timeTouched) return undefined;
+    const trimmed = durationInput.trim();
+    if (!trimmed) return 'Enter a workout duration between 1 and 720 minutes.';
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 12 * 60) {
+      return 'Duration must be between 1 and 720 minutes.';
+    }
+    return undefined;
+  }, [timeTouched, durationInput]);
+
   const handleDateChange = (nextDate: string) => {
     setDateInput(nextDate);
+    if (!timeTouched) {
+      const parsedMins = Number(durationInput);
+      if (Number.isFinite(parsedMins) && parsedMins >= 1 && parsedMins <= 12 * 60) {
+        setEndInput(addMinutesToHHMM(startInput, parsedMins));
+      }
+    }
     setTimeTouched(true);
   };
 
@@ -147,7 +171,7 @@ function FinishSheetInner({
     setStartInput(nextStart);
     setTimeTouched(true);
     const parsedMins = Number(durationInput);
-    if (Number.isFinite(parsedMins) && parsedMins >= 1) {
+    if (Number.isFinite(parsedMins) && parsedMins >= 1 && parsedMins <= 12 * 60) {
       setEndInput(addMinutesToHHMM(nextStart, parsedMins));
     }
   };
@@ -167,7 +191,7 @@ function FinishSheetInner({
     setTrimToLastSet(false);
     setTimeTouched(true);
     const parsedMins = Number(raw);
-    if (Number.isFinite(parsedMins) && parsedMins >= 1 && parsedMins <= 12 * 60) {
+    if (raw.trim() !== '' && Number.isFinite(parsedMins) && parsedMins >= 1 && parsedMins <= 12 * 60) {
       setEndInput(addMinutesToHHMM(startInput, parsedMins));
     }
   };
@@ -176,15 +200,25 @@ function FinishSheetInner({
     const nextTrim = !trimToLastSet;
     setTrimToLastSet(nextTrim);
     const targetEndMs = nextTrim ? forgotten.suggestedFinishedAt : openedAt;
-    setEndInput(formatLocalHHMM(targetEndMs));
-    const nextDur = computeActiveDurationSec(draft, targetEndMs, {
+    const nextDurSec = computeActiveDurationSec(draft, targetEndMs, {
       trimmedToLastSet: !isReopened && nextTrim,
     }).durationSec;
-    setDurationInput(String(Math.max(1, Math.round(nextDur / 60))));
-    setTimeTouched(false);
+    const nextDurMin = Math.max(1, Math.min(12 * 60, Math.round(nextDurSec / 60)));
+    setDurationInput(String(nextDurMin));
+    const userEditedDateOrStart = dateInput !== draft.date || startInput !== initialStartHHMM;
+    if (userEditedDateOrStart) {
+      setEndInput(addMinutesToHHMM(startInput, nextDurMin));
+      setTimeTouched(true);
+    } else {
+      setEndInput(formatLocalHHMM(targetEndMs));
+      setTimeTouched(false);
+    }
   };
 
-  const effectiveFinishedAt = timeTouched && timeWindow.valid
+  const timeError = durationValidationError ?? (timeTouched && !timeWindow.valid ? timeWindow.error : undefined);
+  const timeInvalid = Boolean(timeError);
+
+  const effectiveFinishedAt = timeTouched && !timeInvalid
     ? timeWindow.finishedAt
     : isReopened
       ? (draft.originalFinishedAt ?? openedAt)
@@ -195,15 +229,13 @@ function FinishSheetInner({
     trimmedToLastSet: !timeTouched && !isReopened && trimToLastSet,
   });
   const elapsedSec =
-    timeTouched && timeWindow.valid
+    timeTouched && !timeInvalid
       ? timeWindow.durationSec
       : isReopened && draft.originalDurationSec != null
         ? draft.originalDurationSec
         : computedElapsedSec;
   const workingSets = countWorkingSets(draft);
   const volumeKg = computeWorkingVolumeKg(draft);
-
-  const timeInvalid = timeTouched && !timeWindow.valid;
 
   const handleConfirm = async () => {
     if (timeInvalid) return;
@@ -423,18 +455,18 @@ function FinishSheetInner({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1">
+              <label className="block space-y-1 min-w-0">
                 <span className="text-[11px] font-medium text-muted-foreground">Workout Date</span>
                 <input
                   type="date"
                   aria-label="Workout Date"
                   value={dateInput}
                   onChange={(e) => handleDateChange(e.target.value)}
-                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                  className="liquid-input-well w-full min-w-0 px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                 />
               </label>
 
-              <label className="block space-y-1">
+              <label className="block space-y-1 min-w-0">
                 <span className="text-[11px] font-medium text-muted-foreground">Duration (min)</span>
                 <input
                   type="number"
@@ -444,36 +476,36 @@ function FinishSheetInner({
                   aria-label="Duration (min)"
                   value={durationInput}
                   onChange={(e) => handleDurationChange(e.target.value)}
-                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                  className="liquid-input-well w-full min-w-0 px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                 />
               </label>
 
-              <label className="block space-y-1">
+              <label className="block space-y-1 min-w-0">
                 <span className="text-[11px] font-medium text-muted-foreground">Start Time</span>
                 <input
                   type="time"
                   aria-label="Start Time"
                   value={startInput}
                   onChange={(e) => handleStartChange(e.target.value)}
-                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                  className="liquid-input-well w-full min-w-0 px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                 />
               </label>
 
-              <label className="block space-y-1">
+              <label className="block space-y-1 min-w-0">
                 <span className="text-[11px] font-medium text-muted-foreground">End Time</span>
                 <input
                   type="time"
                   aria-label="End Time"
                   value={endInput}
                   onChange={(e) => handleEndChange(e.target.value)}
-                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                  className="liquid-input-well w-full min-w-0 px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
                 />
               </label>
             </div>
 
-            {timeInvalid && timeWindow.error ? (
+            {timeError ? (
               <p role="alert" className="text-xs font-medium text-coral">
-                {timeWindow.error}
+                {timeError}
               </p>
             ) : null}
           </div>

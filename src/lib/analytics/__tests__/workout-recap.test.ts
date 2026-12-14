@@ -133,6 +133,32 @@ describe('buildWorkoutRecap', () => {
     expect(secondRecap.muscleSets['front-delts']).toBe(0.5);
   });
 
+  it('keeps the peak PR set when multiple sets in the same exercise break the same PR kind', () => {
+    const prior = makeSession('wrk-p', '2026-12-10', 1_765_300_000_000, [
+      {
+        id: 'w1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+      },
+    ]);
+    const pyramid = makeSession('wrk-pyr', '2026-12-14', 1_765_700_000_000, [
+      {
+        id: 'w2',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [
+          { id: 's2', phase: 'work', type: 'normal', weightKg: 82.5, reps: 8, done: true },
+          { id: 's3', phase: 'work', type: 'normal', weightKg: 90, reps: 8, done: true },
+        ],
+      },
+    ]);
+
+    const recap = buildWorkoutRecap(pyramid, [prior, pyramid], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(recap.prs).toHaveLength(1);
+    expect(recap.prs[0].valueLabel).toBe('90 kg × 8');
+  });
+
   it('counts distinct training days in the reference ISO week for thisWeekDays', () => {
     const am = makeSession('wrk-am', '2026-12-14', 1_765_680_000_000, []);
     const pm = makeSession('wrk-pm', '2026-12-14', 1_765_710_000_000, []);

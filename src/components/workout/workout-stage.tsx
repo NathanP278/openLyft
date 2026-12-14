@@ -74,6 +74,7 @@ export function WorkoutStage() {
   const [pocketLockOpen, setPocketLockOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [finishOpenedAt, setFinishOpenedAt] = useState<number | null>(null);
+  const [finishDraftSnapshot, setFinishDraftSnapshot] = useState<ActiveWorkoutDraft | null>(null);
   const [completedRecap, setCompletedRecap] = useState<{
     session: WorkoutSession;
     isReopened: boolean;
@@ -90,7 +91,10 @@ export function WorkoutStage() {
     [],
     'loading' as const,
   );
-  const draft = draftQuery === 'loading' ? undefined : draftQuery;
+  const draft =
+    draftQuery === 'loading'
+      ? undefined
+      : (draftQuery ?? (finishOpenedAt !== null ? finishDraftSnapshot : null));
   const isDraftLoading = draftQuery === 'loading';
   const latestDraftRef = useRef<ActiveWorkoutDraft | null>(null);
   useEffect(() => {
@@ -568,7 +572,6 @@ export function WorkoutStage() {
         bodyMapSex={effectiveSettings.bodyMapSex}
         isReopened={completedRecap.isReopened}
         onDone={() => {
-          setCompletedRecap(null);
           router.push('/');
         }}
       />
@@ -623,7 +626,10 @@ export function WorkoutStage() {
         onMinimize={() => router.push('/')}
         onTogglePause={() => void mutateDraft((cur) => togglePauseDraft(cur))}
         onOpenPocketLock={() => setPocketLockOpen(true)}
-        onFinish={() => setFinishOpenedAt(getNowMs())}
+        onFinish={() => {
+          setFinishDraftSnapshot(draft);
+          setFinishOpenedAt(getNowMs());
+        }}
       />
 
       <div className="px-4 sm:px-6 py-5 pb-36 max-w-3xl mx-auto w-full space-y-4">
@@ -898,13 +904,17 @@ export function WorkoutStage() {
           draft.reopenedFromWorkoutId ? (workouts ?? []).length : (workouts ?? []).length + 1
         }
         prCount={sessionPrCount}
-        onClose={() => setFinishOpenedAt(null)}
+        onClose={() => {
+          setFinishOpenedAt(null);
+          setFinishDraftSnapshot(null);
+        }}
         onFinished={(savedSession) => {
           const wasReopened = Boolean(draft.reopenedFromWorkoutId);
           skipTimer();
           latestDraftRef.current = null;
           setLivePrToast(null);
           setFinishOpenedAt(null);
+          setFinishDraftSnapshot(null);
           setCompletedRecap({ session: savedSession, isReopened: wasReopened });
         }}
       />

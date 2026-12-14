@@ -168,8 +168,8 @@ export function buildWorkoutRecap(
     }
   }
 
-  // Evaluate PR highlights per exercise (deduplicated to highest-signal PR per exercise)
-  const bestPrByExercise = new Map<string, WorkoutPrHighlight>();
+  // Evaluate PR highlights per exercise (deduplicated to highest-signal, highest-score PR per exercise)
+  const bestPrByExercise = new Map<string, { item: WorkoutPrHighlight; score: number }>();
   const muscleSets: Partial<Record<MuscleSlug, number>> = {};
   let totalReps = 0;
 
@@ -196,68 +196,87 @@ export function buildWorkoutRecap(
       const reps = eff?.reps ?? getSetReps(set);
       const w = eff?.weightKg ?? 0;
 
-      const consider = (candidate: WorkoutPrHighlight) => {
+      const consider = (candidate: WorkoutPrHighlight, score: number) => {
         const existing = bestPrByExercise.get(ex.exerciseId);
-        if (!existing || PR_RANK[candidate.kind] > PR_RANK[existing.kind]) {
-          bestPrByExercise.set(ex.exerciseId, candidate);
+        if (
+          !existing ||
+          PR_RANK[candidate.kind] > PR_RANK[existing.item.kind] ||
+          (PR_RANK[candidate.kind] === PR_RANK[existing.item.kind] && score > existing.score)
+        ) {
+          bestPrByExercise.set(ex.exerciseId, { item: candidate, score });
         }
       };
 
       if (w > 0 && reps > 0) {
         const e1rm = estimate1RM(w, reps, set.rir ?? null);
         if (e1rm != null && prior.maxE1rm > 0 && e1rm > prior.maxE1rm + 0.05) {
-          consider({
-            exerciseId: ex.exerciseId,
-            exerciseName,
-            kind: 'e1rm',
-            valueLabel: `${formatWeight(w, unit)} × ${reps}`,
-            deltaLabel: `+${formatWeight(round2(e1rm - prior.maxE1rm), unit)} e1RM`,
-          });
+          consider(
+            {
+              exerciseId: ex.exerciseId,
+              exerciseName,
+              kind: 'e1rm',
+              valueLabel: `${formatWeight(w, unit)} × ${reps}`,
+              deltaLabel: `+${formatWeight(round2(e1rm - prior.maxE1rm), unit)} e1RM`,
+            },
+            e1rm,
+          );
         }
         if (prior.maxWeight > 0 && w > prior.maxWeight + 0.05) {
-          consider({
-            exerciseId: ex.exerciseId,
-            exerciseName,
-            kind: 'weight',
-            valueLabel: `${formatWeight(w, unit)} × ${reps}`,
-            deltaLabel: `+${formatWeight(round2(w - prior.maxWeight), unit)} weight`,
-          });
+          consider(
+            {
+              exerciseId: ex.exerciseId,
+              exerciseName,
+              kind: 'weight',
+              valueLabel: `${formatWeight(w, unit)} × ${reps}`,
+              deltaLabel: `+${formatWeight(round2(w - prior.maxWeight), unit)} weight`,
+            },
+            w,
+          );
         }
         const bestRepsAtOrAbove = prior.weightReps
           .filter((entry) => entry.weightKg >= w - 0.05)
           .reduce((max, entry) => Math.max(max, entry.reps), 0);
         if (bestRepsAtOrAbove > 0 && reps > bestRepsAtOrAbove) {
-          consider({
-            exerciseId: ex.exerciseId,
-            exerciseName,
-            kind: 'reps',
-            valueLabel: `${formatWeight(w, unit)} × ${reps}`,
-            deltaLabel: `+${reps - bestRepsAtOrAbove} ${reps - bestRepsAtOrAbove === 1 ? 'rep' : 'reps'}`,
-          });
+          consider(
+            {
+              exerciseId: ex.exerciseId,
+              exerciseName,
+              kind: 'reps',
+              valueLabel: `${formatWeight(w, unit)} × ${reps}`,
+              deltaLabel: `+${reps - bestRepsAtOrAbove} ${reps - bestRepsAtOrAbove === 1 ? 'rep' : 'reps'}`,
+            },
+            reps,
+          );
         }
         const vol = w * reps;
         if (prior.maxVolume > 0 && vol > prior.maxVolume + 0.05) {
-          consider({
-            exerciseId: ex.exerciseId,
-            exerciseName,
-            kind: 'volume',
-            valueLabel: `${formatWeight(w, unit)} × ${reps}`,
-            deltaLabel: `+${formatWeight(round2(vol - prior.maxVolume), unit)} set vol`,
-          });
+          consider(
+            {
+              exerciseId: ex.exerciseId,
+              exerciseName,
+              kind: 'volume',
+              valueLabel: `${formatWeight(w, unit)} × ${reps}`,
+              deltaLabel: `+${formatWeight(round2(vol - prior.maxVolume), unit)} set vol`,
+            },
+            vol,
+          );
         }
       } else if (reps > 0 && prior.maxUnweightedReps > 0 && reps > prior.maxUnweightedReps) {
-        consider({
-          exerciseId: ex.exerciseId,
-          exerciseName,
-          kind: 'reps',
-          valueLabel: `${reps} reps`,
-          deltaLabel: `+${reps - prior.maxUnweightedReps} ${reps - prior.maxUnweightedReps === 1 ? 'rep' : 'reps'}`,
-        });
+        consider(
+          {
+            exerciseId: ex.exerciseId,
+            exerciseName,
+            kind: 'reps',
+            valueLabel: `${reps} reps`,
+            deltaLabel: `+${reps - prior.maxUnweightedReps} ${reps - prior.maxUnweightedReps === 1 ? 'rep' : 'reps'}`,
+          },
+          reps,
+        );
       }
     }
   }
 
-  const prs = Array.from(bestPrByExercise.values());
+  const prs = Array.from(bestPrByExercise.values()).map((entry) => entry.item);
 
   return {
     workoutNumber,
