@@ -1,4 +1,5 @@
 import { generateId } from '@/lib/db/openlyft-db';
+import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,
@@ -167,13 +168,88 @@ export function startFreestyleWorkout(
   };
 }
 
-export function startMuscleWorkout(
-  muscles: MuscleSlug[],
-  catalog: CatalogExercise[],
-  history: WorkoutSession[],
+export function copyWorkoutToDraft(
+  session: WorkoutSession,
   opts?: { gymId?: string | null; now?: number },
 ): ActiveWorkoutDraft {
   const now = opts?.now ?? Date.now();
+  const gymId = opts?.gymId !== undefined ? opts.gymId : (session.gymId ?? null);
+
+  const exercises: WorkoutExercise[] = session.exercises.map((ex) => ({
+    id: generateId('wex'),
+    exerciseId: ex.exerciseId,
+    routineSlotId: ex.routineSlotId,
+    nameSnapshot: ex.nameSnapshot,
+    supersetGroupId: ex.supersetGroupId ?? null,
+    supersetMode: ex.supersetMode ?? null,
+    dbLoadSnapshot: ex.dbLoadSnapshot,
+    unitSnapshot: ex.unitSnapshot,
+    gymIdSnapshot: gymId,
+    note: null,
+    sets: ex.sets.map((s) => {
+      const hasWeight =
+        s.weightKg != null ||
+        (s.sides != null && (s.sides.L.weightKg != null || s.sides.R.weightKg != null));
+      const origin: 'last' | 'plan' = hasWeight ? 'last' : 'plan';
+
+      const clonedSides = s.sides
+        ? {
+            L: {
+              ...s.sides.L,
+              done: false,
+              weightOrigin: s.sides.L.weightKg != null ? ('last' as const) : ('plan' as const),
+            },
+            R: {
+              ...s.sides.R,
+              done: false,
+              weightOrigin: s.sides.R.weightKg != null ? ('last' as const) : ('plan' as const),
+            },
+          }
+        : null;
+
+      return {
+        id: generateId('set'),
+        phase: s.phase,
+        type: s.type,
+        weightKg: s.weightKg,
+        reps: s.reps,
+        partialReps: s.partialReps ?? null,
+        durationSec: s.durationSec ?? null,
+        distanceM: s.distanceM ?? null,
+        rir: s.rir ?? null,
+        rpe: s.rpe ?? null,
+        done: false,
+        sides: clonedSides,
+        drops: s.drops ? s.drops.map((d) => ({ ...d })) : undefined,
+        clusters: s.clusters ? s.clusters.map((c) => ({ ...c })) : undefined,
+        tempo: s.tempo ?? null,
+        note: null,
+        restSecOverride: s.restSecOverride ?? null,
+        weightOrigin: origin,
+      };
+    }),
+  }));
+
+  return {
+    id: 'current',
+    date: toLocalDateIso(now),
+    startedAt: now,
+    pausedAt: null,
+    pausedSec: 0,
+    name: session.name,
+    routineId: session.routineId ?? null,
+    gymId,
+    exercises,
+    updatedAt: now,
+  };
+}
+
+export function suggestExercisesForMuscles(
+  muscles: MuscleSlug[],
+  catalog: CatalogExercise[],
+  history: WorkoutSession[],
+  opts?: { limitPerMuscle?: number; maxTotal?: number },
+): CatalogExercise[] {
   const freq = new Map<string, number>();
   for (const session of history) {
     for (const ex of session.exercises) {
@@ -183,7 +259,8 @@ export function startMuscleWorkout(
 
   const chosen: CatalogExercise[] = [];
   const seen = new Set<string>();
-  const perMuscleLimit = muscles.length <= 2 ? 2 : 1;
+  const perMuscleLimit = opts?.limitPerMuscle ?? (muscles.length <= 2 ? 2 : 1);
+  const maxTotal = opts?.maxTotal ?? Math.max(6, muscles.length);
 
   for (const muscle of muscles) {
     const candidates = catalog
@@ -191,13 +268,42 @@ export function startMuscleWorkout(
       .sort((a, b) => (freq.get(b.id) ?? 0) - (freq.get(a.id) ?? 0));
 
     for (const candidate of candidates.slice(0, perMuscleLimit)) {
-      if (chosen.length >= 6) break;
+      if (chosen.length >= maxTotal) break;
       seen.add(candidate.id);
       chosen.push(candidate);
     }
   }
 
-  const exercises: WorkoutExercise[] = chosen.map((c) => {
+  return chosen;
+}
+
+function formatTargetedWorkoutName(muscles: MuscleSlug[]): string {
+  const unique = Array.from(new Set(muscles));
+  if (unique.length === 1) {
+    return `${MUSCLE_METADATA[unique[0]].label} Focus`;
+  }
+  if (unique.length === 2) {
+    return `${MUSCLE_METADATA[unique[0]].label} & ${MUSCLE_METADATA[unique[1]].label}`;
+  }
+  return 'Targeted Workout';
+}
+
+export function startSelectedExercisesWorkout(
+  selectedExercises: CatalogExercise[],
+  muscles: MuscleSlug[],
+  history: WorkoutSession[],
+  opts?: { gymId?: string | null; now?: number },
+): ActiveWorkoutDraft {
+  const now = opts?.now ?? Date.now();
+  const seen = new Set<string>();
+  const uniqueExercises: CatalogExercise[] = [];
+  for (const ex of selectedExercises) {
+    if (seen.has(ex.id)) continue;
+    seen.add(ex.id);
+    uniqueExercises.push(ex);
+  }
+
+  const exercises: WorkoutExercise[] = uniqueExercises.map((c) => {
     const prev = extractSetPrefill(findLastExerciseSets(c.id, history)[0]);
     return {
       id: generateId('wex'),
@@ -218,18 +324,26 @@ export function startMuscleWorkout(
     };
   });
 
-  const label = muscles.length === 1 ? `${muscles[0].replace(/-/g, ' ')} Focus` : 'Targeted Workout';
-
   return {
     id: 'current',
     date: toLocalDateIso(now),
     startedAt: now,
     pausedAt: null,
     pausedSec: 0,
-    name: label.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+    name: formatTargetedWorkoutName(muscles),
     routineId: null,
     gymId: opts?.gymId ?? null,
     exercises,
     updatedAt: now,
   };
+}
+
+export function startMuscleWorkout(
+  muscles: MuscleSlug[],
+  catalog: CatalogExercise[],
+  history: WorkoutSession[],
+  opts?: { gymId?: string | null; now?: number },
+): ActiveWorkoutDraft {
+  const chosen = suggestExercisesForMuscles(muscles, catalog, history);
+  return startSelectedExercisesWorkout(chosen, muscles, history, opts);
 }

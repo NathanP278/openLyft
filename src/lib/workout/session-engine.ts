@@ -16,9 +16,12 @@ export {
 } from './session-lifecycle';
 
 export {
+  copyWorkoutToDraft,
   startFreestyleWorkout,
   startMuscleWorkout,
+  startSelectedExercisesWorkout,
   startWorkoutFromRoutine,
+  suggestExercisesForMuscles,
   toLocalDateIso,
 } from './session-starters';
 
