@@ -108,8 +108,8 @@ export default function SettingsPage() {
         </p>
       </footer>
 
-      {gymSheetOpen && <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />}
-      {importOpen && <ImportWizardSheet open={importOpen} onClose={() => setImportOpen(false)} />}
+      <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
+      <ImportWizardSheet open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 }

@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, ChevronUp, Columns3, FileUp, Search, X } from 'lucide-react';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
@@ -65,8 +71,11 @@ const OPTIONAL_COLUMN_FIELDS: ReadonlyArray<{
 ];
 
 export function ImportWizardSheet({ open, onClose }: ImportWizardSheetProps) {
-  if (!open) return null;
-  return <ImportWizardSheetInner key="import-wizard-open" onClose={onClose} />;
+  return (
+    <AnimatePresence>
+      {open ? <ImportWizardSheetInner key="import-wizard-open" onClose={onClose} /> : null}
+    </AnimatePresence>
+  );
 }
 
 function escapeSampleCell(cell: string, delimiter: string): string {
@@ -361,17 +370,27 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
     ? (FORMAT_LABELS[activeFormatKey] ?? activeFormatKey)
     : '';
 
+  const skipMotion = isTestEnvironment();
+
   return (
-    <div
+    <motion.div
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={skipMotion ? false : 'hidden'}
+      animate="visible"
+      exit={skipMotion ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--surface-scrim)] p-3"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-wizard-title"
+        variants={SHEET_PANEL_VARIANTS}
+        initial={skipMotion ? false : 'hidden'}
+        animate="visible"
+        exit={skipMotion ? undefined : 'hidden'}
         onClick={(e) => e.stopPropagation()}
         className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4"
       >
@@ -778,7 +797,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
             {summary}
           </p>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

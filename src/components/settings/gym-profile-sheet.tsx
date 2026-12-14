@@ -2,7 +2,13 @@
 
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
@@ -54,8 +60,11 @@ export interface GymProfileSheetProps {
 }
 
 export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
-  if (!open) return null;
-  return <GymProfileSheetInner onClose={onClose} />;
+  return (
+    <AnimatePresence>
+      {open ? <GymProfileSheetInner key="gym-profile-open" onClose={onClose} /> : null}
+    </AnimatePresence>
+  );
 }
 
 function GymProfileSheetInner({ onClose }: { onClose: () => void }) {
@@ -170,17 +179,27 @@ function GymProfileSheetInner({ onClose }: { onClose: () => void }) {
 
   const activeGymId = settings?.activeGymId ?? null;
 
+  const skipMotion = isTestEnvironment();
+
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label="Gym Profiles"
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={skipMotion ? false : 'hidden'}
+      animate="visible"
+      exit={skipMotion ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        variants={SHEET_PANEL_VARIANTS}
+        initial={skipMotion ? false : 'hidden'}
+        animate="visible"
+        exit={skipMotion ? undefined : 'hidden'}
         className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
@@ -480,7 +499,7 @@ function GymProfileSheetInner({ onClose }: { onClose: () => void }) {
             <span>{editingId ? 'Update Gym Profile' : 'Save Gym Profile'}</span>
           </button>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

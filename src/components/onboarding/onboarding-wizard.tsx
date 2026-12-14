@@ -29,8 +29,7 @@ import {
   OnboardingStepGym,
 } from './onboarding-steps';
 import {
-  DURATION_UI,
-  EASE_EXPRESSIVE,
+  STEP_PANEL_VARIANTS,
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
@@ -600,10 +599,10 @@ export function OnboardingWizard({
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={step}
-            initial={isTestEnvironment() ? false : { opacity: 0, x: 14 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, x: -14 }}
-            transition={{ duration: isTestEnvironment() ? 0 : DURATION_UI, ease: EASE_EXPRESSIVE }}
+            variants={STEP_PANEL_VARIANTS}
+            initial={isTestEnvironment() ? false : 'enter'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'exit'}
           >
             {step === 1 && (
               <OnboardingStep1
