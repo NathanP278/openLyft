@@ -271,7 +271,7 @@ export default function ExercisesPage() {
               onClick={() => setView(tab.id)}
               className={`touch-target h-8 px-3.5 rounded-md text-xs font-medium transition-colors ${
                 active
-                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  ? 'segmented-pill-active'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >

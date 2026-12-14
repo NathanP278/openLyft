@@ -253,7 +253,7 @@ export function SetRow({
                   aria-pressed={sideDone}
                   className={`touch-target h-8 w-full rounded-md text-[11px] font-bold transition-colors ${
                     sideDone
-                      ? 'bg-emerald text-[#09090b]'
+                      ? 'bg-emerald text-primary-foreground'
                       : set.halfDone
                         ? 'liquid-pill-primary'
                         : 'liquid-pill-glass text-muted-foreground'
@@ -277,7 +277,7 @@ export function SetRow({
             aria-pressed={set.done}
             className={`touch-target h-9 w-full rounded-md inline-flex items-center justify-center transition-colors ${
               set.done
-                ? 'bg-emerald text-[#09090b]'
+                ? 'bg-emerald text-primary-foreground'
                 : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
             }`}
           >

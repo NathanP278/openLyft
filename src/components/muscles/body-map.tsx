@@ -509,7 +509,7 @@ export function BodyMap({
                 }}
                 className={`touch-target rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                   active
-                    ? 'bg-surface-elevated text-foreground font-semibold'
+                    ? 'segmented-pill-active'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
