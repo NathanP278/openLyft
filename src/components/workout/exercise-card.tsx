@@ -348,14 +348,14 @@ export function ExerciseCard({
           className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${supersetBar}`}
         />
       ) : null}
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Header — full-width readable title on mobile, unified inline toolbar on sm+ */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {onInspectExercise ? (
           <button
             type="button"
             onClick={onInspectExercise}
             aria-label={`Inspect ${exercise.nameSnapshot}`}
-            className="group flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl py-0.5 pr-1 hover:text-cobalt transition-colors touch-target"
+            className="group flex items-center gap-2.5 min-w-[200px] flex-1 text-left rounded-xl py-0.5 pr-1 hover:text-cobalt transition-colors touch-target"
           >
             <ExerciseArt slug={artSlug} size={40} animate={false} />
             <div className="min-w-0 flex-1">
@@ -376,7 +376,7 @@ export function ExerciseCard({
             </div>
           </button>
         ) : (
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
             <ExerciseArt slug={artSlug} size={40} animate={false} />
             <div className="min-w-0">
               <h2 className="text-base font-bold text-foreground truncate">
@@ -391,23 +391,62 @@ export function ExerciseCard({
           </div>
         )}
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onSwapExercise}
-            aria-label={`Swap ${exercise.nameSnapshot}`}
-            className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-cobalt"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onRemoveExercise}
-            aria-label={`Remove ${exercise.nameSnapshot}`}
-            className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+        <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 w-full sm:w-auto shrink-0">
+          <div className="flex items-center gap-1">
+            {onToggleRestTimer ? (
+              <button
+                type="button"
+                onClick={onToggleRestTimer}
+                aria-label={`Rest Timer for ${exercise.nameSnapshot}: ${formatRestChip(restTimerSec)}`}
+                className={`touch-target h-8 inline-flex items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-surface-elevated transition-colors ${
+                  restTimerSec && restTimerSec > 0
+                    ? 'text-cobalt'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                <Timer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="tabular-nums">{formatRestChip(restTimerSec)}</span>
+              </button>
+            ) : null}
+            {(onSavePinnedExerciseNote || onChangeSessionNote) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (notesOpen) flushNotes();
+                  setNotesOpen((v) => !v);
+                }}
+                aria-expanded={notesOpen}
+                aria-label={`Notes for ${exercise.nameSnapshot}`}
+                className={`touch-target h-8 inline-flex items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-surface-elevated transition-colors ${
+                  notesOpen || hasAnyNote ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <StickyNote className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
+                <span>Notes</span>
+                {hasAnyNote ? (
+                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber" />
+                ) : null}
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onSwapExercise}
+              aria-label={`Swap ${exercise.nameSnapshot}`}
+              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-cobalt"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onRemoveExercise}
+              aria-label={`Remove ${exercise.nameSnapshot}`}
+              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -549,46 +588,8 @@ export function ExerciseCard({
         </div>
       ) : null}
 
-      {/* Quiet Inline Rest Timer + Notes Triggers */}
-      {(onToggleRestTimer || onSavePinnedExerciseNote || onChangeSessionNote) ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {onToggleRestTimer ? (
-              <button
-                type="button"
-                onClick={onToggleRestTimer}
-                aria-label={`Rest Timer for ${exercise.nameSnapshot}: ${formatRestChip(restTimerSec)}`}
-                className={`touch-target inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium hover:bg-surface-elevated transition-colors ${
-                  restTimerSec && restTimerSec > 0
-                    ? 'text-cobalt'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                <Timer className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Rest: {formatRestChip(restTimerSec)}</span>
-              </button>
-            ) : null}
-
-            {(onSavePinnedExerciseNote || onChangeSessionNote) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (notesOpen) flushNotes();
-                  setNotesOpen((v) => !v);
-                }}
-                aria-expanded={notesOpen}
-                className="touch-target inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
-              >
-                <StickyNote className="w-3.5 h-3.5 text-amber" aria-hidden="true" />
-                <span>Notes</span>
-                {hasAnyNote ? (
-                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber" />
-                ) : null}
-              </button>
-            ) : null}
-          </div>
-
-          {notesOpen ? (
+      {/* Expandable Exercise Notes Drawer */}
+      {(onSavePinnedExerciseNote || onChangeSessionNote) && notesOpen ? (
             <div className="rounded-lg bg-surface-sub border border-border p-3 space-y-2.5 text-xs">
               {onSavePinnedExerciseNote ? (
                 <label className="block space-y-1">
@@ -647,8 +648,6 @@ export function ExerciseCard({
                 </label>
               ) : null}
             </div>
-          ) : null}
-        </div>
       ) : null}
 
       {/* Plan 03 Context Strip Slot */}
@@ -656,10 +655,10 @@ export function ExerciseCard({
 
       {/* Column Headers */}
       <div
-        className={`grid gap-1 sm:gap-1.5 px-1 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
+        className={`grid gap-1 sm:gap-2 px-1 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
           showEffort
-            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[38px_1fr_72px_58px_46px_42px]'
-            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[38px_1fr_76px_64px_42px]'
+            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_96px_76px_56px_46px]'
+            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_104px_82px_46px]'
         }`}
       >
         <span className="text-center">SET</span>

@@ -139,10 +139,10 @@ export function SetRow({
     <div className="space-y-1.5">
       <div
         data-completed={set.done ? 'true' : 'false'}
-        className={`grid items-center gap-1 sm:gap-1.5 rounded-lg px-1 sm:px-2 py-1.5 transition-colors ${
+        className={`grid items-center gap-1 sm:gap-2 rounded-lg px-1 sm:px-2 py-1.5 transition-colors ${
           showEffort
-            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[38px_1fr_72px_58px_46px_42px]'
-            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[38px_1fr_76px_64px_42px]'
+            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_96px_76px_56px_46px]'
+            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_104px_82px_46px]'
         } ${set.done ? 'bg-emerald/10 border border-emerald/25' : 'bg-transparent border border-transparent hover:bg-surface-sub/60'}`}
       >
         {/* SET Badge */}
