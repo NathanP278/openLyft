@@ -64,6 +64,13 @@ const HEATMAP_TILE_CLASS: Record<HeatmapIntensity, string> = {
 
 const REST_TILE_CLASS = 'bg-amber/30 border border-amber/45';
 
+function shiftIsoDate(dateIso: string, deltaDays: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  if (!y || !m || !d) return dateIso;
+  const next = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
 function formatReadableDate(dateIso: string): string {
   const [y, m, d] = dateIso.split('-').map(Number);
   if (!y || !m || !d) return dateIso;
@@ -123,6 +130,7 @@ export function GymCalendarPanel({
   const [viewQuarter, setViewQuarter] = useState<1 | 2 | 3 | 4>(initialQuarter);
   const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
   const dayButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const contributionButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const yearScrollRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveRestDays = useMemo(() => {
@@ -292,6 +300,27 @@ export function GymCalendarPanel({
     if (targetIdx >= 0 && targetIdx < monthCells.length) {
       e.preventDefault();
       dayButtonRefs.current[targetIdx]?.focus();
+    }
+  };
+
+  const handleContributionKeyDown = (
+    dateIso: string,
+    e: React.KeyboardEvent<HTMLButtonElement>,
+  ) => {
+    // In contribution matrices, columns are weeks (Left/Right = ±7d) and rows are Mon–Sun (Up/Down = ±1d)
+    const deltaMap: Record<string, number> = {
+      ArrowLeft: -7,
+      ArrowRight: 7,
+      ArrowUp: -1,
+      ArrowDown: 1,
+    };
+    const delta = deltaMap[e.key];
+    if (delta === undefined) return;
+    const targetIso = shiftIsoDate(dateIso, delta);
+    const targetBtn = contributionButtonRefs.current.get(targetIso);
+    if (targetBtn) {
+      e.preventDefault();
+      targetBtn.focus();
     }
   };
 
@@ -646,10 +675,15 @@ export function GymCalendarPanel({
                         return (
                           <button
                             key={cell.dateIso}
+                            ref={(el) => {
+                              if (el) contributionButtonRefs.current.set(cell.dateIso, el);
+                              else contributionButtonRefs.current.delete(cell.dateIso);
+                            }}
                             type="button"
                             aria-label={buildContributionAriaLabel(cell)}
                             aria-pressed={isSelected}
                             title={buildContributionAriaLabel(cell)}
+                            onKeyDown={(e) => handleContributionKeyDown(cell.dateIso, e)}
                             onClick={() => toggleSelectedDate(cell.dateIso)}
                             className={`w-full aspect-square max-w-[36px] rounded-[4px] sm:rounded-[5px] transition-colors ${getContributionCellClass(
                               cell,
@@ -766,10 +800,15 @@ export function GymCalendarPanel({
                         return (
                           <button
                             key={cell.dateIso}
+                            ref={(el) => {
+                              if (el) contributionButtonRefs.current.set(cell.dateIso, el);
+                              else contributionButtonRefs.current.delete(cell.dateIso);
+                            }}
                             type="button"
                             aria-label={buildContributionAriaLabel(cell)}
                             aria-pressed={isSelected}
                             title={buildContributionAriaLabel(cell)}
+                            onKeyDown={(e) => handleContributionKeyDown(cell.dateIso, e)}
                             onClick={() => toggleSelectedDate(cell.dateIso)}
                             className={`w-full aspect-square rounded-[2px] lg:rounded-[3px] transition-colors ${getContributionCellClass(
                               cell,

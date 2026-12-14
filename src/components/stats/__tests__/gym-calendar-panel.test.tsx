@@ -256,5 +256,19 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
       />,
     );
     expect(screen.getByTestId('year-heatmap-scroll').scrollLeft).toBe(42);
+
+    // Year heatmap supports ArrowDown (+1d), ArrowUp (-1d), ArrowLeft (-7d), ArrowRight (+7d)
+    const dec08Year = screen.getByRole('button', { name: /Dec 8, 2026:/i });
+    const dec09Year = screen.getByRole('button', { name: /Dec 9, 2026:/i });
+    const dec01Year = screen.getByRole('button', { name: /Dec 1, 2026:/i });
+    dec08Year.focus();
+    fireEvent.keyDown(dec08Year, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(dec09Year);
+    fireEvent.keyDown(dec09Year, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(dec08Year);
+    fireEvent.keyDown(dec08Year, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(dec01Year);
+    fireEvent.keyDown(dec01Year, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(dec08Year);
   });
 });
