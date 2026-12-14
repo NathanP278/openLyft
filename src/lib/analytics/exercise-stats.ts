@@ -1,6 +1,7 @@
+import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
 import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
 import { computeWorkingVolumeKg } from '@/lib/workout/training-days';
-import type { DumbbellLoadMode } from '@/types/exercise';
+import type { BodyweightMode, DumbbellLoadMode } from '@/types/exercise';
 import type {
   SetPhase,
   SetType,
@@ -66,6 +67,9 @@ export interface ExerciseSessionSetEntry {
   phase: SetPhase;
   type: SetType;
   weightKg: number | null;
+  effectiveWeightKg?: number;
+  bodyweightModeSnapshot?: BodyweightMode;
+  bodyweightLoadPctSnapshot?: number | null;
   reps: number | null;
   partialReps: number | null;
   durationSec: number | null;
@@ -91,6 +95,9 @@ export interface ExerciseSessionLogEntry {
   note?: string | null;
   dbLoadSnapshot?: DumbbellLoadMode;
   unitSnapshot?: 'kg' | 'lb';
+  bodyWeightKgSnapshot?: number | null;
+  bodyweightModeSnapshot?: BodyweightMode;
+  bodyweightLoadPctSnapshot?: number | null;
   workingSets: number;
   totalReps: number;
   topWeightKg: number;
@@ -216,7 +223,12 @@ export function computeRepMaxLadder(
     for (const ex of session.exercises) {
       if (ex.exerciseId !== exerciseId) continue;
       for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff || eff.weightKg <= 0 || eff.reps <= 0) continue;
         candidates.push({
           weightKg: round2(eff.weightKg),
@@ -308,7 +320,12 @@ export function computeExerciseSummary(
           sessionTotalDistanceM += dist;
         }
 
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff) continue;
 
         if (eff.weightKg > 0) {
@@ -317,10 +334,31 @@ export function computeExerciseSummary(
           }
           if (eff.weightKg > sessionTopWeight) sessionTopWeight = round2(eff.weightKg);
 
+          const isBw = Boolean(
+            ex.bodyweightModeSnapshot &&
+              ex.bodyweightModeSnapshot !== 'none' &&
+              (ex.bodyweightLoadPctSnapshot ?? 0) > 0,
+          );
           const setVol = s.sides
             ? round2(
-                (s.sides.L.done ? (s.sides.L.weightKg ?? 0) * Math.max(0, s.sides.L.reps ?? 0) : 0) +
-                  (s.sides.R.done ? (s.sides.R.weightKg ?? 0) * Math.max(0, s.sides.R.reps ?? 0) : 0),
+                (s.sides.L.done
+                  ? (isBw
+                      ? computeEffectiveLoadKg(s.sides.L.weightKg, {
+                          bodyweightKg: session.bodyWeightKgSnapshot,
+                          loadPct: ex.bodyweightLoadPctSnapshot,
+                          mode: ex.bodyweightModeSnapshot,
+                        })
+                      : (s.sides.L.weightKg ?? 0)) * Math.max(0, s.sides.L.reps ?? 0)
+                  : 0) +
+                  (s.sides.R.done
+                    ? (isBw
+                        ? computeEffectiveLoadKg(s.sides.R.weightKg, {
+                            bodyweightKg: session.bodyWeightKgSnapshot,
+                            loadPct: ex.bodyweightLoadPctSnapshot,
+                            mode: ex.bodyweightModeSnapshot,
+                          })
+                        : (s.sides.R.weightKg ?? 0)) * Math.max(0, s.sides.R.reps ?? 0)
+                    : 0),
               )
             : round2(eff.weightKg * eff.reps);
           if (bestSetVolumeKg === null || setVol > bestSetVolumeKg) {
@@ -344,7 +382,10 @@ export function computeExerciseSummary(
     sessionCount += 1;
     totalWorkingSets += sessionSets;
 
-    const sessionVolumeKg = computeWorkingVolumeKg({ exercises: matching });
+    const sessionVolumeKg = computeWorkingVolumeKg({
+      exercises: matching,
+      bodyWeightKgSnapshot: session.bodyWeightKgSnapshot,
+    });
     if (bestSessionVolumeKg === null || sessionVolumeKg > bestSessionVolumeKg) {
       bestSessionVolumeKg = sessionVolumeKg;
     }
@@ -405,6 +446,8 @@ export function computeExerciseHistory(
     let totalDistanceM = 0;
     let dbLoadSnapshot: DumbbellLoadMode | undefined;
     let unitSnapshot: 'kg' | 'lb' | undefined;
+    let bodyweightModeSnapshot: BodyweightMode | undefined;
+    let bodyweightLoadPctSnapshot: number | null | undefined;
     let nameSnapshot: string | undefined;
     const distinctNotes: string[] = [];
     const seenNotes = new Set<string>();
@@ -420,6 +463,12 @@ export function computeExerciseHistory(
       if (unitSnapshot === undefined && ex.unitSnapshot !== undefined) {
         unitSnapshot = ex.unitSnapshot;
       }
+      if (bodyweightModeSnapshot === undefined && ex.bodyweightModeSnapshot !== undefined) {
+        bodyweightModeSnapshot = ex.bodyweightModeSnapshot;
+      }
+      if (bodyweightLoadPctSnapshot === undefined && ex.bodyweightLoadPctSnapshot !== undefined) {
+        bodyweightLoadPctSnapshot = ex.bodyweightLoadPctSnapshot;
+      }
       const trimmedName = ex.nameSnapshot?.trim();
       if (trimmedName) {
         nameSnapshot = trimmedName;
@@ -434,11 +483,26 @@ export function computeExerciseHistory(
         if (!s.done) continue;
 
         const setIndex = sets.length;
+        const setEffectiveKg =
+          ex.bodyweightModeSnapshot && ex.bodyweightModeSnapshot !== 'none' && (ex.bodyweightLoadPctSnapshot ?? 0) > 0
+            ? computeEffectiveLoadKg(s.weightKg, {
+                bodyweightKg: session.bodyWeightKgSnapshot,
+                loadPct: ex.bodyweightLoadPctSnapshot,
+                mode: ex.bodyweightModeSnapshot,
+              })
+            : undefined;
         sets.push({
           id: s.id,
           phase: s.phase,
           type: s.type,
           weightKg: s.weightKg ?? null,
+          ...(setEffectiveKg !== undefined ? { effectiveWeightKg: setEffectiveKg } : {}),
+          ...(ex.bodyweightModeSnapshot !== undefined
+            ? { bodyweightModeSnapshot: ex.bodyweightModeSnapshot }
+            : {}),
+          ...(ex.bodyweightLoadPctSnapshot !== undefined
+            ? { bodyweightLoadPctSnapshot: ex.bodyweightLoadPctSnapshot }
+            : {}),
           reps: s.reps ?? null,
           partialReps: s.partialReps ?? null,
           durationSec: s.durationSec ?? null,
@@ -472,7 +536,12 @@ export function computeExerciseHistory(
           totalDistanceM += dist;
         }
 
-        const eff = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const eff = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!eff) continue;
 
         if (eff.weightKg > 0 && eff.reps > 0) {
@@ -539,7 +608,10 @@ export function computeExerciseHistory(
       priorBestE1rm = peakE1rmCandidate.e1rm;
     }
 
-    const sessionVolumeKg = computeWorkingVolumeKg({ exercises: matching });
+    const sessionVolumeKg = computeWorkingVolumeKg({
+      exercises: matching,
+      bodyWeightKgSnapshot: session.bodyWeightKgSnapshot,
+    });
 
     chronologicalEntries.push({
       workoutId: session.id,
@@ -551,6 +623,9 @@ export function computeExerciseHistory(
       note: distinctNotes.length > 0 ? distinctNotes.join('\n') : null,
       ...(dbLoadSnapshot !== undefined ? { dbLoadSnapshot } : {}),
       ...(unitSnapshot !== undefined ? { unitSnapshot } : {}),
+      bodyWeightKgSnapshot: session.bodyWeightKgSnapshot ?? null,
+      ...(bodyweightModeSnapshot !== undefined ? { bodyweightModeSnapshot } : {}),
+      ...(bodyweightLoadPctSnapshot !== undefined ? { bodyweightLoadPctSnapshot } : {}),
       workingSets,
       totalReps,
       topWeightKg,

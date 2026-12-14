@@ -1,4 +1,5 @@
-import type { DumbbellLoadMode } from '@/types/exercise';
+import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
+import type { BodyweightMode, DumbbellLoadMode } from '@/types/exercise';
 import type { WorkoutSet } from '@/types/workout';
 
 export const HARD_RIR_THRESHOLD = 3;
@@ -108,16 +109,28 @@ export interface EffectiveSetStats {
  */
 export function effectiveSetWeightAndReps(
   set: WorkoutSet,
-  opts?: { dbLoad?: DumbbellLoadMode },
+  opts?: {
+    dbLoad?: DumbbellLoadMode;
+    bodyweightKg?: number | null;
+    loadPct?: number | null;
+    mode?: BodyweightMode;
+  },
 ): EffectiveSetStats | null {
   if (!set.done || set.phase === 'warmup') return null;
+
+  const isBw = Boolean(opts?.mode && opts.mode !== 'none' && (opts.loadPct ?? 0) > 0);
+  const bwOpts = isBw
+    ? { bodyweightKg: opts?.bodyweightKg, loadPct: opts?.loadPct, mode: opts?.mode }
+    : null;
 
   if (set.sides) {
     const { L, R } = set.sides;
     if (!L.done || !R.done) return null;
     const reps = Math.min(L.reps ?? 0, R.reps ?? 0);
     if (reps <= 0) return null;
-    const weightKg = Math.min(L.weightKg ?? 0, R.weightKg ?? 0);
+    const lWeight = bwOpts ? computeEffectiveLoadKg(L.weightKg, bwOpts) : (L.weightKg ?? 0);
+    const rWeight = bwOpts ? computeEffectiveLoadKg(R.weightKg, bwOpts) : (R.weightKg ?? 0);
+    const weightKg = Math.min(lWeight, rWeight);
     const rir =
       L.rir != null && R.rir != null
         ? Math.min(L.rir, R.rir)
@@ -127,8 +140,9 @@ export function effectiveSetWeightAndReps(
 
   const reps = set.reps ?? 0;
   if (reps <= 0) return null;
-  const multiplier = opts?.dbLoad === 'each' ? 2 : 1;
-  const weightKg = (set.weightKg ?? 0) * multiplier;
+  const weightKg = bwOpts
+    ? computeEffectiveLoadKg(set.weightKg, bwOpts)
+    : (set.weightKg ?? 0) * (opts?.dbLoad === 'each' ? 2 : 1);
   return {
     weightKg,
     reps,

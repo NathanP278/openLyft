@@ -1,5 +1,6 @@
 import { generateId } from '@/lib/db/openlyft-db';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
 import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,
@@ -387,4 +388,35 @@ export function startMuscleWorkout(
 ): ActiveWorkoutDraft {
   const chosen = suggestExercisesForMuscles(muscles, catalog, history);
   return startSelectedExercisesWorkout(chosen, muscles, history, opts);
+}
+
+/**
+ * Shared bodyweight snapshotting helper invoked by all workout starters and exercise-add flows.
+ * Stamps `draft.bodyWeightKgSnapshot` and each exercise's `bodyweightLoadPctSnapshot` + `bodyweightModeSnapshot`.
+ */
+export function attachBodyweightSnapshots(
+  draft: ActiveWorkoutDraft,
+  bodyweightKg: number | null,
+  catalogMap: Map<string, CatalogExercise>,
+  configs?: Map<string, ExerciseConfig>,
+): ActiveWorkoutDraft {
+  const normalizedBw =
+    typeof bodyweightKg === 'number' && Number.isFinite(bodyweightKg) && bodyweightKg > 0
+      ? bodyweightKg
+      : null;
+
+  return {
+    ...draft,
+    bodyWeightKgSnapshot: normalizedBw,
+    exercises: draft.exercises.map((ex) => {
+      const catalogEx = catalogMap.get(ex.exerciseId);
+      const cfg = configs?.get(ex.exerciseId) ?? null;
+      const meta = resolveExerciseBodyweightMeta(catalogEx, cfg);
+      return {
+        ...ex,
+        bodyweightLoadPctSnapshot: meta.loadPct,
+        bodyweightModeSnapshot: meta.mode,
+      };
+    }),
+  };
 }

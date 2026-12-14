@@ -36,7 +36,12 @@ export function buildPriorExerciseBest(
     for (const ex of session.exercises) {
       if (ex.exerciseId !== exerciseId) continue;
       for (const s of ex.sets) {
-        const stats = effectiveSetWeightAndReps(s, { dbLoad: ex.dbLoadSnapshot });
+        const stats = effectiveSetWeightAndReps(s, {
+          dbLoad: ex.dbLoadSnapshot,
+          bodyweightKg: session.bodyWeightKgSnapshot,
+          loadPct: ex.bodyweightLoadPctSnapshot,
+          mode: ex.bodyweightModeSnapshot,
+        });
         if (!stats || stats.weightKg <= 0 || stats.reps <= 0) continue;
         sessionHasValidWorkSet = true;
         if (stats.weightKg > bestWeightKg) bestWeightKg = stats.weightKg;
@@ -57,8 +62,14 @@ export function detectLiveSetPrs(
   completedSet: WorkoutSet,
   priorSessions: WorkoutSession[],
   alreadyNotified?: Set<string> | Map<string, number>,
+  bodyweightKg?: number | null,
 ): LivePrHit[] {
-  const stats = effectiveSetWeightAndReps(completedSet, { dbLoad: exercise.dbLoadSnapshot });
+  const stats = effectiveSetWeightAndReps(completedSet, {
+    dbLoad: exercise.dbLoadSnapshot,
+    bodyweightKg,
+    loadPct: exercise.bodyweightLoadPctSnapshot,
+    mode: exercise.bodyweightModeSnapshot,
+  });
   if (!stats || stats.weightKg <= 0 || stats.reps <= 0) return [];
 
   const prior = buildPriorExerciseBest(exercise.exerciseId, priorSessions);

@@ -1,4 +1,5 @@
 import { cacheDb, db } from '@/lib/db/openlyft-db';
+import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
 import type { MuscleSlug } from '@/types/exercise';
 import type {
   TrainingDaySummary,
@@ -23,31 +24,53 @@ export function getWeakSideSetStats(
   };
 }
 
-function setWorkingVolumeKg(set: WorkoutSet, exercise: WorkoutExercise): number {
+function setWorkingVolumeKg(
+  set: WorkoutSet,
+  exercise: WorkoutExercise,
+  bodyweightKg?: number | null,
+): number {
   if (!set.done || set.phase === 'warmup') return 0;
 
+  const bwMode = exercise.bodyweightModeSnapshot ?? 'none';
+  const bwPct = exercise.bodyweightLoadPctSnapshot ?? 0;
+  const isBw = bwMode !== 'none' && bwPct > 0;
+  const bwOpts = isBw ? { bodyweightKg, loadPct: bwPct, mode: bwMode } : null;
+
   if (set.sides) {
-    const lVol = set.sides.L.done
-      ? Math.max(0, set.sides.L.weightKg ?? 0) * Math.max(0, set.sides.L.reps ?? 0)
+    const lReps = set.sides.L.done ? Math.max(0, set.sides.L.reps ?? 0) : 0;
+    const rReps = set.sides.R.done ? Math.max(0, set.sides.R.reps ?? 0) : 0;
+    const lWeight = lReps > 0
+      ? (bwOpts ? computeEffectiveLoadKg(set.sides.L.weightKg, bwOpts) : Math.max(0, set.sides.L.weightKg ?? 0))
       : 0;
-    const rVol = set.sides.R.done
-      ? Math.max(0, set.sides.R.weightKg ?? 0) * Math.max(0, set.sides.R.reps ?? 0)
+    const rWeight = rReps > 0
+      ? (bwOpts ? computeEffectiveLoadKg(set.sides.R.weightKg, bwOpts) : Math.max(0, set.sides.R.weightKg ?? 0))
       : 0;
-    return lVol + rVol;
+    return lWeight * lReps + rWeight * rReps;
   }
 
-  const multiplier = exercise.dbLoadSnapshot === 'each' ? 2 : 1;
-  const baseWeight = Math.max(0, set.weightKg ?? 0);
   const baseReps =
     set.reps !== null && set.reps !== undefined
       ? Math.max(0, set.reps)
       : (set.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0);
 
+  // Timed holds with no reps never produce fake rep-volume tonnage
+  if (baseReps <= 0 && (!set.drops || set.drops.length === 0)) {
+    return 0;
+  }
+
+  const multiplier = !isBw && exercise.dbLoadSnapshot === 'each' ? 2 : 1;
+  const baseWeight = bwOpts
+    ? computeEffectiveLoadKg(set.weightKg, bwOpts)
+    : Math.max(0, set.weightKg ?? 0);
+
   let total = baseWeight * baseReps * multiplier;
 
   if (set.drops && set.drops.length > 0) {
     for (const drop of set.drops) {
-      total += Math.max(0, drop.weightKg) * Math.max(0, drop.reps) * multiplier;
+      const dropWeight = bwOpts
+        ? computeEffectiveLoadKg(drop.weightKg, bwOpts)
+        : Math.max(0, drop.weightKg);
+      total += dropWeight * Math.max(0, drop.reps) * multiplier;
     }
   }
 
@@ -57,16 +80,17 @@ function setWorkingVolumeKg(set: WorkoutSet, exercise: WorkoutExercise): number 
 /**
  * Computes total working volume in kg for a workout session.
  * - Warm-up sets (`phase === 'warmup'`) are strictly excluded.
- * - Unilateral (`sides`) sets sum L + R independently.
- * - Bilateral sets with `dbLoadSnapshot === 'each'` are multiplied by 2.
+ * - Unilateral (`sides`) sets sum L + R independently without doubling.
+ * - Bilateral sets with `dbLoadSnapshot === 'each'` are multiplied by 2 (except bodyweight/assisted).
+ * - Bodyweight/assisted exercises compute effective load from `session.bodyWeightKgSnapshot` & `exercise.bodyweightLoadPctSnapshot`.
  */
 export function computeWorkingVolumeKg(
-  session: Pick<WorkoutSession, 'exercises'>,
+  session: Pick<WorkoutSession, 'exercises' | 'bodyWeightKgSnapshot'>,
 ): number {
   let total = 0;
   for (const exercise of session.exercises) {
     for (const set of exercise.sets) {
-      total += setWorkingVolumeKg(set, exercise);
+      total += setWorkingVolumeKg(set, exercise, session.bodyWeightKgSnapshot);
     }
   }
   return round2(total);
