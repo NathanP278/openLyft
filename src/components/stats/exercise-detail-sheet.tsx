@@ -26,6 +26,7 @@ import { db } from '@/lib/db/openlyft-db';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { rirToRpe } from '@/lib/training/effort';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
+import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { formatEquipment, isWeightedEquipment } from '@/lib/exercises/format';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { BodyMap } from '@/components/muscles/body-map';
@@ -172,10 +173,30 @@ function formatMetricValue(value: number, metric: TrendMetric, unit: WeightUnit)
   }
 }
 
-function formatSideData(side: SideSetData, unit: WeightUnit): string {
+function formatSideData(
+  side: SideSetData,
+  unit: WeightUnit,
+  bwOpts?: {
+    bodyweightKg?: number | null;
+    loadPct?: number | null;
+    mode?: 'bodyweight' | 'assisted' | 'none';
+  },
+): string {
   if (!side.done) return '—';
   const parts: string[] = [];
-  if ((side.weightKg ?? 0) > 0) {
+  const isBw = Boolean(bwOpts?.mode && bwOpts.mode !== 'none' && (bwOpts.loadPct ?? 0) > 0);
+  if (isBw && bwOpts?.mode) {
+    const effKg = computeEffectiveLoadKg(side.weightKg, bwOpts);
+    parts.push(
+      formatBodyweightSetLabel({
+        externalWeightKg: side.weightKg ?? null,
+        effectiveWeightKg: effKg,
+        mode: bwOpts.mode,
+        hasBodyweightSnapshot: Boolean(bwOpts.bodyweightKg && bwOpts.bodyweightKg > 0),
+        unit,
+      }),
+    );
+  } else if ((side.weightKg ?? 0) > 0) {
     parts.push(formatWeight(side.weightKg ?? 0, unit));
   }
   if (side.reps !== null && side.reps !== undefined) {
@@ -193,14 +214,31 @@ function formatSetMainText(
   unit: WeightUnit,
   equipment?: EquipmentKind,
 ): string {
+  const bwMode = set.bodyweightModeSnapshot ?? entry.bodyweightModeSnapshot ?? 'none';
+  const bwPct = set.bodyweightLoadPctSnapshot ?? entry.bodyweightLoadPctSnapshot ?? 0;
+  const isBw = bwMode !== 'none' && bwPct > 0;
+  const bwOpts = isBw
+    ? { bodyweightKg: entry.bodyWeightKgSnapshot, loadPct: bwPct, mode: bwMode }
+    : undefined;
+
   if (set.sides) {
-    return `L: ${formatSideData(set.sides.L, unit)} / R: ${formatSideData(set.sides.R, unit)}`;
+    return `L: ${formatSideData(set.sides.L, unit, bwOpts)} / R: ${formatSideData(set.sides.R, unit, bwOpts)}`;
   }
 
-  const isEach = (set.dbLoadSnapshot ?? entry.dbLoadSnapshot) === 'each';
+  const isEach = !isBw && (set.dbLoadSnapshot ?? entry.dbLoadSnapshot) === 'each';
   const eachSuffix = isEach ? ' ea' : '';
-  const weightText =
-    (set.weightKg ?? 0) > 0 ? `${formatWeight(set.weightKg ?? 0, unit)}${eachSuffix}` : null;
+  const weightText = isBw
+    ? formatBodyweightSetLabel({
+        externalWeightKg: set.weightKg ?? null,
+        effectiveWeightKg:
+          set.effectiveWeightKg ?? computeEffectiveLoadKg(set.weightKg, bwOpts),
+        mode: bwMode,
+        hasBodyweightSnapshot: Boolean(entry.bodyWeightKgSnapshot && entry.bodyWeightKgSnapshot > 0),
+        unit,
+      })
+    : (set.weightKg ?? 0) > 0
+      ? `${formatWeight(set.weightKg ?? 0, unit)}${eachSuffix}`
+      : null;
 
   let repsText: string | null = null;
   if (set.reps !== null && set.reps !== undefined) {
@@ -1376,6 +1414,29 @@ function ExerciseDetailSheetBody({
                       </span>
                     ))}
                   </div>
+                ) : null}
+
+                {exercise && (exercise.biomechanicsNote || (exercise.bodyweightLoadPct ?? 0) > 0) ? (
+                  <section className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Bodyweight Load Factor
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cobalt/15 text-cobalt tabular-nums">
+                        {Math.round((exercise.bodyweightLoadPct ?? 0) * 100)}% BW
+                        {exercise.bodyweightMode === 'assisted'
+                          ? ' · Assisted'
+                          : exercise.bodyweightMode === 'bodyweight'
+                            ? ' · Bodyweight'
+                            : ''}
+                      </span>
+                    </div>
+                    {exercise.biomechanicsNote ? (
+                      <p className="text-xs text-foreground/85 leading-relaxed">
+                        {exercise.biomechanicsNote}
+                      </p>
+                    ) : null}
+                  </section>
                 ) : null}
 
                 {exercise && exercise.instructions.length > 0 ? (

@@ -16,6 +16,7 @@ import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import {
+  attachLatestBodyweightSnapshots,
   reopenFinishedWorkout,
   startFreestyleWorkout,
 } from '@/lib/workout/session-engine';
@@ -249,7 +250,8 @@ function StatsPageContent() {
     if (dateIso > todayIso) return;
     void startWithGuard(`Log workout (${dateIso})`, async () => {
       const now = Date.now();
-      const draft = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId, now);
+      const base = startFreestyleWorkout(`Workout (${dateIso})`, effectiveSettings.activeGymId, now);
+      const draft = await attachLatestBodyweightSnapshots(base, { catalogMap: catalogById });
       await db.activeWorkout.put({
         ...draft,
         date: dateIso,

@@ -31,6 +31,7 @@ import {
 } from '@/lib/motion';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import {
+  attachLatestBodyweightSnapshots,
   copyWorkoutToDraft,
   startFreestyleWorkout,
   startSelectedExercisesWorkout,
@@ -108,24 +109,28 @@ export function WorkoutLauncherContent({
   const handleStartRoutine = async (routine: Routine) => {
     await launchOrConfirm(routine.name, async () => {
       const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
-      return startWorkoutFromRoutine(routine, {
+      const base = startWorkoutFromRoutine(routine, {
         gymId: settings?.activeGymId ?? null,
         prevHistory: workouts ?? [],
         exerciseConfigs: configMap,
       });
+      return attachLatestBodyweightSnapshots(base, { configs: configMap });
     });
   };
 
   const handleCopyWorkout = async (session: WorkoutSession) => {
-    await launchOrConfirm(session.name, async () =>
-      copyWorkoutToDraft(session, { gymId: settings?.activeGymId ?? null }),
-    );
+    await launchOrConfirm(session.name, async () => {
+      const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
+      const base = copyWorkoutToDraft(session, { gymId: settings?.activeGymId ?? null });
+      return attachLatestBodyweightSnapshots(base, { configs: configMap });
+    });
   };
 
   const handleStartEmpty = async () => {
-    await launchOrConfirm('Empty Workout', async () =>
-      startFreestyleWorkout('Freestyle Workout', settings?.activeGymId ?? null),
-    );
+    await launchOrConfirm('Empty Workout', async () => {
+      const base = startFreestyleWorkout('Freestyle Workout', settings?.activeGymId ?? null);
+      return attachLatestBodyweightSnapshots(base);
+    });
   };
 
   const handleTapMuscles = () => {
@@ -458,12 +463,14 @@ function StartWorkoutSheetInner({
 
   const handleStartTargeted = async () => {
     if (selectedExercises.length === 0) return;
-    const draft = startSelectedExercisesWorkout(
+    const base = startSelectedExercisesWorkout(
       selectedExercises,
       selectedMuscles,
       workouts ?? [],
       { gymId: settings?.activeGymId ?? null },
     );
+    const catalogMap = new Map(combinedCatalog.map((e) => [e.id, e]));
+    const draft = await attachLatestBodyweightSnapshots(base, { catalogMap });
     const existing = await db.activeWorkout.get('current');
     const commitDraft = async () => {
       await db.activeWorkout.put(draft);

@@ -16,6 +16,8 @@ export {
 } from './session-lifecycle';
 
 export {
+  attachBodyweightSnapshots,
+  attachLatestBodyweightSnapshots,
   copyWorkoutToDraft,
   startFreestyleWorkout,
   startMuscleWorkout,

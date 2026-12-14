@@ -15,9 +15,10 @@ import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { computeExerciseHistory } from '@/lib/analytics/exercise-stats';
 import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
+import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
 import { isWeightedEquipment } from '@/lib/exercises/format';
-import type { CatalogExercise, EquipmentKind } from '@/types/exercise';
+import type { BodyweightMode, CatalogExercise, EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { WorkoutSession, WorkoutSet } from '@/types/workout';
 
@@ -49,7 +50,24 @@ function formatSetWeight(
   kg: number | null | undefined,
   unit: WeightUnit,
   equipment?: EquipmentKind,
+  bwOpts?: {
+    bodyweightKg?: number | null;
+    loadPct?: number | null;
+    mode?: BodyweightMode;
+  },
 ): string {
+  const isBw = Boolean(bwOpts?.mode && bwOpts.mode !== 'none' && (bwOpts.loadPct ?? 0) > 0);
+  if (isBw && bwOpts?.mode) {
+    const hasBw = typeof bwOpts.bodyweightKg === 'number' && bwOpts.bodyweightKg > 0;
+    const effKg = computeEffectiveLoadKg(kg, bwOpts);
+    return formatBodyweightSetLabel({
+      externalWeightKg: kg ?? null,
+      effectiveWeightKg: effKg,
+      mode: bwOpts.mode,
+      hasBodyweightSnapshot: hasBw,
+      unit,
+    });
+  }
   if (kg == null || (kg <= 0 && isWeightedEquipment(equipment))) {
     return isWeightedEquipment(equipment) ? '—' : 'BW';
   }
@@ -291,8 +309,20 @@ export function WorkoutDetailSheet({
                             </td>
                             <td className="px-2.5 py-1.5 font-medium text-foreground">
                               {s.sides
-                                ? `L:${formatSetWeight(s.sides.L.weightKg, unit, exEquipment)} / R:${formatSetWeight(s.sides.R.weightKg, unit, exEquipment)}`
-                                : formatSetWeight(s.weightKg, unit, exEquipment)}
+                                ? `L:${formatSetWeight(s.sides.L.weightKg, unit, exEquipment, {
+                                    bodyweightKg: session.bodyWeightKgSnapshot,
+                                    loadPct: ex.bodyweightLoadPctSnapshot,
+                                    mode: ex.bodyweightModeSnapshot,
+                                  })} / R:${formatSetWeight(s.sides.R.weightKg, unit, exEquipment, {
+                                    bodyweightKg: session.bodyWeightKgSnapshot,
+                                    loadPct: ex.bodyweightLoadPctSnapshot,
+                                    mode: ex.bodyweightModeSnapshot,
+                                  })}`
+                                : formatSetWeight(s.weightKg, unit, exEquipment, {
+                                    bodyweightKg: session.bodyWeightKgSnapshot,
+                                    loadPct: ex.bodyweightLoadPctSnapshot,
+                                    mode: ex.bodyweightModeSnapshot,
+                                  })}
                             </td>
                             <td className="px-2.5 py-1.5 text-foreground">
                               {s.sides

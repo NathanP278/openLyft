@@ -8,14 +8,17 @@ import {
   ChevronRight,
   Flame,
   Plus,
+  Scale,
+  SlidersHorizontal,
   StickyNote,
   Timer,
   Trash2,
 } from 'lucide-react';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { SetRow, type PreviousSetHint } from '@/components/workout/set-row';
-import { formatWeight, type WeightUnit } from '@/lib/units';
-import type { EquipmentKind } from '@/types/exercise';
+import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
+import { formatWeight, lbToKg, type WeightUnit } from '@/lib/units';
+import type { BodyweightMode, CatalogExercise, EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { SetPhase, SetType, WorkoutExercise } from '@/types/workout';
 
@@ -23,6 +26,8 @@ export interface ExerciseCardProps {
   exercise: WorkoutExercise;
   artSlug?: string;
   equipment?: EquipmentKind;
+  catalogExercise?: CatalogExercise;
+  bodyweightKgSnapshot?: number | null;
   unit: WeightUnit;
   prevHints: PreviousSetHint[];
   showEffort: boolean;
@@ -49,6 +54,8 @@ export interface ExerciseCardProps {
   onSwapExercise: () => void;
   onRemoveExercise: () => void;
   onInspectExercise?: () => void;
+  onChangeLoadPct?: (nextPct: number) => void;
+  onLogBodyweight?: (weightKg: number) => void;
 }
 
 function buildCollapsedSummary(exercise: WorkoutExercise, unit: WeightUnit): string {
@@ -93,6 +100,8 @@ export function ExerciseCard({
   exercise,
   artSlug,
   equipment,
+  catalogExercise,
+  bodyweightKgSnapshot = null,
   unit,
   prevHints,
   showEffort,
@@ -118,11 +127,17 @@ export function ExerciseCard({
   onSwapExercise,
   onRemoveExercise,
   onInspectExercise,
+  onChangeLoadPct,
+  onLogBodyweight,
 }: ExerciseCardProps) {
   const allDone =
     exercise.sets.length > 0 && exercise.sets.every((s) => s.done);
   const [manualToggle, setManualToggle] = useState<boolean | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [adjustPctOpen, setAdjustPctOpen] = useState(false);
+  const [pctDraft, setPctDraft] = useState<string>('');
+  const [bwPromptOpen, setBwPromptOpen] = useState(false);
+  const [bwInput, setBwInput] = useState<string>('');
   const [pinnedDraft, setPinnedDraft] = useState<string | null>(null);
   const [sessionDraft, setSessionDraft] = useState<string | null>(null);
   const pendingNotesRef = useRef<{
@@ -217,6 +232,67 @@ export function ExerciseCard({
     return acc;
   }, []);
 
+  const bwMode: BodyweightMode = exercise.bodyweightModeSnapshot ?? 'none';
+  const bwPct = exercise.bodyweightLoadPctSnapshot ?? 0;
+  const isActiveBw = bwMode !== 'none' && bwPct > 0;
+  const isBwEligible =
+    isActiveBw ||
+    equipment === 'bodyweight' ||
+    Boolean(catalogExercise?.assisted) ||
+    (catalogExercise?.bodyweightLoadPct ?? 0) > 0;
+  const weightHeaderLabel = isActiveBw
+    ? bwMode === 'assisted'
+      ? `-${unit.toUpperCase()}`
+      : `+${unit.toUpperCase()}`
+    : unit.toUpperCase();
+
+  const sampleWorkSet =
+    exercise.sets.find((s) => !s.done && s.phase !== 'warmup') ??
+    exercise.sets.find((s) => s.phase !== 'warmup') ??
+    exercise.sets[0];
+  const sampleExternalKg = sampleWorkSet
+    ? sampleWorkSet.sides
+      ? (sampleWorkSet.sides.L.weightKg ?? sampleWorkSet.sides.R.weightKg ?? 0)
+      : (sampleWorkSet.weightKg ?? 0)
+    : 0;
+  const hasBwSnapshot =
+    typeof bodyweightKgSnapshot === 'number' &&
+    Number.isFinite(bodyweightKgSnapshot) &&
+    bodyweightKgSnapshot > 0;
+  const effectiveLoadKg =
+    isActiveBw && hasBwSnapshot
+      ? computeEffectiveLoadKg(sampleExternalKg, {
+          bodyweightKg: bodyweightKgSnapshot,
+          loadPct: bwPct,
+          mode: bwMode,
+        })
+      : null;
+
+  const openAdjustPct = () => {
+    setPctDraft(String(Math.round(bwPct * 100)));
+    setAdjustPctOpen((v) => !v);
+  };
+
+  const applyPctOverride = () => {
+    if (!onChangeLoadPct) return;
+    const parsed = Number(pctDraft);
+    if (!Number.isFinite(parsed)) return;
+    const clampedPct = Math.min(100, Math.max(0, Math.round(parsed))) / 100;
+    onChangeLoadPct(clampedPct);
+    setAdjustPctOpen(false);
+  };
+
+  const submitInlineBodyweight = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onLogBodyweight) return;
+    const parsed = Number(bwInput);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const kg = unit === 'lb' ? lbToKg(parsed) : parsed;
+    onLogBodyweight(Math.round(kg * 100) / 100);
+    setBwPromptOpen(false);
+    setBwInput('');
+  };
+
   return (
     <section
       data-testid={`exercise-card-${exercise.id}`}
@@ -292,6 +368,138 @@ export function ExerciseCard({
           </button>
         </div>
       </div>
+
+      {/* Bodyweight Effective Load Subtitle & Inline Adjust % / Log Bodyweight */}
+      {isBwEligible ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sub/80 border border-border px-2.5 py-1.5 text-xs">
+            <div className="min-w-0 flex-1 text-muted-foreground tabular-nums">
+              {isActiveBw ? (
+                hasBwSnapshot && effectiveLoadKg != null ? (
+                  <span data-testid="bw-effective-load">
+                    Effective load:{' '}
+                    <strong className="text-foreground font-semibold">
+                      ~{formatWeight(effectiveLoadKg, unit)}
+                    </strong>{' '}
+                    ({Math.round(bwPct * 100)}% of {formatWeight(bodyweightKgSnapshot!, unit)}
+                    {bwMode === 'assisted'
+                      ? sampleExternalKg > 0
+                        ? ` − ${formatWeight(sampleExternalKg, unit)} assist`
+                        : ' BW'
+                      : sampleExternalKg > 0
+                        ? ` BW + ${formatWeight(sampleExternalKg, unit)}`
+                        : ' BW'}
+                    )
+                  </span>
+                ) : onLogBodyweight ? (
+                  <button
+                    type="button"
+                    onClick={() => setBwPromptOpen((v) => !v)}
+                    className="touch-target inline-flex items-center gap-1.5 text-cobalt hover:underline font-medium text-left"
+                  >
+                    <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Log bodyweight to calculate BW load</span>
+                  </button>
+                ) : (
+                  <span>Log bodyweight to calculate BW load</span>
+                )
+              ) : (
+                <span>BW load off (0%)</span>
+              )}
+            </div>
+
+            {onChangeLoadPct ? (
+              <button
+                type="button"
+                onClick={openAdjustPct}
+                aria-expanded={adjustPctOpen}
+                className="touch-target h-7 px-2 rounded-md text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated inline-flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+                <span>Adjust %</span>
+              </button>
+            ) : null}
+          </div>
+
+          {bwPromptOpen && onLogBodyweight ? (
+            <form
+              onSubmit={submitInlineBodyweight}
+              className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-sub border border-border p-2.5 text-xs"
+            >
+              <label className="flex items-center gap-2 flex-1 min-w-[160px]">
+                <span className="text-muted-foreground shrink-0">Bodyweight ({unit})</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={20}
+                  max={400}
+                  step={0.1}
+                  aria-label="Current bodyweight"
+                  placeholder={unit === 'lb' ? '175' : '80'}
+                  value={bwInput}
+                  onChange={(e) => setBwInput(e.target.value)}
+                  className="liquid-input-well w-24 h-8 px-2.5 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                />
+              </label>
+              <button
+                type="submit"
+                aria-label="Save bodyweight"
+                className="touch-target h-8 px-3 rounded-lg liquid-pill-primary text-xs font-semibold"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setBwPromptOpen(false)}
+                className="touch-target h-8 px-2.5 rounded-lg liquid-pill-glass text-xs text-muted-foreground"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : null}
+
+          {adjustPctOpen && onChangeLoadPct ? (
+            <div className="rounded-lg bg-surface-sub border border-border p-2.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-foreground">Bodyweight load % (0% disables)</span>
+                <span className="font-mono tabular-nums text-cobalt font-semibold">
+                  {Math.min(100, Math.max(0, Number(pctDraft) || 0))}%
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  aria-label="Bodyweight load percentage slider"
+                  value={Math.min(100, Math.max(0, Number(pctDraft) || 0))}
+                  onChange={(e) => setPctDraft(e.target.value)}
+                  className="flex-1 min-w-[120px] accent-[var(--color-cobalt)]"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  aria-label="Bodyweight load percentage"
+                  value={pctDraft}
+                  onChange={(e) => setPctDraft(e.target.value)}
+                  className="liquid-input-well w-16 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
+                />
+                <button
+                  type="button"
+                  onClick={applyPctOverride}
+                  aria-label="Apply %"
+                  className="touch-target h-8 px-3 rounded-lg liquid-pill-primary text-xs font-semibold"
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Quiet Inline Rest Timer + Notes Triggers */}
       {(onToggleRestTimer || onSavePinnedExerciseNote || onChangeSessionNote) ? (
@@ -408,7 +616,7 @@ export function ExerciseCard({
       >
         <span className="text-center">SET</span>
         <span>PREV</span>
-        <span className="text-center">{unit.toUpperCase()}</span>
+        <span className="text-center">{weightHeaderLabel}</span>
         <span className="text-center">REPS</span>
         {showEffort ? (
           <span className="text-center">{effortScale.toUpperCase()}</span>
@@ -427,6 +635,7 @@ export function ExerciseCard({
             totalSets={exercise.sets.length}
             unit={unit}
             equipment={equipment}
+            bodyweightMode={isActiveBw ? bwMode : 'none'}
             prevHint={set.phase === 'warmup' ? undefined : prevHints[workingIndices[idx] - 1]}
             showEffort={showEffort}
             effortScale={effortScale}

@@ -1,0 +1,315 @@
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ExerciseCard } from '@/components/workout/exercise-card';
+import { WorkoutStage } from '@/components/workout/workout-stage';
+import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
+import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import { db } from '@/lib/db/openlyft-db';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
+import * as catalogClient from '@/lib/exercises/catalog-client';
+import type { CatalogExercise } from '@/types/exercise';
+import type { WorkoutExercise, WorkoutSession } from '@/types/workout';
+
+const mockPush = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+  usePathname: () => '/workout',
+}));
+
+const PUSH_UP_CATALOG: CatalogExercise = {
+  id: 'push-up',
+  name: 'Push-up',
+  aliases: [],
+  instructions: ['Lower chest to floor', 'Press back up'],
+  primaryMuscle: 'chest',
+  secondaryMuscles: ['triceps', 'front-delts'],
+  equipment: 'bodyweight',
+  bodyweightLoadPct: 0.64,
+  bodyweightMode: 'bodyweight',
+  biomechanicsNote: '~64% BW — standard horizontal push-up hand reaction force (Suprak et al., 2011).',
+};
+
+const ASSISTED_PULL_UP_CATALOG: CatalogExercise = {
+  id: 'assisted-pull-up',
+  name: 'Assisted Pull-up',
+  aliases: [],
+  instructions: ['Pull chin over bar'],
+  primaryMuscle: 'lats',
+  secondaryMuscles: ['biceps'],
+  equipment: 'machine',
+  assisted: true,
+  bodyweightLoadPct: 0.95,
+  bodyweightMode: 'assisted',
+  biomechanicsNote: '~95% BW minus assistance — counterweight offsets suspended mass (de Leva, 1996).',
+};
+
+const PULL_UP_CATALOG: CatalogExercise = {
+  id: 'pull-up',
+  name: 'Pull-up',
+  aliases: [],
+  instructions: ['Pull chin over bar'],
+  primaryMuscle: 'lats',
+  secondaryMuscles: ['biceps'],
+  equipment: 'bodyweight',
+  bodyweightLoadPct: 0.95,
+  bodyweightMode: 'bodyweight',
+  biomechanicsNote: '~95% BW — suspended vertical pull (de Leva, 1996).',
+};
+
+const TEST_CATALOG: CatalogExercise[] = [
+  PUSH_UP_CATALOG,
+  ASSISTED_PULL_UP_CATALOG,
+  PULL_UP_CATALOG,
+];
+
+describe('bodyweight logging UI, Adjust %, inline BW log & Detail views (Track 4 Task 4)', () => {
+  beforeEach(async () => {
+    mockPush.mockReset();
+    await db.activeWorkout.clear();
+    await db.workouts.clear();
+    await db.exerciseConfigs.clear();
+    await db.weightLogs.clear();
+    await db.userSettings.put({
+      ...createDefaultUserSettings(Date.now()),
+      onboardingCompleted: true,
+    });
+    vi.restoreAllMocks();
+    vi.spyOn(catalogClient, 'loadExerciseCatalog').mockResolvedValue(TEST_CATALOG);
+  });
+
+  it('renders +KG header, BW placeholder, and live effective load for bodyweight exercises and -KG for assisted exercises', () => {
+    const pushUpEx: WorkoutExercise = {
+      id: 'wex-pu',
+      exerciseId: 'push-up',
+      nameSnapshot: 'Push-up',
+      bodyweightLoadPctSnapshot: 0.64,
+      bodyweightModeSnapshot: 'bodyweight',
+      sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: null, reps: 12, done: false }],
+    };
+
+    const { rerender } = render(
+      <ExerciseCard
+        exercise={pushUpEx}
+        equipment="bodyweight"
+        catalogExercise={PUSH_UP_CATALOG}
+        bodyweightKgSnapshot={80}
+        unit="kg"
+        prevHints={[{ weightKg: null, reps: 12 }]}
+        showEffort={false}
+        effortScale="rir"
+        showIntensifiers={false}
+        onCopyPrev={vi.fn()}
+        onEditField={vi.fn()}
+        onToggleDone={vi.fn()}
+        onChangeSetKind={vi.fn()}
+        onDuplicateSet={vi.fn()}
+        onMoveSet={vi.fn()}
+        onDeleteSet={vi.fn()}
+        onAddSet={vi.fn()}
+        onSwapExercise={vi.fn()}
+        onRemoveExercise={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('+KG')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /set 1 weight/i })).toHaveTextContent('BW');
+    expect(screen.getByTestId('bw-effective-load').textContent).toMatch(
+      /Effective load: ~51\.2 kg \(64% of 80 kg BW\)/i,
+    );
+
+    const assistedEx: WorkoutExercise = {
+      id: 'wex-apu',
+      exerciseId: 'assisted-pull-up',
+      nameSnapshot: 'Assisted Pull-up',
+      bodyweightLoadPctSnapshot: 0.95,
+      bodyweightModeSnapshot: 'assisted',
+      sets: [{ id: 's2', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: false }],
+    };
+
+    rerender(
+      <ExerciseCard
+        exercise={assistedEx}
+        equipment="machine"
+        catalogExercise={ASSISTED_PULL_UP_CATALOG}
+        bodyweightKgSnapshot={80}
+        unit="kg"
+        prevHints={[{ weightKg: 20, reps: 8 }]}
+        showEffort={false}
+        effortScale="rir"
+        showIntensifiers={false}
+        onCopyPrev={vi.fn()}
+        onEditField={vi.fn()}
+        onToggleDone={vi.fn()}
+        onChangeSetKind={vi.fn()}
+        onDuplicateSet={vi.fn()}
+        onMoveSet={vi.fn()}
+        onDeleteSet={vi.fn()}
+        onAddSet={vi.fn()}
+        onSwapExercise={vi.fn()}
+        onRemoveExercise={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('-KG')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /set 1 weight/i })).toHaveTextContent('-20');
+    expect(screen.getByTestId('bw-effective-load').textContent).toMatch(
+      /Effective load: ~56 kg \(95% of 80 kg − 20 kg assist\)/i,
+    );
+  });
+
+  it('supports Adjust % override (45% and 0% opt-out + re-enable) and inline 1-tap bodyweight logging in WorkoutStage', async () => {
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: Date.now() - 30_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Calisthenics',
+      routineId: null,
+      gymId: null,
+      bodyWeightKgSnapshot: null,
+      exercises: [
+        {
+          id: 'wex-1',
+          exerciseId: 'push-up',
+          nameSnapshot: 'Push-up',
+          bodyweightLoadPctSnapshot: 0.64,
+          bodyweightModeSnapshot: 'bodyweight',
+          sets: [{ id: 's1', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: false }],
+        },
+      ],
+      updatedAt: Date.now(),
+    });
+
+    render(<WorkoutStage />);
+
+    // 1. Missing bodyweight prompt -> inline log 80 kg -> updates db.weightLogs & live draft
+    const logBwBtn = await screen.findByRole('button', { name: /log bodyweight to calculate bw load/i });
+    fireEvent.click(logBwBtn);
+    const bwInput = screen.getByLabelText(/current bodyweight/i);
+    fireEvent.change(bwInput, { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: /save bodyweight/i }));
+
+    await waitFor(async () => {
+      expect(screen.getByTestId('bw-effective-load').textContent).toMatch(
+        /Effective load: ~51\.2 kg \(64% of 80 kg BW\)/i,
+      );
+      const logs = await db.weightLogs.toArray();
+      expect(logs.some((w) => Math.abs(w.weightKg - 80) < 0.01)).toBe(true);
+      const draft = await db.activeWorkout.get('current');
+      expect(draft?.bodyWeightKgSnapshot).toBe(80);
+    });
+
+    // 2. Click Adjust % -> change to 45% -> persists override & updates card to ~36 kg
+    fireEvent.click(screen.getByRole('button', { name: /adjust %/i }));
+    const pctInput = screen.getByLabelText(/^bodyweight load percentage$/i);
+    fireEvent.change(pctInput, { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: /apply %/i }));
+
+    await waitFor(async () => {
+      expect(screen.getByTestId('bw-effective-load').textContent).toMatch(
+        /Effective load: ~36 kg \(45% of 80 kg BW\)/i,
+      );
+      const cfg = await db.exerciseConfigs.get('push-up');
+      expect(cfg?.bodyweightLoadPctOverride).toBe(0.45);
+    });
+
+    // 3. Set Adjust % to 0% -> opts out (mode: 'none') while keeping Adjust % accessible to re-enable
+    fireEvent.click(screen.getByRole('button', { name: /adjust %/i }));
+    fireEvent.change(screen.getByLabelText(/^bodyweight load percentage$/i), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /apply %/i }));
+
+    await waitFor(async () => {
+      const cfg = await db.exerciseConfigs.get('push-up');
+      expect(cfg?.bodyweightLoadPctOverride).toBe(0);
+      const draft = await db.activeWorkout.get('current');
+      expect(draft?.exercises[0].bodyweightModeSnapshot).toBe('none');
+      expect(screen.getByRole('button', { name: /adjust %/i })).toBeInTheDocument();
+    });
+  });
+
+  it('displays signed + effective load labels in WorkoutDetailSheet and ExerciseDetailSheet History plus biomechanicsNote in About', async () => {
+    const session: WorkoutSession = {
+      id: 'wrk-detail-bw',
+      date: '2026-12-14',
+      startedAt: 1_765_500_000_000,
+      finishedAt: 1_765_503_600_000,
+      durationSec: 3600,
+      pausedSec: 0,
+      name: 'Upper BW',
+      routineId: null,
+      gymId: null,
+      bodyWeightKgSnapshot: 80,
+      exercises: [
+        {
+          id: 'wex-pu',
+          exerciseId: 'push-up',
+          nameSnapshot: 'Push-up',
+          bodyweightLoadPctSnapshot: 0.64,
+          bodyweightModeSnapshot: 'bodyweight',
+          sets: [{ id: 's-pu', phase: 'work', type: 'normal', weightKg: null, reps: 12, done: true }],
+        },
+        {
+          id: 'wex-pull',
+          exerciseId: 'pull-up',
+          nameSnapshot: 'Pull-up',
+          bodyweightLoadPctSnapshot: 0.95,
+          bodyweightModeSnapshot: 'bodyweight',
+          sets: [{ id: 's-pull', phase: 'work', type: 'normal', weightKg: 10, reps: 8, done: true }],
+        },
+        {
+          id: 'wex-assist',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          bodyweightLoadPctSnapshot: 0.95,
+          bodyweightModeSnapshot: 'assisted',
+          sets: [{ id: 's-assist', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true }],
+        },
+      ],
+      createdAt: 1_765_503_600_000,
+      updatedAt: 1_765_503_600_000,
+    };
+
+    const catalogById = new Map(TEST_CATALOG.map((e) => [e.id, e]));
+
+    const { unmount } = render(
+      <WorkoutDetailSheet
+        session={session}
+        allSessions={[session]}
+        catalogById={catalogById}
+        unit="kg"
+        onEdit={vi.fn()}
+        onRepeat={vi.fn()}
+        onSaveAsRoutine={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('BW (~51.2 kg)')).toBeInTheDocument();
+    expect(screen.getByText('+10 kg (~86 kg)')).toBeInTheDocument();
+    expect(screen.getByText('-20 kg (~56 kg)')).toBeInTheDocument();
+    unmount();
+
+    await db.workouts.put(session);
+
+    render(
+      <ExerciseDetailSheet
+        exerciseId="push-up"
+        catalogById={catalogById}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+
+    // History tab shows BW (~51.2 kg) × 12
+    const tablist = await screen.findByRole('tablist', { name: /exercise detail sections/i });
+    fireEvent.click(within(tablist).getByRole('tab', { name: /history/i }));
+    expect(await screen.findByText(/BW \(~51\.2 kg\) × 12/)).toBeInTheDocument();
+
+    // About tab shows Bodyweight Load Factor + biomechanicsNote
+    fireEvent.click(within(tablist).getByRole('tab', { name: /about/i }));
+    expect(await screen.findByText(/64% BW · Bodyweight/i)).toBeInTheDocument();
+    expect(screen.getByText(/Suprak et al\., 2011/i)).toBeInTheDocument();
+  });
+});

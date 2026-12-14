@@ -7,7 +7,10 @@ import { FileUp, Plus } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import { startWorkoutFromRoutine } from '@/lib/workout/session-engine';
+import {
+  attachLatestBodyweightSnapshots,
+  startWorkoutFromRoutine,
+} from '@/lib/workout/session-engine';
 import { RoutineList } from '@/components/routines/routine-list';
 import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ScheduleSwitcher } from '@/components/routines/schedule-switcher';
@@ -75,11 +78,12 @@ export default function RoutinesPage() {
 
   const launchRoutine = async (routine: Routine) => {
     const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
-    const draft = startWorkoutFromRoutine(routine, {
+    const base = startWorkoutFromRoutine(routine, {
       gymId: effectiveSettings.activeGymId,
       prevHistory: workouts ?? [],
       exerciseConfigs: cfgMap,
     });
+    const draft = await attachLatestBodyweightSnapshots(base, { configs: cfgMap });
     await db.activeWorkout.put(draft);
     router.push('/workout');
   };

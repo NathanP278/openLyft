@@ -9,7 +9,9 @@ import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { detectLiveSetPrs, type LivePrHit } from '@/lib/analytics/live-prs';
 import { buildWorkoutRecap } from '@/lib/analytics/workout-recap';
 import { generateWarmupRamp } from '@/lib/training/warmups';
+import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
 import {
+  attachLatestBodyweightSnapshots,
   computeActiveDurationSec,
   reorderSets,
   startFreestyleWorkout,
@@ -22,7 +24,7 @@ import { useTimerStore } from '@/lib/pwa/timer-store';
 import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
-import { formatWeight, type WeightUnit } from '@/lib/units';
+import { formatWeight, getTodayIsoDate, type WeightUnit } from '@/lib/units';
 import { useUiStore } from '@/stores/ui-store';
 import { ExerciseCard } from '@/components/workout/exercise-card';
 import { ExerciseContextStrip } from '@/components/workout/exercise-context-strip';
@@ -222,7 +224,7 @@ export function WorkoutStage() {
     for (const ex of draft.exercises) {
       for (const s of ex.sets) {
         if (!s.done || s.phase === 'warmup') continue;
-        const hits = detectLiveSetPrs(ex, s, priorWorkouts, peaks);
+        const hits = detectLiveSetPrs(ex, s, priorWorkouts, peaks, draft.bodyWeightKgSnapshot);
         if (hits.length > 0) prSets += 1;
       }
     }
@@ -281,10 +283,16 @@ export function WorkoutStage() {
       for (const ex of cur.exercises) {
         for (const s of ex.sets) {
           if (!s.done || s.phase === 'warmup' || s.id === updatedSet.id) continue;
-          detectLiveSetPrs(ex, s, priorWorkouts, priorPeaks);
+          detectLiveSetPrs(ex, s, priorWorkouts, priorPeaks, nextDraft.bodyWeightKgSnapshot);
         }
       }
-      const hits = detectLiveSetPrs(updatedEx, updatedSet, priorWorkouts, priorPeaks);
+      const hits = detectLiveSetPrs(
+        updatedEx,
+        updatedSet,
+        priorWorkouts,
+        priorPeaks,
+        nextDraft.bodyWeightKgSnapshot,
+      );
       if (hits.length > 0) {
         setLivePrToast(hits[0]);
       }
@@ -351,20 +359,49 @@ export function WorkoutStage() {
   };
 
   const handlePickExercise = async (exercise: CatalogExercise) => {
+    const bwMeta = resolveExerciseBodyweightMeta(exercise, configById.get(exercise.id) ?? null);
     await mutateDraft((cur) => {
-      if (pickerMode === 'add') return appendExerciseToDraft(cur, exercise);
+      if (pickerMode === 'add') {
+        const added = appendExerciseToDraft(cur, exercise);
+        return {
+          ...added,
+          exercises: added.exercises.map((item, idx) =>
+            idx === added.exercises.length - 1
+              ? {
+                  ...item,
+                  bodyweightLoadPctSnapshot: bwMeta.loadPct,
+                  bodyweightModeSnapshot: bwMeta.mode,
+                }
+              : item,
+          ),
+        };
+      }
       if (typeof pickerMode === 'number') {
-        const swapped = swapActiveExercise(cur, pickerMode, {
+        const swappedRaw = swapActiveExercise(cur, pickerMode, {
           exerciseId: exercise.id,
           name: exercise.name,
           dbLoadSnapshot: exercise.dbLoadDefault,
         });
-        const hints = prevHintsByExerciseId.get(exercise.id) ?? [];
-        if (hints.length === 0) return swapped;
-        const targetIdx = swapped.exercises.findIndex(
+        const targetIdx = swappedRaw.exercises.findIndex(
           (ex, i) => i >= pickerMode && ex.exerciseId === exercise.id && ex.sets.some((s) => !s.done),
         );
-        if (targetIdx < 0) return swapped;
+        const swapped =
+          targetIdx >= 0
+            ? {
+                ...swappedRaw,
+                exercises: swappedRaw.exercises.map((item, idx) =>
+                  idx === targetIdx
+                    ? {
+                        ...item,
+                        bodyweightLoadPctSnapshot: bwMeta.loadPct,
+                        bodyweightModeSnapshot: bwMeta.mode,
+                      }
+                    : item,
+                ),
+              }
+            : swappedRaw;
+        const hints = prevHintsByExerciseId.get(exercise.id) ?? [];
+        if (hints.length === 0 || targetIdx < 0) return swapped;
         return {
           ...swapped,
           exercises: swapped.exercises.map((ex, i) => {
@@ -591,9 +628,12 @@ export function WorkoutStage() {
     return (
       <EmptyWorkoutView
         onStartFreestyle={async () => {
-          await db.activeWorkout.put(
-            startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId),
-          );
+          const base = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
+          const stamped = await attachLatestBodyweightSnapshots(base, {
+            catalogMap: catalogById,
+            configs: configById,
+          });
+          await db.activeWorkout.put(stamped);
         }}
       />
     );
@@ -736,6 +776,8 @@ export function WorkoutStage() {
             exercise={ex}
             artSlug={exMeta?.artSlug}
             equipment={exMeta?.equipment}
+            catalogExercise={exMeta}
+            bodyweightKgSnapshot={draft.bodyWeightKgSnapshot ?? null}
             unit={ex.unitSnapshot ?? unit}
             prevHints={prevHintsByExerciseId.get(ex.exerciseId) ?? []}
             showEffort={effectiveSettings.modules.effort}
@@ -745,6 +787,51 @@ export function WorkoutStage() {
             pinnedExerciseNote={pinnedNoteByExerciseId.get(ex.exerciseId) ?? ''}
             routineSlotNote={resolvedRoutineSlotNote}
             warmupHint={warmupHints[ex.id] ?? null}
+            onChangeLoadPct={(nextPct) => {
+              const clamped = Math.min(1, Math.max(0, nextPct));
+              const nextMode =
+                clamped <= 0
+                  ? 'none'
+                  : exConfig?.assisted || exMeta?.assisted || ex.bodyweightModeSnapshot === 'assisted'
+                    ? 'assisted'
+                    : 'bodyweight';
+              void db.exerciseConfigs.put({
+                ...(exConfig ?? { id: ex.exerciseId }),
+                id: ex.exerciseId,
+                bodyweightLoadPctOverride: clamped,
+                updatedAt: getNowMs(),
+              });
+              void mutateDraft((cur) => ({
+                ...cur,
+                exercises: cur.exercises.map((item, idx) =>
+                  idx === exIdx
+                    ? {
+                        ...item,
+                        bodyweightLoadPctSnapshot: clamped,
+                        bodyweightModeSnapshot: nextMode,
+                      }
+                    : item,
+                ),
+                updatedAt: getNowMs(),
+              }));
+            }}
+            onLogBodyweight={(weightKg) => {
+              const now = getNowMs();
+              void db.weightLogs.put({
+                id: generateId('wt'),
+                date: getTodayIsoDate(new Date(now)),
+                weightKg,
+                source: 'openlyft',
+                recordedAt: new Date(now).toISOString(),
+                createdAt: now,
+                updatedAt: now,
+              });
+              void mutateDraft((cur) => ({
+                ...cur,
+                bodyWeightKgSnapshot: weightKg,
+                updatedAt: now,
+              }));
+            }}
             onToggleRestTimer={() => void handleToggleExerciseRestTimer(exIdx)}
             onSavePinnedExerciseNote={(noteText) => {
               void db.exerciseNotes.put({

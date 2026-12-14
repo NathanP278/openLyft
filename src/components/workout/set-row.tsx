@@ -12,7 +12,8 @@ import {
   triggerHaptic,
 } from '@/lib/motion';
 import { isWeightedEquipment } from '@/lib/exercises/format';
-import type { EquipmentKind } from '@/types/exercise';
+import { formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
+import type { BodyweightMode, EquipmentKind } from '@/types/exercise';
 import type { EffortScale } from '@/types/settings';
 import type { SetPhase, SetType, WorkoutSet } from '@/types/workout';
 
@@ -28,6 +29,7 @@ export interface SetRowProps {
   totalSets: number;
   unit: WeightUnit;
   equipment?: EquipmentKind;
+  bodyweightMode?: BodyweightMode;
   prevHint?: PreviousSetHint;
   showEffort: boolean;
   effortScale: EffortScale;
@@ -50,7 +52,19 @@ function getSetBadgeLabel(set: WorkoutSet, workingIndex: number): string {
   return String(workingIndex);
 }
 
-function formatWeightNumber(kg: number | null | undefined, unit: WeightUnit): string {
+function formatWeightNumber(
+  kg: number | null | undefined,
+  unit: WeightUnit,
+  bodyweightMode: BodyweightMode = 'none',
+): string {
+  if (bodyweightMode === 'bodyweight') {
+    if (kg === null || kg === undefined || kg <= 0) return 'BW';
+    return `+${round2(unit === 'lb' ? kgToLb(kg) : kg)}`;
+  }
+  if (bodyweightMode === 'assisted') {
+    if (kg === null || kg === undefined || kg <= 0) return '—';
+    return `-${round2(unit === 'lb' ? kgToLb(kg) : kg)}`;
+  }
   if (kg === null || kg === undefined) return '—';
   return String(round2(unit === 'lb' ? kgToLb(kg) : kg));
 }
@@ -62,6 +76,7 @@ export function SetRow({
   totalSets,
   unit,
   equipment,
+  bodyweightMode = 'none',
   prevHint,
   showEffort,
   effortScale,
@@ -91,11 +106,20 @@ export function SetRow({
   const prevHasPositiveWeight = prevHint?.weightKg != null && prevHint.weightKg > 0;
   const prevLabel =
     prevHint && (prevHasPositiveWeight || prevHint.reps != null)
-      ? prevHasPositiveWeight
-        ? `${formatWeightNumber(prevHint.weightKg!, unit)} ${unit} × ${prevHint.reps ?? '—'}`
-        : isWeightedEquipment(equipment)
-          ? `${prevHint.reps ?? '—'} reps`
-          : `BW × ${prevHint.reps ?? '—'}`
+      ? bodyweightMode !== 'none'
+        ? `${formatBodyweightSetLabel({
+            externalWeightKg: prevHint.weightKg ?? null,
+            effectiveWeightKg: 0,
+            mode: bodyweightMode,
+            hasBodyweightSnapshot: false,
+            unit,
+            compact: true,
+          })} × ${prevHint.reps ?? '—'}`
+        : prevHasPositiveWeight
+          ? `${formatWeightNumber(prevHint.weightKg!, unit)} ${unit} × ${prevHint.reps ?? '—'}`
+          : isWeightedEquipment(equipment)
+            ? `${prevHint.reps ?? '—'} reps`
+            : `BW × ${prevHint.reps ?? '—'}`
       : '—';
 
   const effectiveRir =
@@ -158,7 +182,7 @@ export function SetRow({
                 aria-label={`Set ${index + 1} ${side} weight`}
                 className="touch-target liquid-input-well h-8 rounded-lg text-xs font-semibold tabular-nums text-foreground"
               >
-                {side}:{formatWeightNumber(set.sides?.[side].weightKg, unit)}
+                {side}:{formatWeightNumber(set.sides?.[side].weightKg, unit, bodyweightMode)}
               </button>
             ))}
           </div>
@@ -167,9 +191,13 @@ export function SetRow({
             type="button"
             onClick={() => onEditField('weightKg')}
             aria-label={`Set ${index + 1} weight`}
-            className="touch-target liquid-input-well h-9 rounded-md text-sm font-semibold tabular-nums text-foreground"
+            className={`touch-target liquid-input-well h-9 rounded-md text-sm font-semibold tabular-nums ${
+              bodyweightMode === 'bodyweight' && (set.weightKg == null || set.weightKg <= 0)
+                ? 'text-muted-foreground'
+                : 'text-foreground'
+            }`}
           >
-            {formatWeightNumber(set.weightKg, unit)}
+            {formatWeightNumber(set.weightKg, unit, bodyweightMode)}
           </button>
         )}
 

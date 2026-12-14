@@ -20,6 +20,7 @@ import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { getNextScheduledRoutine, rescheduleDay } from '@/lib/routines/schedule';
 import {
+  attachLatestBodyweightSnapshots,
   copyWorkoutToDraft,
   reopenFinishedWorkout,
   startFreestyleWorkout,
@@ -177,10 +178,14 @@ export default function HomePage() {
   const handleStartRoutine = async (routine: Routine) => {
     await startWithGuard(routine.name, async () => {
       const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
-      const draft = startWorkoutFromRoutine(routine, {
+      const base = startWorkoutFromRoutine(routine, {
         gymId: effectiveSettings.activeGymId,
         prevHistory: workouts ?? [],
         exerciseConfigs: cfgMap,
+      });
+      const draft = await attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalogById,
+        configs: cfgMap,
       });
       await db.activeWorkout.put(draft);
       router.push('/workout');
@@ -189,7 +194,8 @@ export default function HomePage() {
 
   const handleStartFreestyle = async () => {
     await startWithGuard('Freestyle Workout', async () => {
-      const draft = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
+      const base = startFreestyleWorkout('Freestyle Workout', effectiveSettings.activeGymId);
+      const draft = await attachLatestBodyweightSnapshots(base, { catalogMap: catalogById });
       await db.activeWorkout.put(draft);
       router.push('/workout');
     });
@@ -225,8 +231,13 @@ export default function HomePage() {
   const handleRepeatSession = (session: WorkoutSession) => {
     setSelectedSession(null);
     void startWithGuard(`Copy ${session.name}`, async () => {
-      const draft = copyWorkoutToDraft(session, {
+      const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
+      const base = copyWorkoutToDraft(session, {
         gymId: effectiveSettings.activeGymId,
+      });
+      const draft = await attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalogById,
+        configs: cfgMap,
       });
       await db.activeWorkout.put(draft);
       router.push('/workout');

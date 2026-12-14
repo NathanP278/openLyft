@@ -1,4 +1,5 @@
-import { generateId } from '@/lib/db/openlyft-db';
+import { db, generateId } from '@/lib/db/openlyft-db';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
 import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
@@ -419,4 +420,47 @@ export function attachBodyweightSnapshots(
       };
     }),
   };
+}
+
+/**
+ * Loads the latest logged bodyweight from `db.weightLogs`, merges catalog + custom exercises
+ * (unless provided), and stamps bodyweight snapshots onto `draft`.
+ */
+export async function attachLatestBodyweightSnapshots(
+  draft: ActiveWorkoutDraft,
+  opts?: {
+    catalogMap?: Map<string, CatalogExercise>;
+    configs?: Map<string, ExerciseConfig>;
+  },
+): Promise<ActiveWorkoutDraft> {
+  const [weightLogs, customExercises, configRows, catalogRows] = await Promise.all([
+    db.weightLogs.toArray(),
+    opts?.catalogMap ? Promise.resolve([]) : db.customExercises.toArray(),
+    opts?.configs ? Promise.resolve([]) : db.exerciseConfigs.toArray(),
+    opts?.catalogMap ? Promise.resolve([]) : loadExerciseCatalog().catch(() => []),
+  ]);
+
+  let latestBw: number | null = null;
+  if (weightLogs.length > 0) {
+    weightLogs.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+    });
+    const top = weightLogs[0];
+    if (top && Number.isFinite(top.weightKg) && top.weightKg > 0) {
+      latestBw = top.weightKg;
+    }
+  }
+
+  let catalogMap = opts?.catalogMap;
+  if (!catalogMap) {
+    catalogMap = new Map<string, CatalogExercise>();
+    for (const c of catalogRows) catalogMap.set(c.id, c);
+    for (const c of customExercises) catalogMap.set(c.id, c);
+  }
+
+  const configMap =
+    opts?.configs ?? new Map<string, ExerciseConfig>(configRows.map((c) => [c.id, c]));
+
+  return attachBodyweightSnapshots(draft, latestBw, catalogMap, configMap);
 }
