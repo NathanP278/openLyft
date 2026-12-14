@@ -10,22 +10,32 @@ export function buildPrevHintsMap(
   workouts: WorkoutSession[],
 ): Map<string, PreviousSetHint[]> {
   const map = new Map<string, PreviousSetHint[]>();
-  const ordered = [...workouts].sort((a, b) => b.finishedAt - a.finishedAt);
-  for (const session of ordered) {
-    for (const ex of session.exercises) {
-      if (map.has(ex.exerciseId)) continue;
-      const doneSets = ex.sets.filter((s) => s.done && s.phase !== 'warmup');
-      if (doneSets.length > 0) {
-        map.set(
-          ex.exerciseId,
-          doneSets.map((s) => {
-            if (s.sides) {
-              const base = s.sides.L.weightKg != null ? s.sides.L : s.sides.R;
-              return { weightKg: base.weightKg ?? null, reps: base.reps ?? null };
-            }
-            return { weightKg: s.weightKg, reps: s.reps };
-          }),
-        );
+  const bestTsByEx = new Map<string, number>();
+
+  for (let i = 0; i < workouts.length; i++) {
+    const session = workouts[i];
+    const ts = session.finishedAt;
+    const exList = session.exercises;
+    for (let j = 0; j < exList.length; j++) {
+      const ex = exList[j];
+      const prevBest = bestTsByEx.get(ex.exerciseId);
+      if (prevBest !== undefined && ts <= prevBest) continue;
+
+      const hints: PreviousSetHint[] = [];
+      const sets = ex.sets;
+      for (let k = 0; k < sets.length; k++) {
+        const s = sets[k];
+        if (!s.done || s.phase === 'warmup') continue;
+        if (s.sides) {
+          const base = s.sides.L.weightKg != null ? s.sides.L : s.sides.R;
+          hints.push({ weightKg: base.weightKg ?? null, reps: base.reps ?? null });
+        } else {
+          hints.push({ weightKg: s.weightKg, reps: s.reps });
+        }
+      }
+      if (hints.length > 0) {
+        bestTsByEx.set(ex.exerciseId, ts);
+        map.set(ex.exerciseId, hints);
       }
     }
   }

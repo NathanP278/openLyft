@@ -17,7 +17,6 @@ import { generateWarmupRamp } from '@/lib/training/warmups';
 import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
 import {
   attachLatestBodyweightSnapshots,
-  computeActiveDurationSec,
   reorderSets,
   startFreestyleWorkout,
   swapActiveExercise,
@@ -89,7 +88,6 @@ export function WorkoutStage() {
   } | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [muscleSheetOpen, setMuscleSheetOpen] = useState(false);
-  const [elapsedLabel, setElapsedLabel] = useState('0:00');
   const [livePrToast, setLivePrToast] = useState<LivePrHit | null>(null);
   const [warmupHints, setWarmupHints] = useState<Record<string, string>>({});
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -200,19 +198,6 @@ export function WorkoutStage() {
       void releaseWakeLock('workout');
     };
   }, [draft, effectiveSettings.wakeLockEnabled]);
-
-  useEffect(() => {
-    if (!draft) return;
-    const updateElapsed = () => {
-      const { durationSec } = computeActiveDurationSec(draft, Date.now());
-      const m = Math.floor(durationSec / 60);
-      const s = durationSec % 60;
-      setElapsedLabel(`${m}:${String(s).padStart(2, '0')}`);
-    };
-    updateElapsed();
-    const id = window.setInterval(updateElapsed, 1000);
-    return () => window.clearInterval(id);
-  }, [draft]);
 
   const combinedCatalog = useMemo(() => {
     const map = new Map<string, CatalogExercise>();
@@ -687,7 +672,7 @@ export function WorkoutStage() {
       <WorkoutStageHeader
         name={draft.name}
         paused={Boolean(draft.pausedAt)}
-        elapsedLabel={elapsedLabel}
+        draft={draft}
         workingSets={liveWorkingSets}
         volumeKg={liveVolumeKg}
         unit={unit}

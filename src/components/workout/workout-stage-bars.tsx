@@ -1,11 +1,47 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, ArrowLeft, ChevronDown, Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { formatWeight, type WeightUnit } from '@/lib/units';
+import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { WorkoutLauncherContent } from '@/components/workout/start-workout-sheet';
 import type { MuscleSlug } from '@/types/exercise';
+import type { ActiveWorkoutDraft } from '@/types/workout';
+
+function formatElapsedMmSs(durationSec: number): string {
+  const m = Math.floor(durationSec / 60);
+  const s = durationSec % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+function LiveElapsedClock({
+  draft,
+  fallbackLabel,
+}: {
+  draft?: ActiveWorkoutDraft;
+  fallbackLabel?: string;
+}) {
+  const [label, setLabel] = useState(() =>
+    draft
+      ? formatElapsedMmSs(computeActiveDurationSec(draft, Date.now()).durationSec)
+      : (fallbackLabel ?? '0:00'),
+  );
+
+  useEffect(() => {
+    if (!draft) return;
+    const tick = () => {
+      const { durationSec } = computeActiveDurationSec(draft, Date.now());
+      setLabel(formatElapsedMmSs(durationSec));
+    };
+    tick();
+    if (draft.pausedAt) return;
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [draft]);
+
+  return <>{draft ? label : (fallbackLabel ?? '0:00')}</>;
+}
 
 export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle?: () => void }) {
   void onStartFreestyle;
@@ -34,6 +70,7 @@ export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle?: () =
 export function WorkoutStageHeader({
   name,
   paused,
+  draft,
   elapsedLabel,
   workingSets,
   volumeKg,
@@ -46,7 +83,8 @@ export function WorkoutStageHeader({
 }: {
   name: string;
   paused: boolean;
-  elapsedLabel: string;
+  draft?: ActiveWorkoutDraft;
+  elapsedLabel?: string;
   workingSets: number;
   volumeKg: number;
   unit: WeightUnit;
@@ -77,7 +115,8 @@ export function WorkoutStageHeader({
               {name}
             </h1>
             <p className="text-[11px] font-medium text-muted-foreground tabular-nums truncate">
-              {paused ? `Paused · ${elapsedLabel}` : elapsedLabel} · {workingSets}{' '}
+              {paused ? 'Paused · ' : ''}
+              <LiveElapsedClock draft={draft} fallbackLabel={elapsedLabel} /> · {workingSets}{' '}
               {workingSets === 1 ? 'set' : 'sets'} · {formatWeight(volumeKg, unit)}
             </p>
           </div>

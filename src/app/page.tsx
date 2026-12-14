@@ -72,14 +72,19 @@ export default function HomePage() {
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const trainingDays = useLiveQuery(() => db.trainingDays.toArray(), [], []);
   const latestWeight = useLiveQuery(async () => {
-    const logs = await db.weightLogs.toArray();
-    if (logs.length === 0) return undefined;
-    logs.sort((a, b) => {
-      if (a.date !== b.date) return b.date.localeCompare(a.date);
-      if (a.recordedAt !== b.recordedAt) return (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '');
+    const newest = await db.weightLogs.orderBy('date').reverse().first();
+    if (!newest) return undefined;
+    const sameDay = await db.weightLogs.where('date').equals(newest.date).toArray();
+    if (sameDay.length <= 1) return sameDay[0] ?? newest;
+    sameDay.sort((a, b) => {
+      if (a.recordedAt !== b.recordedAt) {
+        const ar = a.recordedAt ?? '';
+        const br = b.recordedAt ?? '';
+        return br < ar ? -1 : br > ar ? 1 : 0;
+      }
       return (b.createdAt ?? 0) - (a.createdAt ?? 0);
     });
-    return logs[0];
+    return sameDay[0];
   }, []);
   const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
   const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
