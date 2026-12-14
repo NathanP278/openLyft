@@ -53,6 +53,24 @@ export function ShareCardCarousel({
   bodyMapSex = 'male',
   onClose,
 }: ShareCardCarouselProps) {
+  if (!open) return null;
+  return (
+    <ShareCardCarouselInner
+      key={report.periodKey}
+      report={report}
+      unit={unit}
+      bodyMapSex={bodyMapSex}
+      onClose={onClose}
+    />
+  );
+}
+
+function ShareCardCarouselInner({
+  report,
+  unit,
+  bodyMapSex,
+  onClose,
+}: Omit<ShareCardCarouselProps, 'open'> & { bodyMapSex: 'male' | 'female' }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [theme, setTheme] = useState<ShareCardBackground>('dark');
   const [copied, setCopied] = useState(false);
@@ -60,7 +78,7 @@ export function ShareCardCarousel({
   const [exportError, setExportError] = useState<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
 
-  const dialogRef = useDialogA11y(open, onClose);
+  const dialogRef = useDialogA11y(true, onClose);
 
   useEffect(() => {
     return () => {
@@ -381,7 +399,7 @@ export function ShareCardCarousel({
                     No new PRs logged in this period yet.
                   </p>
                 ) : (
-                  report.prs.slice(0, 5).map((pr) => {
+                  report.prs.slice(0, 5).map((pr, idx) => {
                     const badgeLabel =
                       pr.kind === '1rm' ? '1RM' : pr.kind === 'session-volume' ? 'VOL' : 'RM';
                     const badgeBg =
@@ -404,7 +422,7 @@ export function ShareCardCarousel({
                           : pal.emeraldText;
                     return (
                       <div
-                        key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`}
+                        key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}-${idx}`}
                         className={`rounded-lg px-2.5 py-1.5 flex items-center gap-2 ${pal.subSurface}`}
                       >
                         <span
@@ -432,8 +450,6 @@ export function ShareCardCarousel({
       },
     ];
   }, [report, unit, bodyMapSex, normalizedMuscleMap, reviewHeading]);
-
-  if (!open) return null;
 
   const safeIndex = Math.max(0, Math.min(slides.length - 1, activeIndex));
 
@@ -488,9 +504,12 @@ export function ShareCardCarousel({
   };
 
   const handleCopyText = async () => {
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      return;
+    }
     const text = `${reviewHeading} — openLyft\n${report.workoutCount} ${report.workoutCount === 1 ? 'workout' : 'workouts'} · ${formatDurationHuman(report.totalDurationSec, false)} · ${formatWeight(report.totalVolumeKg, unit)} · ${report.totalWorkingSets} sets · ${report.longestWeeklyStreak}w longest streak`;
     try {
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       triggerHaptic(8);
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);

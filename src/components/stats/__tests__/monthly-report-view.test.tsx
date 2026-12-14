@@ -292,6 +292,17 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(heroSlide.textContent?.toLowerCase()).not.toContain('blue whales');
     expect(container.querySelectorAll('[data-cal-month]')).toHaveLength(12);
     expect(screen.getByTestId('share-slide-longest-streak')).toHaveTextContent(/Your Longest Streak/i);
+
+    // Reopening or switching period resets activeIndex back to 0 (C1)
+    fireEvent.click(screen.getAllByRole('tab')[3]);
+    expect(screen.getAllByRole('tab')[3]).toHaveAttribute('aria-selected', 'true');
+    rerender(
+      <ShareCardCarousel open={false} report={yearReport} unit="kg" bodyMapSex="female" onClose={vi.fn()} />,
+    );
+    rerender(
+      <ShareCardCarousel open report={febReport} unit="kg" bodyMapSex="female" onClose={vi.fn()} />,
+    );
+    expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
   });
 
   it('suppresses 0 kg prescriptions on weighted barbell lifts in ExerciseContextStrip', () => {

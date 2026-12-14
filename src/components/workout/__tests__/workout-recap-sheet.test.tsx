@@ -213,4 +213,58 @@ describe('<WorkoutRecapSheet /> (Hevy-style swipeable deck)', () => {
       URL.revokeObjectURL = origRevokeObjectUrl;
     }
   });
+
+  it('resets activeIndex on Escape/session switch, guards unavailable clipboard, and places +N more exercises outside overflow-hidden list', async () => {
+    const onDone = vi.fn();
+    const origClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+
+    const manyHighlights = Array.from({ length: 7 }, (_, i) => ({
+      exerciseId: 'barbell-bench-press', // duplicate exerciseId intentionally tested (I4)
+      exerciseName: `Lift ${i + 1}`,
+      workingSets: 3,
+      bestSetLabel: '80 kg × 8',
+      hasPr: false,
+    }));
+
+    try {
+      const { rerender } = render(
+        <WorkoutRecapSheet
+          open
+          session={sampleSession}
+          recap={{ ...recapWithPrs, exerciseHighlights: manyHighlights }}
+          unit="kg"
+          bodyMapSex="male"
+          onDone={onDone}
+        />,
+      );
+
+      // Move to slide 3 (index 2)
+      fireEvent.click(screen.getAllByRole('tab')[2]);
+      expect(screen.getAllByRole('tab')[2]).toHaveAttribute('aria-selected', 'true');
+
+      // Copy must NOT flip to Copied when clipboard is unavailable (I7)
+      fireEvent.click(screen.getByRole('button', { name: /^copy$/i }));
+      expect(screen.queryByRole('button', { name: /^copied$/i })).toBeNull();
+
+      // +1 more exercise sits outside the overflow-hidden list container (I5)
+      const extraNote = screen.getByText(/\+1 more exercise/i);
+      expect(extraNote.parentElement?.className).not.toContain('overflow-hidden');
+
+      // Switching session.id resets activeIndex back to 0 (C1)
+      rerender(
+        <WorkoutRecapSheet
+          open
+          session={{ ...sampleSession, id: 'wrk-43' }}
+          recap={{ ...recapWithPrs, exerciseHighlights: manyHighlights }}
+          unit="kg"
+          bodyMapSex="male"
+          onDone={onDone}
+        />,
+      );
+      expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { value: origClipboard, configurable: true });
+    }
+  });
 });

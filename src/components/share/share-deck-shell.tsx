@@ -131,6 +131,7 @@ export function ShareDeckShell({
 }: ShareDeckShellProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const scrollTimerRef = useRef<number | null>(null);
+  const programmaticUntilRef = useRef<number>(0);
   const safeIndex = Math.max(0, Math.min(slides.length - 1, activeIndex));
   const palette = getShareCardPalette(theme);
 
@@ -139,6 +140,17 @@ export function ShareDeckShell({
       if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
     };
   }, []);
+
+  // Keep scrollLeft synced when activeIndex or slide count changes externally (e.g. reopen/session switch)
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || track.clientWidth <= 0) return;
+    const expectedLeft = safeIndex * track.clientWidth;
+    if (Math.abs(track.scrollLeft - expectedLeft) > track.clientWidth * 0.45) {
+      programmaticUntilRef.current = Date.now() + 120;
+      track.scrollLeft = expectedLeft;
+    }
+  }, [safeIndex, slides.length]);
 
   const scrollToSlide = (targetIndex: number) => {
     const clamped = Math.max(0, Math.min(slides.length - 1, targetIndex));
@@ -150,26 +162,29 @@ export function ShareDeckShell({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const slideWidth = track.clientWidth || 1;
+    programmaticUntilRef.current = Date.now() + (prefersReduced ? 100 : 480);
     track.scrollTo({
       left: clamped * slideWidth,
-      behavior: prefersReduced ? 'auto' : 'smooth',
+      behavior: (prefersReduced ? 'instant' : 'smooth') as ScrollBehavior,
     });
   };
 
   const handleTrackScroll = () => {
     const track = trackRef.current;
     if (!track || track.clientWidth <= 0) return;
+    if (Date.now() < programmaticUntilRef.current) return;
     if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = window.setTimeout(() => {
+      if (Date.now() < programmaticUntilRef.current) return;
       const idx = Math.round(track.scrollLeft / track.clientWidth);
       const clamped = Math.max(0, Math.min(slides.length - 1, idx));
       if (clamped !== safeIndex) {
         onActiveIndexChange(clamped);
       }
-    }, 60);
+    }, 80);
   };
 
-  const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleNavKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       if (safeIndex < slides.length - 1) scrollToSlide(safeIndex + 1);
@@ -201,14 +216,14 @@ export function ShareDeckShell({
           tabIndex={0}
           aria-label="Shareable recap cards"
           onScroll={handleTrackScroll}
-          onKeyDown={handleTrackKeyDown}
-          className="w-full max-w-[348px] mx-auto flex overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
+          onKeyDown={handleNavKeyDown}
+          className="w-full max-w-[348px] mx-auto flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
         >
           {slides.map((slide, idx) => (
             <div
               key={slide.id}
               data-testid={`share-slide-${slide.id}`}
-              aria-hidden={idx !== safeIndex ? undefined : false}
+              aria-hidden={idx !== safeIndex}
               className="w-full shrink-0 snap-center px-0.5"
             >
               <div
@@ -239,6 +254,7 @@ export function ShareDeckShell({
           <div
             role="tablist"
             aria-label="Select share card"
+            onKeyDown={handleNavKeyDown}
             className="flex items-center justify-center gap-1.5"
           >
             {slides.map((slide, idx) => {

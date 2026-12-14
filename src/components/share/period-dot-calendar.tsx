@@ -67,7 +67,7 @@ export function PeriodDotCalendar({
     ? 'bg-[#3B63E6] text-white'
     : 'bg-[#6C8EFF] text-[#09090B]';
   const inactiveDotClass = isLight
-    ? 'bg-slate-900/10 text-slate-500'
+    ? 'bg-slate-900/10 text-slate-600'
     : theme === 'transparent'
       ? 'bg-white/20 text-white/65'
       : 'bg-white/10 text-white/45';

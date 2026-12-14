@@ -106,13 +106,50 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
     expect(container.querySelectorAll('[data-active="true"]')).toHaveLength(3);
   });
 
-  it('renders StreakFlameBadge with bold streak figure and singular/plural week label', () => {
-    const { rerender } = render(<StreakFlameBadge weeks={30} theme="dark" />);
-    expect(screen.getByText('30')).toBeInTheDocument();
+  it('renders StreakFlameBadge with bold streak figure and singular/plural week label accessible to screen readers', () => {
+    const { container, rerender } = render(<StreakFlameBadge weeks={30} theme="dark" />);
+    expect(screen.getByText('30', { selector: 'text' })).toBeInTheDocument();
     expect(screen.getByText('weeks')).toBeInTheDocument();
+    // Screen-reader accessible streak count must exist outside aria-hidden SVG
+    const srCount = container.querySelector('.sr-only');
+    expect(srCount?.textContent).toBe('30');
 
     rerender(<StreakFlameBadge weeks={1} theme="light" />);
-    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('1', { selector: 'text' })).toBeInTheDocument();
     expect(screen.getByText('week')).toBeInTheDocument();
+    expect(container.querySelector('.sr-only')?.textContent).toBe('1');
+  });
+
+  it('sets aria-hidden on inactive slides, omits CSS scroll-smooth for reduced-motion, supports tablist Arrow keys, and uses WCAG-AA text-slate-600 on light month calendar', () => {
+    const onActiveIndexChange = vi.fn();
+    render(
+      <ShareDeckShell
+        slides={SLIDES}
+        activeIndex={1}
+        onActiveIndexChange={onActiveIndexChange}
+        theme="dark"
+        onCycleTheme={vi.fn()}
+        onShare={vi.fn()}
+        onDownloadPng={vi.fn()}
+        onCopyText={vi.fn()}
+        copied={false}
+      />,
+    );
+
+    const track = screen.getByTestId('share-deck-track');
+    expect(track.className).not.toContain('scroll-smooth');
+    expect(screen.getByTestId('share-slide-one')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('share-slide-two')).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByTestId('share-slide-three')).toHaveAttribute('aria-hidden', 'true');
+
+    const tablist = screen.getByRole('tablist');
+    fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
+    expect(onActiveIndexChange).toHaveBeenCalledWith(0);
+
+    const { container } = render(
+      <PeriodDotCalendar periodKey="2026-02" activeDates={['2026-02-14']} theme="light" />,
+    );
+    const inactiveDay = container.querySelector('[data-cal-day="1"]');
+    expect(inactiveDay?.className).toContain('text-slate-600');
   });
 });

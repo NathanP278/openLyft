@@ -220,9 +220,10 @@ function drawRoundedRect(
 
 function paintCardFrame(ctx: CanvasRenderingContext2D, pal: CanvasPalette): void {
   if (pal.isTransparent) {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 2;
+    // Keep shadows strictly zeroed so vector BodyMaps, 365-dot calendars, and badges stay razor-sharp.
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
     return;
   }
   ctx.fillStyle = pal.bgOuter;
@@ -355,21 +356,36 @@ function drawSingleBodyView(
     if (octx) {
       octx.save();
       octx.translate(-vb.x, -vb.y);
-      octx.filter = isLight
+      const targetFilter = isLight
         ? 'brightness(0.90) contrast(1.10)'
         : 'brightness(0.56) contrast(1.18) saturate(0.85)';
+      octx.filter = targetFilter;
+      const filterSupported = octx.filter === targetFilter;
       octx.drawImage(baseImg, 0, 0, 600, 1200);
       octx.filter = 'none';
 
-      // Clip to body contour and apply blended cobalt intensity layers
-      octx.beginPath();
-      const clipPaths: string[] = [];
-      for (const part of INERT_BODY_PARTS) {
-        for (const d of viewData.inert[part] ?? []) clipPaths.push(d);
+      // Safari < 18 fallback when ctx.filter is silently ignored on Dark mode
+      if (!filterSupported && !isLight) {
+        octx.save();
+        octx.globalCompositeOperation = 'source-atop';
+        octx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        octx.fillRect(0, 0, 600, 1200);
+        octx.restore();
       }
-      for (const slug of MUSCLES_21) {
-        for (const d of viewData.p[slug] ?? []) clipPaths.push(d);
+
+      // Clip muscle tint layer cleanly to body contours so cobalt fills never bleed onto transparent pixels
+      const clipComposite = new Path2D();
+      const canAddPath = typeof clipComposite.addPath === 'function';
+      if (canAddPath) {
+        for (const part of INERT_BODY_PARTS) {
+          for (const d of viewData.inert[part] ?? []) clipComposite.addPath(new Path2D(d));
+        }
+        for (const slug of MUSCLES_21) {
+          for (const d of viewData.p[slug] ?? []) clipComposite.addPath(new Path2D(d));
+        }
+        octx.clip(clipComposite);
       }
+
       octx.globalCompositeOperation = isLight ? 'multiply' : 'color';
       for (const slug of MUSCLES_21) {
         const val = values[slug] ?? 0;
@@ -382,6 +398,10 @@ function drawSingleBodyView(
           octx.fill(new Path2D(d));
         }
       }
+
+      // Mask final composited image to base art alpha so overhanging muscle strokes never escape
+      octx.globalCompositeOperation = 'destination-in';
+      octx.drawImage(baseImg, 0, 0, 600, 1200);
       octx.restore();
       ctx.drawImage(off, dx, dy, drawW, drawH);
       return;

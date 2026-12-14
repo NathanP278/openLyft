@@ -175,11 +175,17 @@ describe('BodyMap surfaceTheme', () => {
     expect(root).not.toBeNull();
     expect(root).toHaveAttribute('data-surface-theme', 'light');
     expect(root?.style.getPropertyValue('--accent-cobalt')).toBe('#3b63e6');
+    expect(root?.style.getPropertyValue('--bm-stroke')).toBe('rgba(15, 23, 42, 0.16)');
 
     rerender(<BodyMap mode="volume" values={{ chest: 1 }} surfaceTheme="transparent" />);
     const transparentRoot = container.firstElementChild as HTMLElement | null;
     expect(transparentRoot).toHaveAttribute('data-surface-theme', 'transparent');
     await screen.findByLabelText('Front muscle map');
     expect(container.querySelector('image')).toBeNull();
+    // Unworked muscles in .bm-muscle-layer must stay transparent (no double-stacked alpha over fallback group)
+    const overlayPaths = Array.from(container.querySelectorAll('.bm-muscle-layer path'));
+    expect(overlayPaths.length).toBeGreaterThan(0);
+    expect(overlayPaths.some((p) => p.getAttribute('fill') === 'var(--bm-base)')).toBe(false);
+    expect(overlayPaths.some((p) => p.getAttribute('fill') === 'transparent')).toBe(true);
   });
 });

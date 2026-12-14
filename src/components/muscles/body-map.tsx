@@ -59,11 +59,17 @@ const SURFACE_THEME_TOKENS: Record<BodyMapSurfaceTheme, CSSProperties> = {
     ...ROOT_TOKENS,
     '--bm-base-filter': 'brightness(0.56) contrast(1.18) saturate(0.85)',
     '--accent-cobalt': '#6c8eff',
+    '--bm-base': 'rgba(139, 144, 154, 0.22)',
+    '--bm-inert': 'rgba(139, 144, 154, 0.15)',
+    '--bm-stroke': 'rgba(250, 250, 250, 0.16)',
   } as CSSProperties,
   light: {
     ...ROOT_TOKENS,
     '--bm-base-filter': 'brightness(0.90) contrast(1.10)',
     '--accent-cobalt': '#3b63e6',
+    '--bm-base': 'rgba(82, 92, 107, 0.22)',
+    '--bm-inert': 'rgba(82, 92, 107, 0.14)',
+    '--bm-stroke': 'rgba(15, 23, 42, 0.16)',
   } as CSSProperties,
   transparent: {
     ...ROOT_TOKENS,
@@ -193,7 +199,9 @@ function BodyViewSvg({
   const isMini = size === 'mini';
   const isTransparent = surfaceTheme === 'transparent';
   const interactive = !isMini && (Boolean(onSelectMuscle) || canInspect);
-  const unworkedFill = imgFailed || isTransparent ? 'var(--bm-base)' : 'transparent';
+  // Fallback silhouette <g data-body-inert> already fills unworked muscles with var(--bm-base),
+  // so keeping unworkedFill transparent avoids double-stacking alpha on transparent/fallback modes.
+  const unworkedFill = 'transparent';
 
   const handleActivate = (slug: MuscleSlug) => {
     onHoverMuscle?.(null);
@@ -555,7 +563,7 @@ export function BodyMap({
         {showFront ? (
           <div className={`h-full min-h-0 flex items-center justify-center ${showBack ? 'max-w-[48%]' : 'max-w-full'}`}>
             <BodyViewSvg
-              key={`${sex}-front`}
+              key={`${sex}-front-${surfaceTheme === 'transparent' ? 'vec' : 'img'}`}
               sex={sex}
               side="front"
               viewData={sexViews.front}
@@ -577,7 +585,7 @@ export function BodyMap({
         {showBack ? (
           <div className={`h-full min-h-0 flex items-center justify-center ${showFront ? 'max-w-[48%]' : 'max-w-full'}`}>
             <BodyViewSvg
-              key={`${sex}-back`}
+              key={`${sex}-back-${surfaceTheme === 'transparent' ? 'vec' : 'img'}`}
               sex={sex}
               side="back"
               viewData={sexViews.back}

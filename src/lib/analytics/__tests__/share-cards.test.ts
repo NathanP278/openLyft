@@ -116,6 +116,7 @@ const SAMPLE_REPORT: MonthlyReport = {
       exerciseId: 'barbell-bench-press',
       exerciseName: 'Barbell Bench Press',
       kind: '1rm',
+      value: 115,
       detail: '115 kg e1RM',
       date: '2026-12-14',
       workoutId: 'wrk-42',
@@ -138,6 +139,7 @@ const SAMPLE_REPORT: MonthlyReport = {
 function createCanvasMock() {
   const fillTextCalls: Array<unknown[]> = [];
   const fillRectCalls: Array<unknown[]> = [];
+  const shadowBlursDuringArc: number[] = [];
   const quadraticCurveTo = vi.fn();
   const mockCtx = {
     fillStyle: '',
@@ -163,7 +165,9 @@ function createCanvasMock() {
     moveTo: vi.fn(),
     lineTo: vi.fn(),
     quadraticCurveTo,
-    arc: vi.fn(),
+    arc: vi.fn(() => {
+      shadowBlursDuringArc.push(mockCtx.shadowBlur);
+    }),
     arcTo: vi.fn(),
     bezierCurveTo: vi.fn(),
     fill: vi.fn(),
@@ -196,7 +200,7 @@ function createCanvasMock() {
     return origCreate(tag);
   }) as typeof document.createElement);
 
-  return { spy, fillTextCalls, fillRectCalls, quadraticCurveTo };
+  return { spy, mockCtx, fillTextCalls, fillRectCalls, shadowBlursDuringArc, quadraticCurveTo };
 }
 
 describe('share-cards formatters & unified 1080x1350 Canvas renderer', () => {
@@ -301,6 +305,19 @@ describe('share-cards formatters & unified 1080x1350 Canvas renderer', () => {
         expect(joined).not.toContain('compact cars');
         expect(joined).not.toContain('grand pianos');
       }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps Transparent Canvas shadows zeroed during shape/dot draws (C3)', async () => {
+    const { spy, shadowBlursDuringArc } = createCanvasMock();
+    try {
+      await renderShareCardPng('activity-calendar', SAMPLE_REPORT, 'kg', {
+        background: 'transparent',
+      });
+      expect(shadowBlursDuringArc.length).toBeGreaterThan(0);
+      expect(shadowBlursDuringArc.every((blur) => blur === 0)).toBe(true);
     } finally {
       spy.mockRestore();
     }

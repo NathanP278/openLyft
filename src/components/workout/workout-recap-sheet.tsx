@@ -66,13 +66,28 @@ export function WorkoutRecapSheet({
   isReopened = false,
   onDone,
 }: WorkoutRecapSheetProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [slideState, setSlideState] = useState<{ sessionId: string | null; index: number }>({
+    sessionId: session?.id ?? null,
+    index: 0,
+  });
   const [theme, setTheme] = useState<ShareCardBackground>('dark');
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
-  const dialogRef = useDialogA11y(open && Boolean(session && recap), onDone);
+  const activeIndex =
+    open && session && slideState.sessionId === session.id ? slideState.index : 0;
+  const setActiveIndex = (nextIdx: number) =>
+    setSlideState({ sessionId: session?.id ?? null, index: nextIdx });
+
+  const handleClose = () => {
+    setSlideState({ sessionId: null, index: 0 });
+    setCopied(false);
+    setExportError(null);
+    onDone();
+  };
+
+  const dialogRef = useDialogA11y(open && Boolean(session && recap), handleClose);
 
   useEffect(() => {
     return () => {
@@ -281,23 +296,23 @@ export function WorkoutRecapSheet({
           const extra = recap.exerciseHighlights.length - visible.length;
           return (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="space-y-0.5 pb-2.5">
+              <div className="space-y-0.5 pb-2">
                 <p className={`text-[10px] font-bold uppercase tracking-wider ${pal.cobaltText}`}>
                   Top Sets
                 </p>
                 <h3 className={`text-base font-bold truncate ${pal.primaryText}`}>{session.name}</h3>
               </div>
-              <div className="flex-1 space-y-1.5 overflow-hidden tabular-nums">
-                {visible.map((ex) => (
+              <div className="flex-1 min-h-0 space-y-1 overflow-hidden tabular-nums">
+                {visible.map((ex, idx) => (
                   <div
-                    key={ex.exerciseId}
-                    className={`rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 ${pal.subSurface}`}
+                    key={`${ex.exerciseId}-${idx}`}
+                    className={`rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 ${pal.subSurface}`}
                   >
                     <div className="min-w-0">
-                      <p className={`text-xs font-semibold truncate ${pal.primaryText}`}>
+                      <p className={`text-xs font-semibold truncate leading-tight ${pal.primaryText}`}>
                         {ex.exerciseName}
                       </p>
-                      <p className={`text-[10px] ${pal.mutedText}`}>
+                      <p className={`text-[10px] leading-tight ${pal.mutedText}`}>
                         {ex.workingSets} {ex.workingSets === 1 ? 'set' : 'sets'}
                       </p>
                     </div>
@@ -313,12 +328,12 @@ export function WorkoutRecapSheet({
                     </span>
                   </div>
                 ))}
-                {extra > 0 ? (
-                  <p className={`text-[11px] font-medium pt-0.5 ${pal.mutedText}`}>
-                    +{extra} more {extra === 1 ? 'exercise' : 'exercises'}
-                  </p>
-                ) : null}
               </div>
+              {extra > 0 ? (
+                <p className={`text-[11px] font-medium pt-1 pb-1 shrink-0 tabular-nums ${pal.mutedText}`}>
+                  +{extra} more {extra === 1 ? 'exercise' : 'exercises'}
+                </p>
+              ) : null}
               <ShareCardFooter rightLabel={session.date} theme={cardTheme} />
             </div>
           );
@@ -478,13 +493,16 @@ export function WorkoutRecapSheet({
 
   const handleCopySummary = async () => {
     if (!session || !recap) return;
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      return;
+    }
     const prLines =
       recap.prs.length > 0
         ? `\nPRs:\n${recap.prs.map((p) => `- ${p.exerciseName}: ${p.valueLabel} (${p.deltaLabel})`).join('\n')}`
         : '';
     const text = `${session.name} (${session.date})\nWorkout #${recap.workoutNumber} · ${formatDurationHuman(recap.kpis.durationSec, true)} · ${recap.kpis.workingSets} ${recap.kpis.workingSets === 1 ? 'set' : 'sets'} · ${formatWeight(recap.kpis.volumeKg, unit)}${prLines}`;
     try {
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       triggerHaptic(8);
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
@@ -492,13 +510,6 @@ export function WorkoutRecapSheet({
     } catch {
       // Clipboard unavailable in insecure contexts
     }
-  };
-
-  const handleClose = () => {
-    setActiveIndex(0);
-    setCopied(false);
-    setExportError(null);
-    onDone();
   };
 
   const headingTitle = !recap
