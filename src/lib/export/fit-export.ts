@@ -106,96 +106,131 @@ function fitCategoryFor(name: string, primaryMuscle?: MuscleSlug): number {
   return (primaryMuscle ? CATEGORY_BY_MUSCLE[primaryMuscle] : undefined) ?? UNKNOWN_CATEGORY;
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
 export function encodeFit(messages: FitMessage[]): Uint8Array {
-  const out: number[] = [];
-  const u8 = (v: number) => out.push(v & 0xff);
-  const u16 = (v: number) => {
-    u8(v);
-    u8(v >>> 8);
+  // Reserve 14 bytes up front for header so we can finalize in one contiguous buffer
+  let cap = Math.max(256, 14 + messages.length * 32 + 64);
+  let buf = new Uint8Array(cap);
+  let pos = 14;
+
+  const ensure = (need: number) => {
+    if (pos + need <= cap) return;
+    while (cap < pos + need) cap *= 2;
+    const grown = new Uint8Array(cap);
+    grown.set(buf.subarray(0, pos), 0);
+    buf = grown;
   };
-  const u32 = (v: number) => {
-    u16(v & 0xffff);
-    u16(v >>> 16);
-  };
-  const enc = new TextEncoder();
+
   const slots = new Map<string, number>();
-  const owner: string[] = [];
+  const owner: string[] = new Array(16);
   let nextSlot = 0;
 
-  for (const m of messages) {
-    const fields = m.fields.map(([num, type, value, size]) => {
-      const [base, width, invalid] = BASE[type];
-      return {
-        num,
-        type,
-        value,
-        base,
-        invalid,
-        size: type === 'string' ? Math.max(1, size ?? 1) : width,
-      };
-    });
+  for (let mIdx = 0; mIdx < messages.length; mIdx++) {
+    const m = messages[mIdx];
+    const mFields = m.fields;
+    const fLen = mFields.length;
 
-    const sig = `${m.global}:${fields.map((f) => `${f.num}/${f.base}/${f.size}`).join(',')}`;
+    let sig = `${m.global}:`;
+    let msgDataBytes = 1;
+    for (let i = 0; i < fLen; i++) {
+      const f = mFields[i];
+      const baseInfo = BASE[f[1]];
+      const size = f[1] === 'string' ? Math.max(1, f[3] ?? 1) : baseInfo[1];
+      msgDataBytes += size;
+      if (i > 0) sig += ',';
+      sig += `${f[0]}/${baseInfo[0]}/${size}`;
+    }
+
     let local = slots.get(sig);
     if (local === undefined || owner[local] !== sig) {
       local = nextSlot;
-      nextSlot = (nextSlot + 1) % 16;
+      nextSlot = (nextSlot + 1) & 15;
       if (owner[local]) slots.delete(owner[local]);
       owner[local] = sig;
       slots.set(sig, local);
-      u8(0x40 | local);
-      u8(0);
-      u8(0);
-      u16(m.global);
-      u8(fields.length);
-      for (const f of fields) {
-        u8(f.num);
-        u8(f.size);
-        u8(f.base);
+
+      ensure(6 + fLen * 3 + msgDataBytes);
+      buf[pos++] = 0x40 | local;
+      buf[pos++] = 0;
+      buf[pos++] = 0;
+      buf[pos++] = m.global & 0xff;
+      buf[pos++] = (m.global >>> 8) & 0xff;
+      buf[pos++] = fLen & 0xff;
+      for (let i = 0; i < fLen; i++) {
+        const f = mFields[i];
+        const baseInfo = BASE[f[1]];
+        const size = f[1] === 'string' ? Math.max(1, f[3] ?? 1) : baseInfo[1];
+        buf[pos++] = f[0] & 0xff;
+        buf[pos++] = size & 0xff;
+        buf[pos++] = baseInfo[0] & 0xff;
       }
+    } else {
+      ensure(msgDataBytes);
     }
 
-    u8(local);
-    for (const f of fields) {
-      if (f.type === 'string') {
-        let bytes = Array.from(enc.encode(String(f.value ?? '')));
-        if (bytes.length > f.size - 1) {
-          bytes = bytes.slice(0, f.size - 1);
-          while (bytes.length > 0 && (bytes[bytes.length - 1] & 0xc0) === 0x80) bytes.pop();
-          if (bytes.length > 0 && bytes[bytes.length - 1] >= 0xc0) bytes.pop();
+    buf[pos++] = local & 0xff;
+    for (let i = 0; i < fLen; i++) {
+      const f = mFields[i];
+      const type = f[1];
+      const value = f[2];
+      const baseInfo = BASE[type];
+      if (type === 'string') {
+        const size = Math.max(1, f[3] ?? 1);
+        const encoded = UTF8_ENCODER.encode(String(value ?? ''));
+        let copyLen = encoded.length;
+        if (copyLen > size - 1) {
+          copyLen = size - 1;
+          while (copyLen > 0 && (encoded[copyLen - 1] & 0xc0) === 0x80) copyLen--;
+          if (copyLen > 0 && encoded[copyLen - 1] >= 0xc0) copyLen--;
         }
-        for (let i = 0; i < f.size; i++) u8(bytes[i] ?? 0);
+        for (let b = 0; b < copyLen; b++) buf[pos++] = encoded[b];
+        for (let b = copyLen; b < size; b++) buf[pos++] = 0;
       } else {
-        const numVal =
-          f.value === null || f.value === undefined || !Number.isFinite(Number(f.value))
-            ? null
-            : Math.round(Number(f.value));
-        const max = f.size === 1 ? 0xff : f.size === 2 ? 0xffff : 0xffffffff;
-        const val = numVal === null || numVal < 0 || numVal > max ? f.invalid : numVal;
-        if (f.size === 1) u8(val);
-        else if (f.size === 2) u16(val);
-        else u32(val);
+        const size = baseInfo[1];
+        const invalid = baseInfo[2];
+        const rawNum = value === null || value === undefined ? NaN : Number(value);
+        const numVal = Number.isFinite(rawNum) ? Math.round(rawNum) : null;
+        const max = size === 1 ? 0xff : size === 2 ? 0xffff : 0xffffffff;
+        const val = numVal === null || numVal < 0 || numVal > max ? invalid : numVal;
+        if (size === 1) {
+          buf[pos++] = val & 0xff;
+        } else if (size === 2) {
+          buf[pos++] = val & 0xff;
+          buf[pos++] = (val >>> 8) & 0xff;
+        } else {
+          buf[pos++] = val & 0xff;
+          buf[pos++] = (val >>> 8) & 0xff;
+          buf[pos++] = (val >>> 16) & 0xff;
+          buf[pos++] = (val >>> 24) & 0xff;
+        }
       }
     }
   }
 
-  const data = Uint8Array.from(out);
-  const header = new Uint8Array(14);
-  const hv = new DataView(header.buffer);
-  header[0] = 14;
-  header[1] = PROTOCOL_VERSION;
-  hv.setUint16(2, PROFILE_VERSION, true);
-  hv.setUint32(4, data.length, true);
-  header.set([0x2e, 0x46, 0x49, 0x54], 8);
-  hv.setUint16(12, fitCrc(header.subarray(0, 12)), true);
+  ensure(2);
+  const dataLen = pos - 14;
+  buf[0] = 14;
+  buf[1] = PROTOCOL_VERSION;
+  buf[2] = PROFILE_VERSION & 0xff;
+  buf[3] = (PROFILE_VERSION >>> 8) & 0xff;
+  buf[4] = dataLen & 0xff;
+  buf[5] = (dataLen >>> 8) & 0xff;
+  buf[6] = (dataLen >>> 16) & 0xff;
+  buf[7] = (dataLen >>> 24) & 0xff;
+  buf[8] = 0x2e;
+  buf[9] = 0x46;
+  buf[10] = 0x49;
+  buf[11] = 0x54;
+  const hCrc = fitCrc(buf.subarray(0, 12));
+  buf[12] = hCrc & 0xff;
+  buf[13] = (hCrc >>> 8) & 0xff;
 
-  const file = new Uint8Array(14 + data.length + 2);
-  file.set(header, 0);
-  file.set(data, 14);
-  const crc = fitCrc(file.subarray(0, 14 + data.length));
-  file[file.length - 2] = crc & 0xff;
-  file[file.length - 1] = (crc >>> 8) & 0xff;
-  return file;
+  const fileCrc = fitCrc(buf.subarray(0, pos));
+  buf[pos++] = fileCrc & 0xff;
+  buf[pos++] = (fileCrc >>> 8) & 0xff;
+
+  return buf.slice(0, pos);
 }
 
 function serialOf(session: WorkoutSession): number {
