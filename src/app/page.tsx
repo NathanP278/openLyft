@@ -8,6 +8,7 @@ import {
   Activity,
   CalendarCheck,
   ChevronRight,
+  Copy,
   Dumbbell,
   Flame,
   Play,
@@ -19,9 +20,9 @@ import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { getNextScheduledRoutine, rescheduleDay } from '@/lib/routines/schedule';
 import {
+  copyWorkoutToDraft,
   reopenFinishedWorkout,
   startFreestyleWorkout,
-  startMuscleWorkout,
   startWorkoutFromRoutine,
 } from '@/lib/workout/session-engine';
 import { computeWorkingVolumeKg, countWorkingSets, materializeTrainingDay } from '@/lib/workout/training-days';
@@ -37,11 +38,11 @@ import {
 import { BodyMap } from '@/components/muscles/body-map';
 import { SevenDayStrip } from '@/components/muscles/seven-day-strip';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
-import { MuscleFocusDialog } from '@/components/workout/muscle-focus-dialog';
+import { useWorkoutLauncher } from '@/components/workout/workout-launcher-context';
 import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
 import { useUiStore } from '@/stores/ui-store';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
-import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
+import type { Routine, WorkoutSession } from '@/types/workout';
 
 function getStartOfWeekIso(now: Date = new Date()): string {
   const d = new Date(now);
@@ -52,9 +53,8 @@ function getStartOfWeekIso(now: Date = new Date()): string {
 
 export default function HomePage() {
   const router = useRouter();
+  const { openMusclePicker } = useWorkoutLauncher();
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
-  const [musclePickerOpen, setMusclePickerOpen] = useState(false);
-  const [selectedMuscles, setSelectedMuscles] = useState<MuscleSlug[]>([]);
   const [homeSelectedMuscle, setHomeSelectedMuscle] = useState<MuscleSlug | null>(null);
   const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
   const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
@@ -195,27 +195,6 @@ export default function HomePage() {
     });
   };
 
-  const handleToggleMuscle = (slug: MuscleSlug) => {
-    setSelectedMuscles((prev) =>
-      prev.includes(slug) ? prev.filter((m) => m !== slug) : [...prev.slice(-2), slug],
-    );
-  };
-
-  const handleStartMuscleFocus = async () => {
-    if (selectedMuscles.length === 0) return;
-    const musclesSnapshot = [...selectedMuscles];
-    setMusclePickerOpen(false);
-    setSelectedMuscles([]);
-    await startWithGuard('Targeted Workout', async () => {
-      const allExercises = Array.from(catalogById.values());
-      const draft = startMuscleWorkout(musclesSnapshot, allExercises, workouts ?? [], {
-        gymId: effectiveSettings.activeGymId,
-      });
-      await db.activeWorkout.put(draft);
-      router.push('/workout');
-    });
-  };
-
   const handleRestToday = async () => {
     const [freshSettings, prevRest] = await Promise.all([
       db.userSettings.get('active'),
@@ -245,37 +224,10 @@ export default function HomePage() {
 
   const handleRepeatSession = (session: WorkoutSession) => {
     setSelectedSession(null);
-    void startWithGuard(`Repeat ${session.name}`, async () => {
-      const now = Date.now();
-      const draft: ActiveWorkoutDraft = {
-        id: 'current',
-        date: getTodayIsoDate(new Date(now)),
-        startedAt: now,
-        pausedSec: 0,
-        name: session.name,
-        routineId: session.routineId ?? null,
+    void startWithGuard(`Copy ${session.name}`, async () => {
+      const draft = copyWorkoutToDraft(session, {
         gymId: effectiveSettings.activeGymId,
-        exercises: session.exercises.map((ex) => ({
-          ...ex,
-          id: generateId('wex'),
-          note: null,
-          swappedFrom: null,
-          sets: ex.sets.map((s) => ({
-            ...s,
-            id: generateId('set'),
-            done: false,
-            halfDone: false,
-            completedAt: null,
-            sides: s.sides
-              ? {
-                  L: { ...s.sides.L, done: false },
-                  R: { ...s.sides.R, done: false },
-                }
-              : null,
-          })),
-        })),
-        updatedAt: now,
-      };
+      });
       await db.activeWorkout.put(draft);
       router.push('/workout');
     });
@@ -529,7 +481,7 @@ export default function HomePage() {
               ) : null}
               <button
                 type="button"
-                onClick={() => setMusclePickerOpen(true)}
+                onClick={() => openMusclePicker()}
                 className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
               >
                 <Target className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
@@ -579,13 +531,24 @@ export default function HomePage() {
                         {Math.max(1, Math.round(session.durationSec / 60))}m
                       </p>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleContinueWorkout(session.id)}
-                      className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground shrink-0"
-                    >
-                      Continue
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`Copy ${session.name}`}
+                        onClick={() => handleRepeatSession(session)}
+                        className="touch-target px-2.5 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" aria-hidden="true" />
+                        <span>Copy</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleContinueWorkout(session.id)}
+                        className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
+                      >
+                        Continue
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -631,15 +594,6 @@ export default function HomePage() {
           </div>
         </section>
       </div>
-
-      <MuscleFocusDialog
-        open={musclePickerOpen}
-        bodyMapSex={effectiveSettings.bodyMapSex}
-        selectedMuscles={selectedMuscles}
-        onToggleMuscle={handleToggleMuscle}
-        onStart={() => void handleStartMuscleFocus()}
-        onClose={() => setMusclePickerOpen(false)}
-      />
 
       <WorkoutDetailSheet
         session={selectedSession}

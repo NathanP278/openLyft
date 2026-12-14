@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LayoutGroup, MotionConfig } from 'motion/react';
 import { Activity, Monitor, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
@@ -12,10 +12,15 @@ import { DesktopSidebar } from './desktop-sidebar';
 import { UndoToast } from './undo-toast';
 import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
 import { LiveSessionPill } from '@/components/workout/live-session-pill';
+import { StartWorkoutSheet } from '@/components/workout/start-workout-sheet';
+import {
+  WorkoutLauncherProvider,
+  useWorkoutLauncher,
+} from '@/components/workout/workout-launcher-context';
 import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
 import { useOptionalTheme } from '@/components/theme/theme-provider';
 import { db } from '@/lib/db/openlyft-db';
-import { computeActiveDurationSec, startFreestyleWorkout } from '@/lib/workout/session-engine';
+import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { useTimerStore } from '@/lib/pwa/timer-store';
 import { useUiStore } from '@/stores/ui-store';
 import {
@@ -192,8 +197,16 @@ function DesktopTopBar({
 }
 
 export function AppShell({ children }: AppShellProps) {
+  return (
+    <WorkoutLauncherProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </WorkoutLauncherProvider>
+  );
+}
+
+function AppShellInner({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
-  const router = useRouter();
+  const { openLauncher } = useWorkoutLauncher();
   const isWorkoutRoute = pathname === '/workout' || pathname.startsWith('/workout/');
   const [initialSyncDone, setInitialSyncDone] = useState<boolean>(() => isTestEnvironment());
 
@@ -327,14 +340,8 @@ export function AppShell({ children }: AppShellProps) {
     };
   }, []);
 
-  const handleQuickStart = async () => {
-    const existing = await db.activeWorkout.get('current');
-    if (!existing) {
-      const settings = await db.userSettings.get('active');
-      const draft = startFreestyleWorkout('Freestyle Workout', settings?.activeGymId ?? null);
-      await db.activeWorkout.put(draft);
-    }
-    router.push('/workout');
+  const handleQuickStart = () => {
+    openLauncher();
   };
 
   return (
@@ -347,7 +354,7 @@ export function AppShell({ children }: AppShellProps) {
             className="fixed top-0 left-0 right-0 z-40 h-[env(safe-area-inset-top)] bg-background/95 pointer-events-none"
           />
 
-          <DesktopSidebar onQuickStart={() => void handleQuickStart()} />
+          <DesktopSidebar onQuickStart={handleQuickStart} />
 
           <div
             data-testid="app-shell-container"
@@ -361,7 +368,7 @@ export function AppShell({ children }: AppShellProps) {
             {!isWorkoutRoute && (
               <DesktopTopBar
                 pathname={pathname}
-                onQuickStart={() => void handleQuickStart()}
+                onQuickStart={handleQuickStart}
               />
             )}
 
@@ -394,6 +401,7 @@ export function AppShell({ children }: AppShellProps) {
 
             <OnboardingWizardGate initialSyncDone={initialSyncDone} />
             <CommandPalette />
+            <StartWorkoutSheet />
 
             <main
               className={
@@ -407,7 +415,7 @@ export function AppShell({ children }: AppShellProps) {
 
             <UndoToast />
             <LiveSessionPill />
-            <BottomNav onQuickStart={() => void handleQuickStart()} />
+            <BottomNav onQuickStart={handleQuickStart} />
           </div>
         </div>
       </LayoutGroup>

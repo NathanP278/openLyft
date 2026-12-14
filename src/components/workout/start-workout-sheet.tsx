@@ -719,9 +719,7 @@ function StartWorkoutSheetInner({
                         {checked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
                       </span>
                       <ExerciseArt
-                        artSlug={ex.artSlug}
-                        equipment={ex.equipment}
-                        name={ex.name}
+                        slug={ex.artSlug}
                         size={36}
                       />
                       <div className="min-w-0 flex-1">

@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
 import { useUiStore } from '@/stores/ui-store';
 import { BottomNav } from '@/components/shell/bottom-nav';
+import { AppShell } from '@/components/shell/app-shell';
 import { PwaRegister } from '@/components/shell/pwa-register';
 import { UndoToast } from '@/components/shell/undo-toast';
 import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
@@ -104,5 +105,20 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
         configurable: true,
       });
     }
+  });
+
+  it('opens StartWorkoutSheet instead of immediately routing to /workout on Quick Start click', async () => {
+    window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    render(
+      <AppShell>
+        <div>Body</div>
+      </AppShell>,
+    );
+
+    const quickStartButtons = screen.getAllByRole('button', { name: /quick start workout|start workout/i });
+    fireEvent.click(quickStartButtons[0]);
+
+    expect(await screen.findByRole('dialog', { name: /start workout/i })).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalledWith('/workout');
   });
 });

@@ -47,6 +47,7 @@ vi.mock('@/lib/exercises/catalog-client', () => ({
 const sampleRoutine: Routine = {
   id: 'rtn-full-a',
   name: 'Full Body A',
+  order: 0,
   slots: [
     {
       id: 'slot-1',

@@ -4,41 +4,29 @@ import React from 'react';
 import Link from 'next/link';
 import { Activity, ArrowLeft, ChevronDown, Lock, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { formatWeight, type WeightUnit } from '@/lib/units';
+import { WorkoutLauncherContent } from '@/components/workout/start-workout-sheet';
 import type { MuscleSlug } from '@/types/exercise';
 
-export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle: () => void }) {
+export function EmptyWorkoutView({ onStartFreestyle }: { onStartFreestyle?: () => void }) {
+  void onStartFreestyle;
   return (
-    <div className="px-4 sm:px-6 py-10 max-w-lg mx-auto w-full text-center space-y-4">
-      <div className="flex justify-start lg:hidden">
+    <div className="px-4 sm:px-6 py-6 sm:py-8 max-w-2xl mx-auto w-full space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Start Workout</h1>
+          <p className="text-xs text-muted-foreground">
+            Pick a routine, copy a recent workout, or start fresh.
+          </p>
+        </div>
         <Link
           href="/"
-          className="touch-target inline-flex items-center gap-1.5 px-3 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
+          className="touch-target inline-flex items-center gap-1.5 px-3 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-foreground shrink-0"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Back to Home</span>
+          <span>Home</span>
         </Link>
       </div>
-      <div className="surface-glass-card rounded-xl p-6 space-y-4">
-        <h1 className="text-lg font-bold text-foreground">No active workout</h1>
-        <p className="text-sm text-muted-foreground">
-          Start a blank freestyle session or choose a scheduled routine.
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={onStartFreestyle}
-            className="touch-target px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
-          >
-            Start Freestyle
-          </button>
-          <Link
-            href="/routines"
-            className="touch-target px-4 py-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
-          >
-            Pick Routine
-          </Link>
-        </div>
-      </div>
+      <WorkoutLauncherContent embedded />
     </div>
   );
 }

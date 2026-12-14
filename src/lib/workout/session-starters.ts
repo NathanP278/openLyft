@@ -217,7 +217,6 @@ export function copyWorkoutToDraft(
         durationSec: s.durationSec ?? null,
         distanceM: s.distanceM ?? null,
         rir: s.rir ?? null,
-        rpe: s.rpe ?? null,
         done: false,
         sides: clonedSides,
         drops: s.drops ? s.drops.map((d) => ({ ...d })) : undefined,
