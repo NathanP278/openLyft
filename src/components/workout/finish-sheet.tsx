@@ -2,7 +2,16 @@
 
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, Clock, RefreshCw, Sparkles, Trophy, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { GlassSwitch } from '@/components/ui/glass-switch';
@@ -21,7 +30,13 @@ import {
   checkForgottenEndTime,
   computeActiveDurationSec,
   finishActiveWorkout,
+  toLocalDateIso,
 } from '@/lib/workout/session-engine';
+import {
+  addMinutesToHHMM,
+  formatLocalHHMM,
+  resolveFinishTimeWindow,
+} from '@/lib/workout/finish-time';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 import type { ActiveWorkoutDraft, Routine, WorkoutSession } from '@/types/workout';
@@ -89,24 +104,123 @@ function FinishSheetInner({
   const [routineChoice, setRoutineChoice] = useState<'keep' | 'update'>('keep');
 
   const isReopened = Boolean(draft.reopenedFromWorkoutId);
-  const effectiveFinishedAt = isReopened
+  const initialStartMs =
+    !isReopened && draft.date !== toLocalDateIso(draft.startedAt)
+      ? (() => {
+          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.date);
+          return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).getTime() : draft.startedAt;
+        })()
+      : draft.startedAt;
+  const initialEndMs = isReopened
     ? (draft.originalFinishedAt ?? openedAt)
     : trimToLastSet
       ? forgotten.suggestedFinishedAt
       : openedAt;
+  const initialDurationMin = Math.max(
+    1,
+    Math.round(
+      (isReopened && draft.originalDurationSec != null
+        ? draft.originalDurationSec
+        : computeActiveDurationSec(draft, initialEndMs, {
+            trimmedToLastSet: !isReopened && trimToLastSet,
+          }).durationSec) / 60,
+    ),
+  );
+
+  const [dateInput, setDateInput] = useState(draft.date);
+  const [startInput, setStartInput] = useState(() => formatLocalHHMM(initialStartMs));
+  const [endInput, setEndInput] = useState(() => formatLocalHHMM(initialEndMs));
+  const [durationInput, setDurationInput] = useState(() => String(initialDurationMin));
+  const [timeTouched, setTimeTouched] = useState(false);
+
+  const timeWindow = useMemo(
+    () => resolveFinishTimeWindow(dateInput, startInput, endInput),
+    [dateInput, startInput, endInput],
+  );
+
+  const handleDateChange = (nextDate: string) => {
+    setDateInput(nextDate);
+    setTimeTouched(true);
+  };
+
+  const handleStartChange = (nextStart: string) => {
+    setStartInput(nextStart);
+    setTimeTouched(true);
+    const parsedMins = Number(durationInput);
+    if (Number.isFinite(parsedMins) && parsedMins >= 1) {
+      setEndInput(addMinutesToHHMM(nextStart, parsedMins));
+    }
+  };
+
+  const handleEndChange = (nextEnd: string) => {
+    setEndInput(nextEnd);
+    setTrimToLastSet(false);
+    setTimeTouched(true);
+    const resolved = resolveFinishTimeWindow(dateInput, startInput, nextEnd);
+    if (resolved.valid) {
+      setDurationInput(String(Math.max(1, Math.round(resolved.durationSec / 60))));
+    }
+  };
+
+  const handleDurationChange = (raw: string) => {
+    setDurationInput(raw);
+    setTrimToLastSet(false);
+    setTimeTouched(true);
+    const parsedMins = Number(raw);
+    if (Number.isFinite(parsedMins) && parsedMins >= 1 && parsedMins <= 12 * 60) {
+      setEndInput(addMinutesToHHMM(startInput, parsedMins));
+    }
+  };
+
+  const handleToggleTrim = () => {
+    const nextTrim = !trimToLastSet;
+    setTrimToLastSet(nextTrim);
+    const targetEndMs = nextTrim ? forgotten.suggestedFinishedAt : openedAt;
+    setEndInput(formatLocalHHMM(targetEndMs));
+    const nextDur = computeActiveDurationSec(draft, targetEndMs, {
+      trimmedToLastSet: !isReopened && nextTrim,
+    }).durationSec;
+    setDurationInput(String(Math.max(1, Math.round(nextDur / 60))));
+    setTimeTouched(false);
+  };
+
+  const effectiveFinishedAt = timeTouched && timeWindow.valid
+    ? timeWindow.finishedAt
+    : isReopened
+      ? (draft.originalFinishedAt ?? openedAt)
+      : trimToLastSet
+        ? forgotten.suggestedFinishedAt
+        : openedAt;
   const { durationSec: computedElapsedSec } = computeActiveDurationSec(draft, effectiveFinishedAt, {
-    trimmedToLastSet: !isReopened && trimToLastSet,
+    trimmedToLastSet: !timeTouched && !isReopened && trimToLastSet,
   });
   const elapsedSec =
-    isReopened && draft.originalDurationSec != null ? draft.originalDurationSec : computedElapsedSec;
+    timeTouched && timeWindow.valid
+      ? timeWindow.durationSec
+      : isReopened && draft.originalDurationSec != null
+        ? draft.originalDurationSec
+        : computedElapsedSec;
   const workingSets = countWorkingSets(draft);
   const volumeKg = computeWorkingVolumeKg(draft);
 
+  const timeInvalid = timeTouched && !timeWindow.valid;
+
   const handleConfirm = async () => {
+    if (timeInvalid) return;
     setSaving(true);
     try {
       const session = await finishActiveWorkout(draft, {
-        finishedAt: isReopened ? undefined : effectiveFinishedAt,
+        ...(timeTouched && timeWindow.valid
+          ? {
+              date: dateInput,
+              startedAt: timeWindow.startedAt,
+              finishedAt: timeWindow.finishedAt,
+              durationSec: timeWindow.durationSec,
+              resetPausedSec: true,
+            }
+          : {
+              finishedAt: isReopened ? undefined : effectiveFinishedAt,
+            }),
         name: name.trim() || draft.name,
         note: note.trim() || null,
       });
@@ -231,7 +345,7 @@ function FinishSheetInner({
             <GlassSwitch
               ariaLabel="Trim workout end time to last completed set"
               checked={trimToLastSet}
-              onChange={() => setTrimToLastSet((v) => !v)}
+              onChange={handleToggleTrim}
             />
           </div>
         ) : null}
@@ -285,7 +399,7 @@ function FinishSheetInner({
           </div>
         ) : null}
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <label className="block space-y-1">
             <span className="text-xs font-medium text-muted-foreground">Session Title</span>
             <input
@@ -295,6 +409,74 @@ function FinishSheetInner({
               className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
             />
           </label>
+
+          {/* Editable Date, Start/End Time, and Duration */}
+          <div className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                <span>When</span>
+              </span>
+              {timeTouched && timeWindow.valid && timeWindow.crossedMidnight ? (
+                <span className="text-[11px] font-medium text-cobalt">Ends next day</span>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">Workout Date</span>
+                <input
+                  type="date"
+                  aria-label="Workout Date"
+                  value={dateInput}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">Duration (min)</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={720}
+                  aria-label="Duration (min)"
+                  value={durationInput}
+                  onChange={(e) => handleDurationChange(e.target.value)}
+                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">Start Time</span>
+                <input
+                  type="time"
+                  aria-label="Start Time"
+                  value={startInput}
+                  onChange={(e) => handleStartChange(e.target.value)}
+                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground">End Time</span>
+                <input
+                  type="time"
+                  aria-label="End Time"
+                  value={endInput}
+                  onChange={(e) => handleEndChange(e.target.value)}
+                  className="liquid-input-well w-full px-2.5 py-2 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                />
+              </label>
+            </div>
+
+            {timeInvalid && timeWindow.error ? (
+              <p role="alert" className="text-xs font-medium text-coral">
+                {timeWindow.error}
+              </p>
+            ) : null}
+          </div>
 
           <label className="block space-y-1">
             <span className="text-xs font-medium text-muted-foreground">Notes</span>
@@ -310,7 +492,7 @@ function FinishSheetInner({
 
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || timeInvalid}
           onClick={() => void handleConfirm()}
           className="touch-target w-full py-2.5 rounded-lg liquid-pill-primary text-sm font-semibold disabled:opacity-50"
         >
