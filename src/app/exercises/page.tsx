@@ -2,8 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { Building2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
+import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { formatEquipment } from '@/lib/exercises/format';
@@ -12,6 +13,7 @@ import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { CalisthenicsLadderStrip } from '@/components/exercises/calisthenics-ladder-strip';
 import { CustomExerciseSheet } from '@/components/exercises/custom-exercise-sheet';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
+import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import {
   MUSCLES_21,
@@ -56,8 +58,11 @@ export default function ExercisesPage() {
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
   const [editingCustom, setEditingCustom] = useState<CustomExercise | null>(null);
   const [confirmDeleteCustom, setConfirmDeleteCustom] = useState<CustomExercise | null>(null);
+  const [gymSheetOpen, setGymSheetOpen] = useState(false);
+  const [showAllOutsideGym, setShowAllOutsideGym] = useState(false);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const gymProfiles = useLiveQuery(() => db.gymProfiles.toArray(), [], []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const configs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
   const workouts = useLiveQuery(() => db.workouts.toArray(), [], []);
@@ -103,15 +108,27 @@ export default function ExercisesPage() {
   const activeView = view === 'progressions' && !calisthenicsEnabled ? 'library' : view;
   const favouritesOnly = activeView === 'favorites';
 
+  const activeGym = useMemo(
+    () => (gymProfiles ?? []).find((g) => g.id === settings?.activeGymId) ?? null,
+    [gymProfiles, settings?.activeGymId],
+  );
+  const gymFilterEligible = hasConfiguredGymEquipment(activeGym);
+  const applyGymFilter = gymFilterEligible && !showAllOutsideGym && activeView !== 'custom';
+
   const sourceList = useMemo(() => {
     if (activeView === 'custom') {
       return [...(customExercises ?? [])].sort((a, b) => b.updatedAt - a.updatedAt);
     }
-    if (activeView === 'library') {
-      return catalog;
-    }
-    return combined;
-  }, [activeView, customExercises, catalog, combined]);
+    const base = activeView === 'library' ? catalog : combined;
+    return applyGymFilter
+      ? base.filter((ex) => isExerciseAvailableInGym(ex, activeGym))
+      : base;
+  }, [activeView, customExercises, catalog, combined, applyGymFilter, activeGym]);
+
+  const gymMatchedCount = useMemo(() => {
+    if (!gymFilterEligible) return catalog.length;
+    return catalog.filter((ex) => isExerciseAvailableInGym(ex, activeGym)).length;
+  }, [gymFilterEligible, catalog, activeGym]);
 
   const filtered = useMemo(() => {
     const ranked = filterAndRankExercises(sourceList, query, {
@@ -176,18 +193,47 @@ export default function ExercisesPage() {
             {combined.length} exercises available offline
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditingCustom(null);
-            setCustomSheetOpen(true);
-          }}
-          className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Custom Exercise</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGymSheetOpen(true)}
+            className="touch-target h-9 px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1.5"
+          >
+            <Building2 className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+            <span className="max-w-[140px] truncate">
+              {activeGym ? `Gym: ${activeGym.name}` : 'Gym Profile'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCustom(null);
+              setCustomSheetOpen(true);
+            }}
+            className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Custom Exercise</span>
+          </button>
+        </div>
       </header>
+
+      {gymFilterEligible && activeGym && activeView !== 'custom' && activeView !== 'progressions' ? (
+        <div className="rounded-xl border border-border bg-surface-sub px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground tabular-nums">
+            {applyGymFilter
+              ? `Filtered by "${activeGym.name}" · Showing ${gymMatchedCount} of ${catalog.length} exercises`
+              : `Showing all ${catalog.length} exercises (ignoring "${activeGym.name}")`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAllOutsideGym((v) => !v)}
+            className="touch-target px-2.5 py-1 rounded-md liquid-pill-glass text-xs font-semibold text-cobalt"
+          >
+            {applyGymFilter ? 'Show all' : `Filter by ${activeGym.name}`}
+          </button>
+        </div>
+      ) : null}
 
       {/* View Switcher */}
       <div
@@ -465,6 +511,9 @@ export default function ExercisesPage() {
           </div>
         </div>
       ) : null}
+
+      {/* Gym Profiles Modal */}
+      <GymProfileSheet open={gymSheetOpen} onClose={() => setGymSheetOpen(false)} />
 
       {/* Unified Exercise Detail Sheet */}
       <ExerciseDetailSheet

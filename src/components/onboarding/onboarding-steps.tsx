@@ -21,12 +21,19 @@ import {
 import {
   hasReturningUserData,
   type BodyweightPrefillSource,
+  type OnboardingGymSelection,
   type UnitSystem,
 } from '@/lib/onboarding/onboarding';
 import { GOAL_PRESETS, GOAL_PRESET_ORDER } from '@/lib/settings/modules';
 import { STARTER_PROGRAMS } from '@/lib/routines/starters';
+import {
+  ALL_GYM_EQUIPMENT_ITEMS,
+  GYM_EQUIPMENT_PRESETS,
+  type GymPresetId,
+} from '@/lib/equipment/gym-presets';
 import { triggerHaptic } from '@/lib/motion';
 import type { WeightUnit } from '@/lib/units';
+import type { EquipmentKind, GymProfile } from '@/types/exercise';
 import type { GoalPresetId } from '@/types/settings';
 
 const WEEKLY_GOAL_OPTIONS = [2, 3, 4, 5, 6, 7] as const;
@@ -442,6 +449,155 @@ export function OnboardingStep3({
   );
 }
 
+export interface StepGymProps {
+  gymSelection: OnboardingGymSelection;
+  existingGym: GymProfile | null;
+  isRerun: boolean;
+  onChangeGymSelection: (next: OnboardingGymSelection) => void;
+}
+
+export function OnboardingStepGym({
+  gymSelection,
+  existingGym,
+  isRerun,
+  onChangeGymSelection,
+}: StepGymProps) {
+  const selectPreset = (presetId: GymPresetId) => {
+    const preset = GYM_EQUIPMENT_PRESETS[presetId];
+    triggerHaptic(6);
+    onChangeGymSelection({
+      mode: 'custom',
+      presetId,
+      name: preset.label,
+      availableEquipment: { ...preset.availableEquipment },
+      hasPlates: preset.hasPlates,
+      cableAttachments: [...preset.cableAttachments],
+    });
+  };
+
+  const toggleItem = (kind: EquipmentKind) => {
+    if (gymSelection.mode !== 'custom' || !gymSelection.availableEquipment) return;
+    triggerHaptic(4);
+    onChangeGymSelection({
+      ...gymSelection,
+      availableEquipment: {
+        ...gymSelection.availableEquipment,
+        [kind]: !gymSelection.availableEquipment[kind],
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        {isRerun && existingGym ? (
+          <button
+            type="button"
+            aria-pressed={gymSelection.mode === 'keep-existing'}
+            onClick={() => {
+              triggerHaptic(6);
+              onChangeGymSelection({ mode: 'keep-existing' });
+            }}
+            className={`w-full text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
+              gymSelection.mode === 'keep-existing'
+                ? 'ring-1 ring-cobalt border-cobalt/60'
+                : 'hover:border-border-focus'
+            }`}
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-sm font-semibold text-foreground">
+                Keep current gym profile ({existingGym.name})
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Leave your active gym equipment setup unchanged.
+              </p>
+            </div>
+            <SelectionDot selected={gymSelection.mode === 'keep-existing'} />
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          aria-pressed={gymSelection.mode === 'all-equipment'}
+          onClick={() => {
+            triggerHaptic(6);
+            onChangeGymSelection({ mode: 'all-equipment' });
+          }}
+          className={`w-full text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-3 ${
+            gymSelection.mode === 'all-equipment'
+              ? 'ring-1 ring-cobalt border-cobalt/60'
+              : 'hover:border-border-focus'
+          }`}
+        >
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-sm font-semibold text-foreground">
+              All Equipment (Skip filter)
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Show every exercise in the library. You can set up a gym profile anytime in Exercises.
+            </p>
+          </div>
+          <SelectionDot selected={gymSelection.mode === 'all-equipment'} />
+        </button>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {Object.values(GYM_EQUIPMENT_PRESETS).map((preset) => {
+            const selected =
+              gymSelection.mode === 'custom' && gymSelection.presetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => selectPreset(preset.id)}
+                className={`text-left rounded-xl p-3.5 transition-colors surface-glass-card flex items-start justify-between gap-2 ${
+                  selected
+                    ? 'ring-1 ring-cobalt border-cobalt/60'
+                    : 'hover:border-border-focus'
+                }`}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-sm font-semibold text-foreground">{preset.label}</div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    {preset.description}
+                  </p>
+                </div>
+                <SelectionDot selected={selected} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {gymSelection.mode === 'custom' && gymSelection.availableEquipment ? (
+        <section className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-2">
+          <p className="text-xs font-semibold text-foreground">Fine-tune available equipment</p>
+          <div className="flex flex-wrap gap-1.5">
+            {ALL_GYM_EQUIPMENT_ITEMS.map((item) => {
+              const enabled = gymSelection.availableEquipment?.[item.kind] === true;
+              return (
+                <button
+                  key={item.kind}
+                  type="button"
+                  aria-pressed={enabled}
+                  onClick={() => toggleItem(item.kind)}
+                  className={`touch-target h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors ${
+                    enabled
+                      ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
+                      : 'bg-surface-elevated/40 border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export interface Step4Props {
   unitSystem: UnitSystem;
   weightUnit: WeightUnit;
@@ -449,6 +605,7 @@ export interface Step4Props {
   weeklyWorkoutGoal: number;
   starterProgramId: string | null;
   hasExistingRoutines: boolean;
+  gymPresetId?: string | null;
   onSelectStarterProgram: (programId: string | null) => void;
 }
 
@@ -459,6 +616,7 @@ export function OnboardingStep4({
   weeklyWorkoutGoal,
   starterProgramId,
   hasExistingRoutines,
+  gymPresetId,
   onSelectStarterProgram,
 }: Step4Props) {
   const { isLocalOnly } = useLocalOnlyConfig();
@@ -529,6 +687,11 @@ export function OnboardingStep4({
                     {program.routines.length}{' '}
                     {program.routines.length === 1 ? 'routine' : 'routines'}
                   </span>
+                  {gymPresetId === 'bodyweight-only' && program.id === 'calisthenics-levels' ? (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald/15 text-emerald">
+                      Matches your gym
+                    </span>
+                  ) : null}
                 </div>
                 <p className="text-xs text-muted-foreground">{program.tagline}</p>
                 <p className="text-[11px] text-muted-foreground/85">

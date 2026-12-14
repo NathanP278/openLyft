@@ -17,6 +17,7 @@ import {
   skipOnboarding,
   type BodyweightPrefillSource,
   type OnboardingDraftTouched,
+  type OnboardingGymSelection,
   type OnboardingStepNumber,
   type UnitSystem,
 } from '@/lib/onboarding/onboarding';
@@ -25,6 +26,7 @@ import {
   OnboardingStep2,
   OnboardingStep3,
   OnboardingStep4,
+  OnboardingStepGym,
 } from './onboarding-steps';
 import {
   DURATION_UI,
@@ -33,6 +35,7 @@ import {
   triggerHaptic,
 } from '@/lib/motion';
 import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
+import type { GymProfile } from '@/types/exercise';
 import type { GoalPresetId, UserSettings } from '@/types/settings';
 import type { OpenSuiteHints } from '@/types/suite';
 
@@ -55,6 +58,10 @@ const STEP_META: Record<
     subtitle: 'Set a realistic target and optionally log your starting bodyweight.',
   },
   4: {
+    title: 'Your gym equipment',
+    subtitle: 'Tell us what equipment you have so your exercise library stays relevant.',
+  },
+  5: {
     title: 'Pick a starter split',
     subtitle: 'Install a proven rotation in one tap or start completely blank.',
   },
@@ -89,6 +96,7 @@ interface InitialWizardState {
   bodyweightInput: string;
   bodyweightSource: BodyweightPrefillSource;
   prefillWeightKg: number | null;
+  gymSelection: OnboardingGymSelection;
   starterProgramId: string | null;
   sharedOpenCaloryHint: boolean;
   touched: OnboardingDraftTouched;
@@ -110,7 +118,11 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
       : hintUnits.weightUnit;
 
   const step: OnboardingStepNumber =
-    draft?.step === 1 || draft?.step === 2 || draft?.step === 3 || draft?.step === 4
+    draft?.step === 1 ||
+    draft?.step === 2 ||
+    draft?.step === 3 ||
+    draft?.step === 4 ||
+    draft?.step === 5
       ? draft.step
       : 1;
 
@@ -146,6 +158,7 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
     bodyweightInput,
     bodyweightSource,
     prefillWeightKg,
+    gymSelection: draft?.gymSelection ?? { mode: 'all-equipment' },
     starterProgramId: isRerun ? null : (draft?.starterProgramId ?? null),
     sharedOpenCaloryHint: Boolean(hints?.sharedOpenCalory && hintUnits.fromHints),
     touched,
@@ -154,6 +167,7 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
 
 interface HydrationSnapshot {
   existingSettings: UserSettings | undefined;
+  existingGym: GymProfile | null;
   routineCount: number;
   latestWeight: Awaited<ReturnType<typeof getLatestWeightLog>>;
   hints: OpenSuiteHints | null;
@@ -165,8 +179,12 @@ async function readOnboardingHydrationSnapshot(): Promise<HydrationSnapshot> {
     db.routines.count(),
     getLatestWeightLog(db),
   ]);
+  const existingGym = existingSettings?.activeGymId
+    ? ((await db.gymProfiles.get(existingSettings.activeGymId)) ?? null)
+    : null;
   return {
     existingSettings,
+    existingGym,
     routineCount,
     latestWeight,
     hints: getLastOpenSuiteHints(),
@@ -200,6 +218,8 @@ export function OnboardingWizard({
   const [prefillWeightKg, setPrefillWeightKg] = useState<number | null>(
     initial.prefillWeightKg,
   );
+  const [gymSelection, setGymSelection] = useState<OnboardingGymSelection>(initial.gymSelection);
+  const [existingGym, setExistingGym] = useState<GymProfile | null>(null);
   const [starterProgramId, setStarterProgramId] = useState<string | null>(
     initial.starterProgramId,
   );
@@ -215,6 +235,7 @@ export function OnboardingWizard({
   const userTouchedGoalRef = useRef(Boolean(initial.touched.goalPreset));
   const userTouchedWeeklyRef = useRef(Boolean(initial.touched.weeklyWorkoutGoal));
   const userTouchedWeightRef = useRef(Boolean(initial.touched.bodyweight));
+  const userTouchedGymRef = useRef(Boolean(initial.touched.gym));
   const userTouchedStarterRef = useRef(Boolean(initial.touched.starterProgram));
   const savingRef = useRef(false);
   const unitsRef = useRef({ unitSystem, weightUnit });
@@ -224,12 +245,16 @@ export function OnboardingWizard({
   }, [unitSystem, weightUnit]);
 
   const applyHydratedSnapshot = useCallback(
-    ({ existingSettings, routineCount, latestWeight, hints }: HydrationSnapshot) => {
+    ({ existingSettings, existingGym: hydratedGym, routineCount, latestWeight, hints }: HydrationSnapshot) => {
       const hintUnits = deriveUnitsFromHints(hints);
       const hasRoutines = routineCount > 0;
 
       setHasExistingRoutines(hasRoutines);
       setExistingGoalPreset(existingSettings?.goalPreset ?? null);
+      setExistingGym(hydratedGym);
+      if (!userTouchedGymRef.current && isRerun && hydratedGym) {
+        setGymSelection({ mode: 'keep-existing' });
+      }
       setSharedOpenCaloryHint(Boolean(hints?.sharedOpenCalory && hintUnits.fromHints));
 
       let effectiveWeightUnit = unitsRef.current.weightUnit;
@@ -500,6 +525,7 @@ export function OnboardingWizard({
         goalPreset,
         weeklyWorkoutGoal,
         bodyweightKg,
+        gymSelection,
         starterProgramId,
         isRerun,
       });
@@ -511,6 +537,7 @@ export function OnboardingWizard({
   }, [
     bodyweightInput,
     goalPreset,
+    gymSelection,
     isRerun,
     onClose,
     starterProgramId,
@@ -537,7 +564,7 @@ export function OnboardingWizard({
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             </span>
             <span className="text-xs font-mono font-medium text-muted-foreground">
-              Step {step} of 4
+              Step {step} of 5
             </span>
           </div>
 
@@ -551,8 +578,8 @@ export function OnboardingWizard({
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
-          {([1, 2, 3, 4] as const).map((segment) => (
+        <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+          {([1, 2, 3, 4, 5] as const).map((segment) => (
             <div
               key={segment}
               className={`h-1.5 rounded-full transition-colors ${
@@ -612,6 +639,18 @@ export function OnboardingWizard({
               />
             )}
             {step === 4 && (
+              <OnboardingStepGym
+                gymSelection={gymSelection}
+                existingGym={existingGym}
+                isRerun={isRerun}
+                onChangeGymSelection={(next) => {
+                  userTouchedGymRef.current = true;
+                  setGymSelection(next);
+                  setTouched((prev) => ({ ...prev, gym: true }));
+                }}
+              />
+            )}
+            {step === 5 && (
               <OnboardingStep4
                 unitSystem={unitSystem}
                 weightUnit={weightUnit}
@@ -619,6 +658,7 @@ export function OnboardingWizard({
                 weeklyWorkoutGoal={weeklyWorkoutGoal}
                 starterProgramId={starterProgramId}
                 hasExistingRoutines={hasExistingRoutines}
+                gymPresetId={gymSelection.mode === 'custom' ? gymSelection.presetId : null}
                 onSelectStarterProgram={handleSelectStarterProgram}
               />
             )}
@@ -644,13 +684,13 @@ export function OnboardingWizard({
           <span />
         )}
 
-        {step < 4 ? (
+        {step < 5 ? (
           <button
             type="button"
             disabled={isSaving}
             onClick={() => {
               triggerHaptic(8);
-              setStep((prev) => (prev < 4 ? ((prev + 1) as OnboardingStepNumber) : prev));
+              setStep((prev) => (prev < 5 ? ((prev + 1) as OnboardingStepNumber) : prev));
             }}
             className="touch-target inline-flex items-center gap-1.5 rounded-lg liquid-pill-primary h-10 px-5 text-sm font-semibold disabled:opacity-50"
           >

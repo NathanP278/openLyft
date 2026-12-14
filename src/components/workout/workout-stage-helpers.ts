@@ -261,8 +261,9 @@ export function resolveKeypadEquipmentProps(
     activeGym?.machineStacksKg?.[exerciseId] ??
     (meta?.equipment === 'dumbbell' ? activeGym?.dumbbellRackKg : undefined) ??
     undefined;
-  const barKg = equipmentMathEnabled
-    ? (cfg?.barKg ??
+  const barKg =
+    equipmentMathEnabled && activeGym?.hasPlates !== false
+      ? (cfg?.barKg ??
         (meta?.equipment === 'ez-bar'
           ? (activeGym?.barDefaultsKg.ezBar ?? 10)
           : meta?.equipment === 'trap-bar'

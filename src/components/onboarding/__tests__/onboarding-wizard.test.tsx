@@ -144,7 +144,7 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       render(<OnboardingWizardGate initialSyncDone forceAutoOpen />);
 
       await screen.findByTestId('onboarding-wizard');
-      expect(screen.getByText(/Step 1 of 4/i)).toBeInTheDocument();
+      expect(screen.getByText(/Step 1 of 5/i)).toBeInTheDocument();
 
       // Step 1 prefilled with Imperial (lb)
       const imperialBtn = screen.getByRole('button', { name: /Imperial/i });
@@ -160,12 +160,12 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       // Step 2: Select Strength / Powerlifting -> Continue
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Strength \/ Powerlifting/i }));
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       // Step 3: Displays "Prefilled from openCalory" hint pill + prefilled bodyweight (80 kg)
-      expect(await screen.findByText(/Step 3 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 3 of 5/i)).toBeInTheDocument();
       expect(screen.getByText(/Prefilled from openCalory/i)).toBeInTheDocument();
 
       const weightInput = screen.getByLabelText(/Bodyweight/i) as HTMLInputElement;
@@ -176,8 +176,13 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       fireEvent.change(weightInput, { target: { value: '81.5' } });
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-      // Step 4: Select Full Body 3-Day -> Start Lifting
-      expect(await screen.findByText(/Step 4 of 4/i)).toBeInTheDocument();
+      // Step 4: Pick Home Garage gym profile -> Continue
+      expect(await screen.findByText(/Step 4 of 5/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Home Garage/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      // Step 5: Select Full Body 3-Day -> Start Lifting
+      expect(await screen.findByText(/Step 5 of 5/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Full Body 3-Day/i }));
       fireEvent.click(screen.getByRole('button', { name: /^Start Lifting$/i }));
 
@@ -329,16 +334,19 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       await screen.findByTestId('onboarding-wizard');
 
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: /Strength \/ Powerlifting/i })
       ).toHaveAttribute('aria-pressed', 'true');
 
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-      expect(await screen.findByText(/Step 3 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 3 of 5/i)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-      expect(await screen.findByText(/Step 4 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 4 of 5/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      expect(await screen.findByText(/Step 5 of 5/i)).toBeInTheDocument();
 
       const keepRoutinesBtn = screen.getByRole('button', {
         name: /Keep my current routines/i,
@@ -496,7 +504,7 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       // Wizard must remain open so user can finish Steps 2-4
       expect(screen.getByTestId('onboarding-wizard')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
     });
 
     it('keeps wizard open during Settings re-run when switching Local-Only -> Standard without passphrase lock', async () => {
@@ -567,7 +575,7 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
 
       expect(screen.getByTestId('onboarding-wizard')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
     });
 
     it('preserves saved first-run draft edits across remount even when suiteHints and default userSettings exist', async () => {
@@ -589,12 +597,12 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       // Step 2: change default General -> Powerlifting
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Strength \/ Powerlifting/i }));
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       // Step 3: pick 6 days/week and enter 84.5 kg
-      expect(await screen.findByText(/Step 3 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 3 of 5/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /6 days per week/i }));
       fireEvent.change(screen.getByLabelText(/Bodyweight/i), {
         target: { value: '84.5' },
@@ -608,7 +616,7 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
 
       // Wait for async hydration to finish and verify draft edits were NOT clobbered
       await waitFor(() => {
-        expect(screen.getByText(/Step 3 of 4/i)).toBeInTheDocument();
+        expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /6 days per week/i })).toHaveAttribute(
           'aria-pressed',
           'true'
@@ -618,13 +626,13 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
 
       // Navigate back to verify Step 2 & Step 1 draft edits survived hydration too
       fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
-      expect(await screen.findByText(/Step 2 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 2 of 5/i)).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: /Strength \/ Powerlifting/i })
       ).toHaveAttribute('aria-pressed', 'true');
 
       fireEvent.click(screen.getByRole('button', { name: /^Back$/i }));
-      expect(await screen.findByText(/Step 1 of 4/i)).toBeInTheDocument();
+      expect(await screen.findByText(/Step 1 of 5/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Metric/i })).toHaveAttribute(
         'aria-pressed',
         'true'

@@ -13,6 +13,8 @@ import {
 import { installStarterProgram } from '@/lib/routines/starters';
 import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
 import { getTodayIsoDate, round2, type WeightUnit } from '@/lib/units';
+import { DEFAULT_KG_PLATE_PAIRS, DEFAULT_LB_PLATE_PAIRS } from '@/lib/training/plates';
+import type { EquipmentKind, GymProfile } from '@/types/exercise';
 import type { GoalPresetId, UserSettings } from '@/types/settings';
 import type { WeightLogEntry } from '@/types/suite';
 
@@ -20,14 +22,24 @@ export const ONBOARDING_DISMISSED_KEY = 'openlyft_onboarding_dismissed_v1';
 export const ONBOARDING_DRAFT_KEY = 'openlyft_onboarding_draft_v1';
 
 export type UnitSystem = UserSettings['unitSystem'];
-export type OnboardingStepNumber = 1 | 2 | 3 | 4;
+export type OnboardingStepNumber = 1 | 2 | 3 | 4 | 5;
 export type BodyweightPrefillSource = 'suite-hint' | 'weight-log' | 'user' | null;
+
+export interface OnboardingGymSelection {
+  mode: 'keep-existing' | 'all-equipment' | 'custom';
+  presetId?: string | null;
+  name?: string;
+  availableEquipment?: Partial<Record<EquipmentKind, boolean>>;
+  hasPlates?: boolean;
+  cableAttachments?: string[];
+}
 
 export interface OnboardingDraftTouched {
   units?: boolean;
   goalPreset?: boolean;
   weeklyWorkoutGoal?: boolean;
   bodyweight?: boolean;
+  gym?: boolean;
   starterProgram?: boolean;
 }
 
@@ -39,6 +51,7 @@ export interface OnboardingDraft {
   weeklyWorkoutGoal: number;
   bodyweightInput: string;
   bodyweightSource: BodyweightPrefillSource;
+  gymSelection?: OnboardingGymSelection;
   starterProgramId: string | null;
   touched?: OnboardingDraftTouched;
 }
@@ -49,6 +62,7 @@ export interface CompleteOnboardingInput {
   goalPreset: GoalPresetId;
   weeklyWorkoutGoal: number;
   bodyweightKg?: number | null;
+  gymSelection?: OnboardingGymSelection | null;
   starterProgramId?: string | null;
   isRerun?: boolean;
 }
@@ -208,6 +222,33 @@ export async function completeOnboarding(
   const now = Date.now();
   const nextUpdatedAt = Math.max(now, (existing?.updatedAt ?? 0) + 1);
 
+  let nextActiveGymId = base.activeGymId;
+  if (input.gymSelection?.mode === 'all-equipment') {
+    nextActiveGymId = null;
+  } else if (input.gymSelection?.mode === 'custom' && input.gymSelection.availableEquipment) {
+    const gymNow = Date.now();
+    const plateUnit = input.weightUnit;
+    const gymProfile: GymProfile = {
+      id: generateId('gym'),
+      name: (input.gymSelection.name?.trim() || 'My Gym'),
+      plateUnit,
+      platePairs: plateUnit === 'lb' ? { ...DEFAULT_LB_PLATE_PAIRS } : { ...DEFAULT_KG_PLATE_PAIRS },
+      barDefaultsKg: {
+        barbell: plateUnit === 'lb' ? 20.41 : 20,
+        ezBar: plateUnit === 'lb' ? 11.34 : 10,
+        trapBar: plateUnit === 'lb' ? 24.95 : 25,
+        smith: plateUnit === 'lb' ? 15.88 : 15,
+      },
+      availableEquipment: { ...input.gymSelection.availableEquipment },
+      hasPlates: input.gymSelection.hasPlates !== false,
+      cableAttachments: input.gymSelection.cableAttachments ?? [],
+      createdAt: gymNow,
+      updatedAt: gymNow,
+    };
+    await db.gymProfiles.put(gymProfile);
+    nextActiveGymId = gymProfile.id;
+  }
+
   const nextSettings: UserSettings = {
     ...base,
     id: 'active',
@@ -216,6 +257,7 @@ export async function completeOnboarding(
     goalPreset: input.goalPreset,
     effortScale: nextEffortScale,
     modules: nextModules,
+    activeGymId: nextActiveGymId,
     weeklyWorkoutGoal: weeklyGoal,
     onboardingCompleted: true,
     updatedAt: nextUpdatedAt,

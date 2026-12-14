@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { formatEquipment } from '@/lib/exercises/format';
@@ -340,6 +341,7 @@ function StartWorkoutSheetInner({
   const dialogRef = useDialogA11y(true, onClose, { suspended: Boolean(conflict) });
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const gymProfiles = useLiveQuery(() => db.gymProfiles.toArray(), [], []);
   const workouts = useLiveQuery(
     async () => (await db.workouts.toArray()).sort((a, b) => b.finishedAt - a.finishedAt),
     [],
@@ -354,6 +356,7 @@ function StartWorkoutSheetInner({
   const [selectedExercises, setSelectedExercises] = useState<CatalogExercise[]>([]);
   const [query, setQuery] = useState('');
   const [includeSecondary, setIncludeSecondary] = useState(false);
+  const [showAllOutsideGym, setShowAllOutsideGym] = useState(false);
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
 
   useEffect(() => {
@@ -401,15 +404,24 @@ function StartWorkoutSheetInner({
       (ex) => ex.primaryMuscle === slug || ex.secondaryMuscles.includes(slug),
     ).length;
 
+  const activeGym = useMemo(
+    () => (gymProfiles ?? []).find((g) => g.id === settings?.activeGymId) ?? null,
+    [gymProfiles, settings?.activeGymId],
+  );
+  const gymFilterEligible = hasConfiguredGymEquipment(activeGym);
+  const applyGymFilter = gymFilterEligible && !showAllOutsideGym;
+
   const muscleExercises = useMemo(() => {
     if (!activeMuscle) return [];
-    const pool = combinedCatalog.filter((ex) =>
-      includeSecondary
+    const pool = combinedCatalog.filter((ex) => {
+      const muscleMatch = includeSecondary
         ? ex.primaryMuscle === activeMuscle || ex.secondaryMuscles.includes(activeMuscle)
-        : ex.primaryMuscle === activeMuscle,
-    );
+        : ex.primaryMuscle === activeMuscle;
+      if (!muscleMatch) return false;
+      return applyGymFilter ? isExerciseAvailableInGym(ex, activeGym) : true;
+    });
     return filterAndRankExercises(pool, query, { favIds, usedIds }).slice(0, 120);
-  }, [combinedCatalog, activeMuscle, includeSecondary, query, favIds, usedIds]);
+  }, [combinedCatalog, activeMuscle, includeSecondary, applyGymFilter, activeGym, query, favIds, usedIds]);
 
   const toggleMuscle = (slug: MuscleSlug) => {
     triggerHaptic(6);
@@ -671,19 +683,30 @@ function StartWorkoutSheetInner({
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  aria-pressed={includeSecondary}
-                  onClick={() => setIncludeSecondary((v) => !v)}
-                  className={`touch-target h-9 px-3 rounded-lg text-xs font-medium border transition-colors ${
-                    includeSecondary
-                      ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
-                      : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  Include secondary
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={includeSecondary}
+                    onClick={() => setIncludeSecondary((v) => !v)}
+                    className={`touch-target h-9 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                      includeSecondary
+                        ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
+                        : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Include secondary
+                  </button>
+                  {gymFilterEligible && activeGym ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllOutsideGym((v) => !v)}
+                      className="touch-target h-9 px-2.5 rounded-lg text-[11px] font-medium bg-surface-sub border border-border text-cobalt hover:border-border-focus"
+                    >
+                      {applyGymFilter ? `${activeGym.name} · Show all` : `Filter: ${activeGym.name}`}
+                    </button>
+                  ) : null}
+                </div>
 
                 <button
                   type="button"
