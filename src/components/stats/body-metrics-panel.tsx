@@ -344,87 +344,318 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
   const span = Math.max(0.5, maxW - minW);
   const weightCoords = chronWeights.map((entry, idx) => ({
     id: entry.id,
-    x: chronWeights.length === 1 ? 150 : (idx / (chronWeights.length - 1)) * 280 + 10,
-    y: chronWeights.length === 1 ? 38 : 66 - ((entry.weightKg - minW) / span) * 52,
+    x: chronWeights.length === 1 ? 290 : 54 + (idx / (chronWeights.length - 1)) * 468,
+    y: chronWeights.length === 1 ? 60 : 102 - ((entry.weightKg - minW) / span) * 78,
   }));
   const trendPoints = weightCoords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const latestWeightEntry = weightLogs[0] ?? null;
+  const oldestWeightEntry = chronWeights.length > 1 ? chronWeights[0] : null;
+  const weightDeltaKg =
+    latestWeightEntry && oldestWeightEntry
+      ? round2(latestWeightEntry.weightKg - oldestWeightEntry.weightKg)
+      : null;
 
   return (
     <div className="space-y-5">
-      <section className="surface-glass-card rounded-xl p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Scale className="w-4 h-4 text-cobalt" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-foreground">Bodyweight</h2>
-        </div>
-
-        <form onSubmit={handleLogWeight} className="flex flex-wrap items-end gap-2.5">
-          <label className="space-y-1">
-            <span className="text-[11px] font-medium text-muted-foreground block">
-              Weight ({unit})
-            </span>
-            <input
-              type="number"
-              step="0.1"
-              min="20"
-              required
-              placeholder={`e.g. ${unit === 'lb' ? '175' : '79.5'}`}
-              value={weightInput}
-              onChange={(e) => setWeightInput(e.target.value)}
-              className="liquid-input-well w-32 px-3 py-2 rounded-lg text-sm tabular-nums text-foreground"
-            />
-          </label>
-          <label className="flex-1 min-w-[140px] space-y-1">
-            <span className="text-[11px] font-medium text-muted-foreground block">Note</span>
-            <input
-              type="text"
-              placeholder="Optional note (e.g. morning fasted)"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
-            />
-          </label>
-          <button
-            type="submit"
-            className="touch-target h-10 px-4 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Log</span>
-          </button>
-        </form>
-
-        {chronWeights.length > 0 ? (
-          <svg viewBox="0 0 300 76" className="w-full h-20" role="img" aria-label="Bodyweight trend">
-            {weightCoords.length > 1 ? (
-              <polyline
-                fill="none"
-                stroke="var(--accent-cobalt, #6c8eff)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={trendPoints}
-              />
-            ) : null}
-            {weightCoords.map((pt) => (
-              <circle key={pt.id} cx={pt.x} cy={pt.y} r={3.5} fill="var(--accent-cobalt, #6c8eff)" />
-            ))}
-          </svg>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Log your first weigh-in above to track your bodyweight trend over time.
-          </p>
-        )}
-
-        <div className="divide-y divide-border/40 text-xs">
-          {(weightLogs ?? []).slice(0, 5).map((entry) => (
-            <div key={entry.id} className="py-2 flex items-center justify-between tabular-nums">
-              <span className="text-muted-foreground">{entry.date}</span>
-              <span className="font-semibold text-foreground">
-                {formatWeight(entry.weightKg, unit)}
-              </span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <section className="lg:col-span-7 surface-glass-card rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Scale className="w-4 h-4 text-cobalt" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-foreground">Bodyweight</h2>
+              </div>
+              {latestWeightEntry ? (
+                <div className="flex items-baseline gap-2 tabular-nums">
+                  <span className="text-lg font-bold text-foreground">
+                    {formatWeight(latestWeightEntry.weightKg, unit)}
+                  </span>
+                  {weightDeltaKg !== null && weightDeltaKg !== 0 ? (
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {weightDeltaKg > 0 ? '+' : ''}
+                      {formatWeight(weightDeltaKg, unit)}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-          ))}
-        </div>
-      </section>
+
+            <form onSubmit={handleLogWeight} className="flex flex-wrap items-end gap-2.5">
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground block">
+                  Weight ({unit})
+                </span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="20"
+                  required
+                  placeholder={`e.g. ${unit === 'lb' ? '175' : '79.5'}`}
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value)}
+                  className="liquid-input-well w-28 sm:w-32 px-3 py-2 rounded-lg text-sm tabular-nums text-foreground"
+                />
+              </label>
+              <label className="flex-1 min-w-[140px] space-y-1">
+                <span className="text-[11px] font-medium text-muted-foreground block">Note</span>
+                <input
+                  type="text"
+                  placeholder="Optional note (e.g. morning fasted)"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  className="liquid-input-well w-full px-3 py-2 rounded-lg text-sm text-foreground"
+                />
+              </label>
+              <button
+                type="submit"
+                className="touch-target h-10 px-4 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Log</span>
+              </button>
+            </form>
+
+            {chronWeights.length > 0 ? (
+              <svg viewBox="0 0 540 124" className="w-full h-32" role="img" aria-label="Bodyweight trend">
+                {(maxW === minW
+                  ? [
+                      { y: 24, label: '' },
+                      { y: 63, label: formatWeight(maxW, unit) },
+                      { y: 102, label: '' },
+                    ]
+                  : [
+                      { y: 24, label: formatWeight(maxW, unit) },
+                      { y: 63, label: formatWeight((maxW + minW) / 2, unit) },
+                      { y: 102, label: formatWeight(minW, unit) },
+                    ]
+                ).map((tick) => (
+                  <g key={tick.y}>
+                    <line
+                      x1="48"
+                      y1={tick.y}
+                      x2="528"
+                      y2={tick.y}
+                      stroke="currentColor"
+                      className="text-border"
+                      strokeWidth="1"
+                      strokeDasharray={tick.y < 102 ? '3 3' : undefined}
+                    />
+                    {tick.label ? (
+                      <text
+                        x="42"
+                        y={tick.y + 4}
+                        textAnchor="end"
+                        fill="currentColor"
+                        className="text-[11px] fill-muted-foreground tabular-nums"
+                      >
+                        {tick.label}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+                {weightCoords.length > 1 ? (
+                  <polyline
+                    fill="none"
+                    stroke="var(--accent-cobalt, #6c8eff)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={trendPoints}
+                  />
+                ) : null}
+                {weightCoords.map((pt) => (
+                  <circle key={pt.id} cx={pt.x} cy={pt.y} r={4} fill="var(--accent-cobalt, #6c8eff)" />
+                ))}
+              </svg>
+            ) : (
+              <p className="text-xs text-muted-foreground py-4">
+                Log your first weigh-in above to track your bodyweight trend over time.
+              </p>
+            )}
+          </div>
+
+          {(weightLogs ?? []).length > 0 ? (
+            <div className="divide-y divide-border/50 border-t border-border/60 pt-1 text-xs">
+              {(weightLogs ?? []).slice(0, 5).map((entry) => (
+                <div key={entry.id} className="py-2 flex items-center justify-between gap-3 tabular-nums">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-muted-foreground shrink-0">{entry.date}</span>
+                    {entry.note ? (
+                      <span className="text-muted-foreground/80 truncate">· {entry.note}</span>
+                    ) : null}
+                  </div>
+                  <span className="font-semibold text-foreground shrink-0">
+                    {formatWeight(entry.weightKg, unit)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+
+        {/* Local-Only Progress Photos — paired beside Bodyweight on desktop */}
+        <section className="lg:col-span-5 surface-glass-card rounded-xl p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-cobalt" aria-hidden="true" />
+                <span>Progress Photos</span>
+              </h2>
+              <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-emerald shrink-0" aria-hidden="true" />
+                <span>100% local WebP storage — excluded from cloud sync and backups.</span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {filteredPhotos.length >= 2 ? (
+                <button
+                  type="button"
+                  aria-pressed={compareOpen}
+                  onClick={() => setCompareOpen((v) => !v)}
+                  className={`touch-target h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
+                    compareOpen ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
+                  }`}
+                >
+                  <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Compare Side-by-Side</span>
+                </button>
+              ) : null}
+
+              <label className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{photoBusy ? 'Saving…' : 'Add Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handlePhotoUpload(e)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Progress photo pose"
+            className="inline-flex self-start rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
+          >
+            {POSES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={poseFilter === p.id}
+                onClick={() => {
+                  setPoseFilter(p.id);
+                  setCompareOpen(false);
+                }}
+                className={`touch-target h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                  poseFilter === p.id ? 'bg-surface-elevated text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {photoError ? <p className="text-xs text-coral">{photoError}</p> : null}
+
+          {compareOpen && effectiveBeforePhoto && effectiveAfterPhoto ? (
+            <div
+              data-testid="progress-photo-compare"
+              className="grid grid-cols-2 gap-3 rounded-xl bg-surface-sub border border-border p-3"
+            >
+              <div className="space-y-2">
+                <label className="block space-y-1 text-xs">
+                  <span className="text-muted-foreground">Before photo</span>
+                  <select
+                    aria-label="Before photo"
+                    value={effectiveBeforePhoto.id}
+                    onChange={(e) => setBeforePhotoId(e.target.value)}
+                    className="liquid-input-well w-full rounded-xl px-2.5 py-1.5 text-xs text-foreground tabular-nums"
+                  >
+                    {filteredPhotos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {photoOptionLabels.get(p.id) ?? p.date}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <LocalPhotoImg
+                  blob={effectiveBeforePhoto.blob}
+                  alt={`Before ${poseFilter} progress photo (${effectiveBeforePhoto.date})`}
+                  className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block space-y-1 text-xs">
+                  <span className="text-muted-foreground">After photo</span>
+                  <select
+                    aria-label="After photo"
+                    value={effectiveAfterPhoto.id}
+                    onChange={(e) => setAfterPhotoId(e.target.value)}
+                    className="liquid-input-well w-full rounded-xl px-2.5 py-1.5 text-xs text-foreground tabular-nums"
+                  >
+                    {filteredPhotos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {photoOptionLabels.get(p.id) ?? p.date}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <LocalPhotoImg
+                  blob={effectiveAfterPhoto.blob}
+                  alt={`After ${poseFilter} progress photo (${effectiveAfterPhoto.date})`}
+                  className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {filteredPhotos.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-border bg-surface-sub/40 px-4 py-8 text-center">
+              <p className="text-xs text-muted-foreground max-w-[240px]">
+                No {poseFilter} progress photos saved yet. Photos stay strictly on this device.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5">
+              {filteredPhotos.map((photo) => (
+                <div
+                  key={photo.id}
+                  data-testid="progress-photo-card"
+                  className="rounded-xl overflow-hidden border border-border bg-surface-sub"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLightboxPhoto(photo)}
+                    aria-label={`View ${photo.pose} photo from ${photo.date}`}
+                    className="block w-full text-left rounded-t-xl"
+                  >
+                    <LocalPhotoImg
+                      blob={photo.blob}
+                      alt={`${photo.pose} progress photo (${photo.date})`}
+                      className="w-full aspect-[3/4] object-cover"
+                    />
+                  </button>
+                  <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="text-muted-foreground">{photo.date}</span>
+                    <button
+                      type="button"
+                      aria-label={`Delete photo from ${photo.date}`}
+                      onClick={() => void handleDeletePhoto(photo)}
+                      className="text-coral hover:opacity-80"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Opt-In 14-Point Tape Measurements */}
       <section className="surface-glass-card rounded-xl p-5 space-y-4">
@@ -435,7 +666,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
           className="w-full flex items-center justify-between gap-2 text-left"
         >
           <div className="flex items-center gap-2">
-            <Ruler className="w-4 h-4 text-cobalt" aria-hidden="true" />
+            <Ruler className="w-4 h-4 text-cobalt shrink-0" aria-hidden="true" />
             <div>
               <h2 className="text-sm font-semibold text-foreground">14-Point Tape Measurements</h2>
               <p className="text-xs text-muted-foreground">
@@ -451,8 +682,8 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
         </button>
 
         {tapeOpen ? (
-          <form onSubmit={handleSaveMeasurements} className="space-y-3 pt-1">
-            <div className="flex items-center justify-between gap-2 text-xs">
+          <form onSubmit={handleSaveMeasurements} className="space-y-3 pt-1 border-t border-border">
+            <div className="flex items-center justify-between gap-2 text-xs pt-2">
               <span className="text-muted-foreground">Tape unit</span>
               <div role="group" aria-label="Tape measurement unit" className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5">
                 {(['cm', 'in'] as const).map((u) => (
@@ -471,7 +702,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
               {MEASUREMENT_POINTS.map((pt) => (
                 <label key={pt.key} className="space-y-1">
                   <span className="text-[11px] font-medium text-muted-foreground block">
@@ -502,7 +733,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
         ) : null}
 
         {measurements.length > 0 ? (
-          <div className="divide-y divide-border/40 text-xs tabular-nums">
+          <div className="divide-y divide-border/40 border-t border-border/60 pt-1 text-xs tabular-nums">
             {measurements.slice(0, 5).map((m) => {
               const parts = extractMeasurementParts(m, tapeUnit);
               const isExpanded = expandedMeasId === m.id;
@@ -533,172 +764,7 @@ export function BodyMetricsPanel({ unit }: BodyMetricsPanelProps) {
               );
             })}
           </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Expand above to log any combination of the 14 body measurement points.
-          </p>
-        )}
-      </section>
-
-      {/* Local-Only Progress Photos */}
-      <section className="surface-glass-card rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <Camera className="w-4 h-4 text-cobalt" aria-hidden="true" />
-              <span>Progress Photos</span>
-            </h2>
-            <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-              <Lock className="w-3 h-3 text-emerald shrink-0" aria-hidden="true" />
-              <span>100% local WebP storage — excluded from cloud sync and backups.</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {filteredPhotos.length >= 2 ? (
-              <button
-                type="button"
-                aria-pressed={compareOpen}
-                onClick={() => setCompareOpen((v) => !v)}
-                className={`touch-target h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
-                  compareOpen ? 'liquid-pill-primary' : 'liquid-pill-glass text-foreground'
-                }`}
-              >
-                <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Compare Side-by-Side</span>
-              </button>
-            ) : null}
-
-            <label className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-cobalt">
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{photoBusy ? 'Saving…' : 'Add Photo'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handlePhotoUpload(e)}
-                className="sr-only"
-              />
-            </label>
-          </div>
-        </div>
-
-        <div
-          role="group"
-          aria-label="Progress photo pose"
-          className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5"
-        >
-          {POSES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={poseFilter === p.id}
-              onClick={() => {
-                setPoseFilter(p.id);
-                setCompareOpen(false);
-              }}
-              className={`touch-target h-8 px-3 rounded-md text-xs font-medium transition-colors ${
-                poseFilter === p.id ? 'bg-surface-elevated text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        {photoError ? <p className="text-xs text-coral">{photoError}</p> : null}
-
-        {compareOpen && effectiveBeforePhoto && effectiveAfterPhoto ? (
-          <div
-            data-testid="progress-photo-compare"
-            className="grid grid-cols-2 gap-3 rounded-xl bg-surface-sub border border-border p-3"
-          >
-            <div className="space-y-2">
-              <label className="block space-y-1 text-xs">
-                <span className="text-muted-foreground">Before photo</span>
-                <select
-                  aria-label="Before photo"
-                  value={effectiveBeforePhoto.id}
-                  onChange={(e) => setBeforePhotoId(e.target.value)}
-                  className="liquid-input-well w-full rounded-xl px-2.5 py-1.5 text-xs text-foreground tabular-nums"
-                >
-                  {filteredPhotos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {photoOptionLabels.get(p.id) ?? p.date}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <LocalPhotoImg
-                blob={effectiveBeforePhoto.blob}
-                alt={`Before ${poseFilter} progress photo (${effectiveBeforePhoto.date})`}
-                className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="block space-y-1 text-xs">
-                <span className="text-muted-foreground">After photo</span>
-                <select
-                  aria-label="After photo"
-                  value={effectiveAfterPhoto.id}
-                  onChange={(e) => setAfterPhotoId(e.target.value)}
-                  className="liquid-input-well w-full rounded-xl px-2.5 py-1.5 text-xs text-foreground tabular-nums"
-                >
-                  {filteredPhotos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {photoOptionLabels.get(p.id) ?? p.date}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <LocalPhotoImg
-                blob={effectiveAfterPhoto.blob}
-                alt={`After ${poseFilter} progress photo (${effectiveAfterPhoto.date})`}
-                className="w-full aspect-[3/4] object-cover rounded-xl bg-surface-sub"
-              />
-            </div>
-          </div>
         ) : null}
-
-        {filteredPhotos.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            No {poseFilter} progress photos saved yet. Photos stay strictly on this device.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-            {filteredPhotos.map((photo) => (
-              <div
-                key={photo.id}
-                data-testid="progress-photo-card"
-                className="rounded-xl overflow-hidden border border-border bg-surface-sub"
-              >
-                <button
-                  type="button"
-                  onClick={() => setLightboxPhoto(photo)}
-                  aria-label={`View ${photo.pose} photo from ${photo.date}`}
-                  className="block w-full text-left rounded-t-xl"
-                >
-                  <LocalPhotoImg
-                    blob={photo.blob}
-                    alt={`${photo.pose} progress photo (${photo.date})`}
-                    className="w-full aspect-[3/4] object-cover"
-                  />
-                </button>
-                <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] tabular-nums">
-                  <span className="text-muted-foreground">{photo.date}</span>
-                  <button
-                    type="button"
-                    aria-label={`Delete photo from ${photo.date}`}
-                    onClick={() => void handleDeletePhoto(photo)}
-                    className="text-coral hover:opacity-80"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       <PhotoLightbox photo={lightboxPhoto} onClose={() => setLightboxPhoto(null)} />
