@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCalendarDays,
+  buildContributionMatrix,
+  computeDayIntensityLevel,
   computeWeeklyStreak,
   getIsoWeekKey,
+  getQuarterDateRange,
 } from '@/lib/analytics/streaks';
 import type { RestDayEntry, WorkoutSession } from '@/types/workout';
 
-function makeSession(id: string, date: string): WorkoutSession {
+function makeSession(id: string, date: string, workingSetCount = 1): WorkoutSession {
   const [y, m, d] = date.split('-').map(Number);
   const ms = new Date(y, m - 1, d, 10, 0, 0).getTime();
   return {
@@ -22,7 +25,14 @@ function makeSession(id: string, date: string): WorkoutSession {
         id: `ex_${id}`,
         exerciseId: 'barbell-bench-press',
         nameSnapshot: 'Barbell Bench Press',
-        sets: [{ id: `s_${id}`, phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+        sets: Array.from({ length: workingSetCount }, (_, idx) => ({
+          id: `s_${id}_${idx}`,
+          phase: 'work' as const,
+          type: 'normal' as const,
+          weightKg: 80,
+          reps: 8,
+          done: true,
+        })),
       },
     ],
     createdAt: ms,
@@ -92,5 +102,70 @@ describe('ISO weekly streaks & calendar grid builder', () => {
     const stats = computeWeeklyStreak(sessions, restDays, '2026-12-12');
     expect(stats.activeWeeklyStreak).toBe(1);
     expect(stats.restDaysCount).toBe(1);
+  });
+
+  it('computeDayIntensityLevel maps working sets to 0..4 accurately', () => {
+    expect(computeDayIntensityLevel(0, 0)).toBe(0);
+    expect(computeDayIntensityLevel(0, 1)).toBe(1); // workout logged with 0 working sets still shows level 1
+    expect(computeDayIntensityLevel(4, 1)).toBe(1);
+    expect(computeDayIntensityLevel(6, 1)).toBe(1);
+    expect(computeDayIntensityLevel(7, 1)).toBe(2);
+    expect(computeDayIntensityLevel(14, 1)).toBe(2);
+    expect(computeDayIntensityLevel(15, 1)).toBe(3);
+    expect(computeDayIntensityLevel(22, 1)).toBe(3);
+    expect(computeDayIntensityLevel(23, 1)).toBe(4);
+    expect(computeDayIntensityLevel(30, 2)).toBe(4);
+  });
+
+  it('buildContributionMatrix aligns Q4 2026, full year 2026, and leap year 2024 on Mon-Sun columns with accurate summary & intensity', () => {
+    const q4 = getQuarterDateRange(2026, 4);
+    expect(q4).toEqual({
+      startDateIso: '2026-10-01',
+      endDateIso: '2026-12-31',
+      label: 'Q4 2026 (Oct – Dec)',
+    });
+
+    const sessions = [
+      makeSession('w_outside', '2026-09-29', 10), // Monday padding week, out of range!
+      makeSession('w_q4_1', '2026-10-05', 16), // Level 3
+      makeSession('w_q4_2', '2026-12-14', 24), // Level 4
+    ];
+    const restDays: RestDayEntry[] = [
+      { date: '2026-10-05', updatedAt: 1 }, // Same day as workout -> workout takes precedence
+      { date: '2026-10-06', updatedAt: 2 }, // Pure rest day
+    ];
+
+    const matrix = buildContributionMatrix(q4.startDateIso, q4.endDateIso, sessions, restDays, '2026-12-14');
+    expect(matrix.weeks.every((col) => col.length === 7)).toBe(true);
+    expect(matrix.weeks.length).toBeGreaterThanOrEqual(13);
+    // First column starts on Monday (2026-09-28 because Oct 1 2026 is Thursday)
+    expect(matrix.weeks[0][0].dateIso).toBe('2026-09-28');
+    expect(matrix.weeks[0][0].inRange).toBe(false);
+    // Out-of-range session on 2026-09-29 must NOT count in Q4 summary
+    expect(matrix.summary).toEqual({
+      activeDays: 2,
+      totalWorkouts: 2,
+      totalWorkingSets: 40,
+    });
+    expect(matrix.monthLabels.map((m) => m.label)).toEqual(['Oct', 'Nov', 'Dec']);
+
+    const oct5 = matrix.weeks.flat().find((c) => c.dateIso === '2026-10-05');
+    expect(oct5?.intensity).toBe(3);
+    expect(oct5?.workingSets).toBe(16);
+    expect(oct5?.workoutCount).toBe(1);
+
+    const dec14 = matrix.weeks.flat().find((c) => c.dateIso === '2026-12-14');
+    expect(dec14?.intensity).toBe(4);
+    expect(dec14?.isToday).toBe(true);
+
+    // Month calendar days also include workingSets & intensity
+    const decCells = buildCalendarDays(2026, 11, sessions, restDays, '2026-12-14');
+    expect(decCells.find((c) => c.dateIso === '2026-12-14')?.intensity).toBe(4);
+    expect(decCells.find((c) => c.dateIso === '2026-12-14')?.workingSets).toBe(24);
+
+    // Leap year check (2024 = 366 days)
+    const leap = buildContributionMatrix('2024-01-01', '2024-12-31', [], [], '2024-06-01');
+    expect(leap.weeks.flat().filter((c) => c.inRange)).toHaveLength(366);
+    expect(leap.monthLabels).toHaveLength(12);
   });
 });

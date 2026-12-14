@@ -1,6 +1,8 @@
+import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import type { RestDayEntry, WorkoutSession } from '@/types/workout';
 
-export type CalendarZoom = 'month' | 'year' | 'multi-year';
+export type CalendarZoom = 'month' | 'quarter' | 'year';
+export type HeatmapIntensity = 0 | 1 | 2 | 3 | 4;
 
 export interface WeeklyStreakStats {
   activeWeeklyStreak: number;
@@ -14,9 +16,74 @@ export interface CalendarDayCell {
   dayOfMonth: number;
   inMonth: boolean;
   workoutCount: number;
+  workingSets: number;
+  intensity: HeatmapIntensity;
   sessions: WorkoutSession[];
   isRestDay: boolean;
   isToday: boolean;
+}
+
+export interface ContributionCell {
+  dateIso: string;
+  inRange: boolean;
+  isToday: boolean;
+  isFuture: boolean;
+  workoutCount: number;
+  workingSets: number;
+  volumeKg: number;
+  isRestDay: boolean;
+  intensity: HeatmapIntensity;
+}
+
+export interface ContributionMatrix {
+  weeks: ContributionCell[][];
+  monthLabels: Array<{ weekIndex: number; label: string }>;
+  summary: {
+    activeDays: number;
+    totalWorkouts: number;
+    totalWorkingSets: number;
+  };
+}
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+export function computeDayIntensityLevel(
+  workingSets: number,
+  workoutCount: number,
+): HeatmapIntensity {
+  if (workoutCount <= 0) return 0;
+  if (workingSets <= 6) return 1;
+  if (workingSets <= 14) return 2;
+  if (workingSets <= 22) return 3;
+  return 4;
+}
+
+export function getQuarterDateRange(
+  year: number,
+  quarter: 1 | 2 | 3 | 4,
+): { startDateIso: string; endDateIso: string; label: string } {
+  const startMonthIndex = (quarter - 1) * 3;
+  const endMonthIndex = startMonthIndex + 2;
+  const start = new Date(Date.UTC(year, startMonthIndex, 1));
+  const end = new Date(Date.UTC(year, endMonthIndex + 1, 0));
+  return {
+    startDateIso: formatUtcIso(start),
+    endDateIso: formatUtcIso(end),
+    label: `Q${quarter} ${year} (${SHORT_MONTHS[startMonthIndex]} – ${SHORT_MONTHS[endMonthIndex]})`,
+  };
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -142,11 +209,14 @@ export function buildCalendarDays(
     const d = new Date(Date.UTC(year, monthIndex, 1 - startOffset + i));
     const dateIso = formatUtcIso(d);
     const daySessions = sessionsByDate.get(dateIso) ?? [];
+    const workingSets = daySessions.reduce((sum, s) => sum + countWorkingSets(s), 0);
     cells.push({
       dateIso,
       dayOfMonth: d.getUTCDate(),
       inMonth: d.getUTCMonth() === monthIndex && d.getUTCFullYear() === year,
       workoutCount: daySessions.length,
+      workingSets,
+      intensity: computeDayIntensityLevel(workingSets, daySessions.length),
       sessions: daySessions,
       isRestDay: restSet.has(dateIso),
       isToday: Boolean(referenceDateIso && dateIso === referenceDateIso),
@@ -154,4 +224,88 @@ export function buildCalendarDays(
   }
 
   return cells;
+}
+
+export function buildContributionMatrix(
+  startDateIso: string,
+  endDateIso: string,
+  sessions: WorkoutSession[],
+  restDays: RestDayEntry[],
+  referenceDateIso?: string,
+): ContributionMatrix {
+  const sessionsByDate = new Map<string, WorkoutSession[]>();
+  for (const s of sessions) {
+    if (!s.date) continue;
+    const list = sessionsByDate.get(s.date) ?? [];
+    list.push(s);
+    sessionsByDate.set(s.date, list);
+  }
+  const restSet = new Set(restDays.map((r) => r.date));
+
+  const startDate = parseIsoUtc(startDateIso);
+  const endDate = parseIsoUtc(endDateIso);
+  const startIsoDay = (startDate.getUTCDay() + 6) % 7; // Monday = 0
+  const endIsoDay = (endDate.getUTCDay() + 6) % 7;
+  const gridStartMs = startDate.getTime() - startIsoDay * MS_PER_DAY;
+  const gridEndMs = endDate.getTime() + (6 - endIsoDay) * MS_PER_DAY;
+
+  const weeks: ContributionCell[][] = [];
+  const monthLabels: Array<{ weekIndex: number; label: string }> = [];
+  const seenMonthKeys = new Set<string>();
+
+  let activeDays = 0;
+  let totalWorkouts = 0;
+  let totalWorkingSets = 0;
+
+  let weekIndex = 0;
+  for (let weekMs = gridStartMs; weekMs <= gridEndMs; weekMs += MS_PER_WEEK) {
+    const column: ContributionCell[] = [];
+    for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      const d = new Date(weekMs + dayOffset * MS_PER_DAY);
+      const dateIso = formatUtcIso(d);
+      const inRange = dateIso >= startDateIso && dateIso <= endDateIso;
+      const daySessions = inRange ? (sessionsByDate.get(dateIso) ?? []) : [];
+      const workoutCount = daySessions.length;
+      const workingSets = daySessions.reduce((sum, s) => sum + countWorkingSets(s), 0);
+      const volumeKg = daySessions.reduce((sum, s) => sum + computeWorkingVolumeKg(s), 0);
+      const intensity = computeDayIntensityLevel(workingSets, workoutCount);
+
+      if (inRange) {
+        if (workoutCount > 0) {
+          activeDays += 1;
+          totalWorkouts += workoutCount;
+          totalWorkingSets += workingSets;
+        }
+        const monthKey = `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
+        if (!seenMonthKeys.has(monthKey)) {
+          seenMonthKeys.add(monthKey);
+          monthLabels.push({ weekIndex, label: SHORT_MONTHS[d.getUTCMonth()] });
+        }
+      }
+
+      column.push({
+        dateIso,
+        inRange,
+        isToday: Boolean(referenceDateIso && dateIso === referenceDateIso),
+        isFuture: Boolean(referenceDateIso && dateIso > referenceDateIso),
+        workoutCount,
+        workingSets,
+        volumeKg: Math.round(volumeKg * 100) / 100,
+        isRestDay: inRange && restSet.has(dateIso),
+        intensity,
+      });
+    }
+    weeks.push(column);
+    weekIndex += 1;
+  }
+
+  return {
+    weeks,
+    monthLabels,
+    summary: {
+      activeDays,
+      totalWorkouts,
+      totalWorkingSets,
+    },
+  };
 }
