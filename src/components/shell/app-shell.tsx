@@ -160,7 +160,12 @@ function DesktopTopBar({
               data-testid="desktop-live-session-link"
               className="h-9 px-3.5 rounded-lg bg-card border border-cobalt/40 hover:border-cobalt/75 text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald shrink-0" aria-hidden="true" />
+              <span
+                className={`w-2 h-2 rounded-full bg-emerald shrink-0 ${
+                  activeDraft.pausedAt ? 'opacity-50' : 'live-dot-pulse'
+                }`}
+                aria-hidden="true"
+              />
               <Activity className="w-3.5 h-3.5 text-cobalt shrink-0" aria-hidden="true" />
               <span className="truncate max-w-[180px]">{activeDraft.name}</span>
               <span className="font-semibold text-cobalt tabular-nums">{timerDisplay}</span>

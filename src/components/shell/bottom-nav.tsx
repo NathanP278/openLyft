@@ -11,7 +11,7 @@ import {
   TrendingUp,
   Dumbbell,
 } from 'lucide-react';
-import { SPRING_PILL, triggerHaptic } from '@/lib/motion';
+import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 
 export interface BottomNavProps {
   onQuickStart?: () => void;
@@ -36,6 +36,7 @@ const NAV_ITEMS_RIGHT: NavItem[] = [
 export function BottomNav({ onQuickStart }: BottomNavProps) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
+  const pillLayoutId = usePillLayoutId('bottom-nav-active-pill');
 
   // Hide cleanly during distraction-free active workout stage
   if (pathname === '/workout' || pathname.startsWith('/workout/')) {
@@ -74,7 +75,7 @@ export function BottomNav({ onQuickStart }: BottomNavProps) {
         <span className="relative flex items-center justify-center w-11 h-7 rounded-lg mb-0.5">
           {active && (
             <motion.span
-              layoutId="bottom-nav-active-pill"
+              layoutId={pillLayoutId}
               transition={SPRING_PILL}
               aria-hidden="true"
               className="absolute inset-0 rounded-lg bg-surface-elevated border border-border-focus/60"

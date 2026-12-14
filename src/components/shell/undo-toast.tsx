@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { RotateCcw, X } from 'lucide-react';
 import { useUiStore } from '@/stores/ui-store';
 import {
-  SPRING_EXPRESSIVE,
+  FLOATING_BAR_VARIANTS,
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
@@ -137,10 +137,10 @@ export function UndoToast({ hasMinimizedWorkout = false }: { hasMinimizedWorkout
             key={undoToast.id}
             role="status"
             data-testid="undo-toast"
-            initial={isTestEnvironment() ? false : { opacity: 0, y: 36, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, y: 24, scale: 0.94 }}
-            transition={SPRING_EXPRESSIVE}
+            variants={FLOATING_BAR_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
             onMouseEnter={handlePause}
             onMouseLeave={handleResume}
             onFocus={handlePause}

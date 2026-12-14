@@ -20,8 +20,8 @@ import { useUiStore } from '@/stores/ui-store';
 import { useOptionalTheme } from '@/components/theme/theme-provider';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
-  EASE_EXPRESSIVE,
-  SPRING_SHEET,
+  DIALOG_PANEL_VARIANTS,
+  OVERLAY_BACKDROP_VARIANTS,
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
@@ -203,20 +203,20 @@ export function CommandPalette() {
           aria-modal="true"
           aria-label="Command Menu"
           data-testid="command-palette"
-          initial={isTestEnvironment() ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-          transition={{ duration: 0.18, ease: EASE_EXPRESSIVE }}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={isTestEnvironment() ? false : 'hidden'}
+          animate="visible"
+          exit={isTestEnvironment() ? undefined : 'hidden'}
           className="modal-viewport-overlay fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] px-4 bg-[var(--surface-scrim)]"
           onClick={handleClose}
         >
           <motion.div
             ref={dialogRef}
             tabIndex={-1}
-            initial={isTestEnvironment() ? false : { opacity: 0, y: -12, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, y: -8, scale: 0.97 }}
-            transition={SPRING_SHEET}
+            variants={DIALOG_PANEL_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
             onClick={(e) => e.stopPropagation()}
             className="surface-elevated-sheet w-full max-w-lg rounded-xl overflow-hidden"
           >
