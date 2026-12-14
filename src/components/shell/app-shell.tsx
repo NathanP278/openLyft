@@ -148,7 +148,7 @@ function DesktopTopBar({
             <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Quick jump…</span>
           </span>
-          <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border text-muted-foreground">
+          <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-elevated border border-border text-muted-foreground">
             ⌘K
           </kbd>
         </button>

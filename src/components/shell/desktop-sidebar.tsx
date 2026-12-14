@@ -22,28 +22,15 @@ interface SidebarNavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-interface SidebarSection {
-  title: string;
-  items: SidebarNavItem[];
-}
+const PRIMARY_NAV_ITEMS: SidebarNavItem[] = [
+  { label: 'Home', href: '/', icon: LayoutGrid },
+  { label: 'Routines', href: '/routines', icon: ClipboardList },
+  { label: 'Exercises', href: '/exercises', icon: Dumbbell },
+  { label: 'Stats', href: '/stats', icon: TrendingUp },
+];
 
-const SIDEBAR_SECTIONS: SidebarSection[] = [
-  {
-    title: 'Training',
-    items: [
-      { label: 'Home', href: '/', icon: LayoutGrid },
-      { label: 'Routines', href: '/routines', icon: ClipboardList },
-      { label: 'Exercises', href: '/exercises', icon: Dumbbell },
-    ],
-  },
-  {
-    title: 'Analytics',
-    items: [{ label: 'Stats', href: '/stats', icon: TrendingUp }],
-  },
-  {
-    title: 'System',
-    items: [{ label: 'Settings', href: '/settings', icon: Settings }],
-  },
+const SECONDARY_NAV_ITEMS: SidebarNavItem[] = [
+  { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export function DesktopSidebar({ onQuickStart: _onQuickStart }: DesktopSidebarProps) {
@@ -76,56 +63,76 @@ export function DesktopSidebar({ onQuickStart: _onQuickStart }: DesktopSidebarPr
               <div className="text-sm font-semibold tracking-tight text-foreground leading-none">
                 openLyft
               </div>
-              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mt-0.5 truncate">
+              <div className="text-[11px] font-medium text-muted-foreground mt-0.5 truncate">
                 Strength Log
               </div>
             </div>
           </Link>
         </div>
 
-        {/* Grouped Navigation */}
-        <nav aria-label="Sidebar Navigation" className="p-3 space-y-5 overflow-y-auto">
-          {SIDEBAR_SECTIONS.map((section) => (
-            <div key={section.title} className="space-y-1">
-              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/75">
-                {section.title}
-              </div>
-              <div className="space-y-0.5">
-                {section.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isItemActive(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => triggerHaptic(6)}
-                      aria-current={active ? 'page' : undefined}
-                      className={`tactile-press flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
-                        active
-                          ? 'bg-surface-elevated text-foreground font-semibold'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-surface-elevated/60 font-medium'
-                      }`}
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className={`w-4 h-4 shrink-0 ${
-                          active ? 'text-cobalt stroke-[2]' : 'stroke-[1.75]'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+        {/* Navigation */}
+        <nav aria-label="Sidebar Navigation" className="p-3 space-y-3 overflow-y-auto">
+          <div className="space-y-0.5">
+            {PRIMARY_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = isItemActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => triggerHaptic(6)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`tactile-press flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
+                    active
+                      ? 'bg-surface-elevated text-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-surface-elevated/60 font-medium'
+                  }`}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-cobalt stroke-[2]' : 'stroke-[1.75]'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="border-t border-border pt-3 space-y-0.5">
+            {SECONDARY_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = isItemActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => triggerHaptic(6)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`tactile-press flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors ${
+                    active
+                      ? 'bg-surface-elevated text-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-surface-elevated/60 font-medium'
+                  }`}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-cobalt stroke-[2]' : 'stroke-[1.75]'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
         </nav>
       </div>
 
       {/* Quiet Footer */}
-      <div className="border-t border-border px-4 py-3 text-[11px] text-muted-foreground flex items-center justify-between">
-        <span>Local-first PWA</span>
-        <span className="font-mono text-[10px] text-muted-foreground/80">⌘K</span>
+      <div className="border-t border-border px-4 py-3 text-[11px] text-muted-foreground">
+        <span>Offline-first PWA</span>
       </div>
     </aside>
   );
