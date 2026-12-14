@@ -1,9 +1,10 @@
 import { computeWeeklyStreak, getIsoWeekKey } from '@/lib/analytics/streaks';
+import { computeLast7DaysStrip, type SevenDayStripItem } from '@/lib/muscles/distribution';
 import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
 import { formatWeight, getTodayIsoDate, round2, type WeightUnit } from '@/lib/units';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
-import type { RestDayEntry, WorkoutSession, WorkoutSet } from '@/types/workout';
+import type { RestDayEntry, WorkoutExercise, WorkoutSession, WorkoutSet } from '@/types/workout';
 
 export type RecapPrKind = 'e1rm' | 'weight' | 'reps' | 'volume';
 
@@ -13,6 +14,14 @@ export interface WorkoutPrHighlight {
   kind: RecapPrKind;
   valueLabel: string;
   deltaLabel: string;
+}
+
+export interface WorkoutExerciseHighlight {
+  exerciseId: string;
+  exerciseName: string;
+  workingSets: number;
+  bestSetLabel: string;
+  hasPr: boolean;
 }
 
 export interface WorkoutRecapData {
@@ -36,6 +45,12 @@ export interface WorkoutRecapData {
   };
   prs: WorkoutPrHighlight[];
   muscleSets: Partial<Record<MuscleSlug, number>>;
+  last7Days: {
+    trainedDays: number;
+    strip: SevenDayStripItem[];
+    muscleSets: Partial<Record<MuscleSlug, number>>;
+  };
+  exerciseHighlights: WorkoutExerciseHighlight[];
 }
 
 const MILESTONES = [5, 10, 25, 50, 100, 150, 200, 250, 500, 1000] as const;
@@ -77,6 +92,74 @@ function getSetReps(set: WorkoutSet): number {
   }
   if (set.reps != null) return Math.max(0, set.reps);
   return set.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0;
+}
+
+function getSetDurationSec(set: WorkoutSet): number {
+  if (set.sides) {
+    const lDur = set.sides.L.done ? Math.max(0, set.sides.L.durationSec ?? 0) : 0;
+    const rDur = set.sides.R.done ? Math.max(0, set.sides.R.durationSec ?? 0) : 0;
+    return Math.max(lDur, rDur);
+  }
+  return Math.max(0, set.durationSec ?? 0);
+}
+
+function getRawLoggedWeightKg(set: WorkoutSet): number | null {
+  if (set.sides) {
+    const l = set.sides.L.done ? set.sides.L.weightKg : null;
+    const r = set.sides.R.done ? set.sides.R.weightKg : null;
+    if (l != null && r != null) return Math.max(l, r);
+    return l ?? r ?? null;
+  }
+  return set.weightKg ?? null;
+}
+
+function formatBestSetLabel(
+  set: WorkoutSet,
+  ex: WorkoutExercise,
+  sessionBodyweightKg: number | null | undefined,
+  unit: WeightUnit,
+): string {
+  const eff = effectiveSetWeightAndReps(set, {
+    dbLoad: ex.dbLoadSnapshot,
+    bodyweightKg: sessionBodyweightKg,
+    loadPct: ex.bodyweightLoadPctSnapshot,
+    mode: ex.bodyweightModeSnapshot,
+  });
+  const reps = eff?.reps ?? getSetReps(set);
+  const dur = getSetDurationSec(set);
+  const bwMode = ex.bodyweightModeSnapshot;
+  const rawW = getRawLoggedWeightKg(set);
+
+  if (dur > 0 && reps <= 0) {
+    return `${Math.round(dur)}s`;
+  }
+
+  if (bwMode === 'bodyweight' || bwMode === 'assisted') {
+    const signedRaw = rawW ?? 0;
+    let loadStr = 'BW';
+    if (bwMode === 'assisted') {
+      const assist = Math.abs(signedRaw);
+      loadStr = assist > 0 ? `BW -${formatWeight(assist, unit)}` : 'BW';
+    } else if (signedRaw > 0) {
+      loadStr = `BW +${formatWeight(signedRaw, unit)}`;
+    } else if (signedRaw < 0) {
+      loadStr = `BW -${formatWeight(Math.abs(signedRaw), unit)}`;
+    }
+    if (reps > 0) return `${loadStr} × ${reps}`;
+    return loadStr;
+  }
+
+  const w = eff?.weightKg ?? 0;
+  if (w > 0 && reps > 0) {
+    return `${formatWeight(w, unit)} × ${reps}`;
+  }
+  if (reps > 0) {
+    return `${reps} ${reps === 1 ? 'rep' : 'reps'}`;
+  }
+  if (dur > 0) {
+    return `${Math.round(dur)}s`;
+  }
+  return 'Done';
 }
 
 interface ExercisePriorBest {
@@ -182,6 +265,12 @@ export function buildWorkoutRecap(
   // Evaluate PR highlights per exercise (deduplicated to highest-signal, highest-score PR per exercise)
   const bestPrByExercise = new Map<string, { item: WorkoutPrHighlight; score: number }>();
   const muscleSets: Partial<Record<MuscleSlug, number>> = {};
+  const rawHighlights: Array<{
+    exerciseId: string;
+    exerciseName: string;
+    workingSets: number;
+    bestSetLabel: string;
+  }> = [];
   let totalReps = 0;
 
   for (const ex of session.exercises) {
@@ -199,16 +288,38 @@ export function buildWorkoutRecap(
     const prior = priorBests.get(ex.exerciseId);
     const exerciseName = meta?.name ?? ex.nameSnapshot;
 
+    let bestSet: WorkoutSet = doneWork[0];
+    let bestWeightScore = -1;
+    let bestRepsScore = -1;
+    let bestDurScore = -1;
+
     for (const set of doneWork) {
       totalReps += getSetReps(set);
-      if (!prior || prior.sessions === 0) continue;
 
-      const eff = effectiveSetWeightAndReps(set, {
+      const effForRank = effectiveSetWeightAndReps(set, {
         dbLoad: ex.dbLoadSnapshot,
         bodyweightKg: session.bodyWeightKgSnapshot,
         loadPct: ex.bodyweightLoadPctSnapshot,
         mode: ex.bodyweightModeSnapshot,
       });
+      const rankW = effForRank?.weightKg ?? 0;
+      const rankReps = effForRank?.reps ?? getSetReps(set);
+      const rankDur = getSetDurationSec(set);
+      const normalizedW = rankW > 0 ? rankW : -1;
+      if (
+        normalizedW > bestWeightScore ||
+        (normalizedW === bestWeightScore && rankReps > bestRepsScore) ||
+        (normalizedW === bestWeightScore && rankReps === bestRepsScore && rankDur > bestDurScore)
+      ) {
+        bestSet = set;
+        bestWeightScore = normalizedW;
+        bestRepsScore = rankReps;
+        bestDurScore = rankDur;
+      }
+
+      if (!prior || prior.sessions === 0) continue;
+
+      const eff = effForRank;
       const reps = eff?.reps ?? getSetReps(set);
       const w = eff?.weightKg ?? 0;
 
@@ -290,9 +401,43 @@ export function buildWorkoutRecap(
         );
       }
     }
+
+    rawHighlights.push({
+      exerciseId: ex.exerciseId,
+      exerciseName,
+      workingSets: doneWork.length,
+      bestSetLabel: formatBestSetLabel(bestSet, ex, session.bodyWeightKgSnapshot, unit),
+    });
   }
 
   const prs = Array.from(bestPrByExercise.values()).map((entry) => entry.item);
+  const exerciseHighlights: WorkoutExerciseHighlight[] = rawHighlights.map((h) => ({
+    ...h,
+    hasPr: bestPrByExercise.has(h.exerciseId),
+  }));
+
+  // Trailing 7-day strip & cumulative muscle map anchored to session.date
+  const strip = computeLast7DaysStrip(deduped, session.date, referenceDateIso);
+  const windowStartIso = strip[0]?.dateIso ?? session.date;
+  const trainedDays = strip.filter((d) => d.hasWorkout).length;
+  const last7DaysMuscleSets: Partial<Record<MuscleSlug, number>> = {};
+  for (const s of deduped) {
+    if (s.date < windowStartIso || s.date > session.date) continue;
+    for (const ex of s.exercises) {
+      const doneWorkCount = ex.sets.filter((set) => set.done && set.phase !== 'warmup').length;
+      if (doneWorkCount <= 0) continue;
+      const meta = catalogMap.get(ex.exerciseId);
+      if (!meta) continue;
+      last7DaysMuscleSets[meta.primaryMuscle] = round2(
+        (last7DaysMuscleSets[meta.primaryMuscle] ?? 0) + doneWorkCount,
+      );
+      for (const sec of meta.secondaryMuscles) {
+        last7DaysMuscleSets[sec] = round2(
+          (last7DaysMuscleSets[sec] ?? 0) + doneWorkCount * 0.5,
+        );
+      }
+    }
+  }
 
   return {
     workoutNumber,
@@ -317,5 +462,11 @@ export function buildWorkoutRecap(
     },
     prs,
     muscleSets,
+    last7Days: {
+      trainedDays,
+      strip,
+      muscleSets: last7DaysMuscleSets,
+    },
+    exerciseHighlights,
   };
 }

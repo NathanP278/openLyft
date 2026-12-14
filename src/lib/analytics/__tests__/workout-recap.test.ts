@@ -246,4 +246,148 @@ describe('buildWorkoutRecap', () => {
     const uniRecap = buildWorkoutRecap(uniCurr, [uniPrior, uniCurr], [], catalogMap, 4, 'kg', '2026-12-14');
     expect(uniRecap.prs.some((p) => p.kind === 'e1rm')).toBe(true);
   });
+
+  it('anchors last7Days to session.date on backlogged workouts, counts distinct trainedDays on two-a-days, and aggregates 7-day muscleSets', () => {
+    const olderInWindow = makeSession('wrk-old', '2026-11-26', 1_764_100_000_000, [
+      {
+        id: 'wo1',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Push-up',
+        sets: [
+          { id: 'so1', phase: 'work', type: 'normal', weightKg: null, reps: 15, done: true },
+          { id: 'so2', phase: 'work', type: 'normal', weightKg: null, reps: 15, done: true },
+        ],
+      },
+    ]);
+    const backloggedAm = makeSession('wrk-b-am', '2026-12-01', 1_764_550_000_000, [
+      {
+        id: 'wba',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sba', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+      },
+    ]);
+    const backloggedPm = makeSession('wrk-b-pm', '2026-12-01', 1_764_580_000_000, [
+      {
+        id: 'wbp',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sbp', phase: 'work', type: 'normal', weightKg: 82.5, reps: 8, done: true }],
+      },
+    ]);
+    const outsideWindow = makeSession('wrk-too-old', '2026-11-20', 1_763_600_000_000, [
+      {
+        id: 'wto',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sto', phase: 'work', type: 'normal', weightKg: 70, reps: 8, done: true }],
+      },
+    ]);
+
+    const recap = buildWorkoutRecap(
+      backloggedPm,
+      [outsideWindow, olderInWindow, backloggedAm, backloggedPm],
+      [],
+      catalogMap,
+      4,
+      'kg',
+      '2026-12-14', // 13 days later
+    );
+
+    // Anchored to session.date ('2026-12-01'): window is 2026-11-25..2026-12-01
+    expect(recap.last7Days.strip).toHaveLength(7);
+    expect(recap.last7Days.strip[0].dateIso).toBe('2026-11-25');
+    expect(recap.last7Days.strip[6].dateIso).toBe('2026-12-01');
+    // Distinct trained days (Nov 26 + Dec 1 = 2, even though Dec 1 has two-a-day sessions)
+    expect(recap.last7Days.trainedDays).toBe(2);
+    // Muscle sets in window: 2 push-up sets + 2 bench sets = 4 chest, 2 triceps
+    expect(recap.last7Days.muscleSets.chest).toBe(4);
+    expect(recap.last7Days.muscleSets.triceps).toBe(2);
+  });
+
+  it('builds exerciseHighlights with best working set labels across weighted, BW, assisted, unweighted, and timed sets (never 0 kg)', () => {
+    const prior = makeSession('wrk-h1', '2026-12-10', 1_765_300_000_000, [
+      {
+        id: 'whp',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'shp', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+      },
+    ]);
+    const current: WorkoutSession = {
+      ...makeSession('wrk-h2', '2026-12-14', 1_765_700_000_000, [
+        {
+          id: 'wh1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [
+            { id: 'shw', phase: 'warmup', type: 'normal', weightKg: 40, reps: 8, done: true },
+            { id: 'sh1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true },
+            { id: 'sh2', phase: 'work', type: 'normal', weightKg: 85, reps: 8, done: true },
+          ],
+        },
+        {
+          id: 'wh2',
+          exerciseId: 'weighted-dip',
+          nameSnapshot: 'Dip',
+          bodyweightModeSnapshot: 'bodyweight',
+          bodyweightLoadPctSnapshot: 0.95,
+          sets: [{ id: 'sh3', phase: 'work', type: 'normal', weightKg: 10, reps: 10, done: true }],
+        },
+        {
+          id: 'wh3',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          bodyweightModeSnapshot: 'assisted',
+          bodyweightLoadPctSnapshot: 1.0,
+          sets: [{ id: 'sh4', phase: 'work', type: 'normal', weightKg: -15, reps: 8, done: true }],
+        },
+        {
+          id: 'wh4',
+          exerciseId: 'push-up',
+          nameSnapshot: 'Push-up',
+          bodyweightModeSnapshot: 'bodyweight',
+          bodyweightLoadPctSnapshot: 0.64,
+          sets: [{ id: 'sh5', phase: 'work', type: 'normal', weightKg: 0, reps: 12, done: true }],
+        },
+        {
+          id: 'wh5',
+          exerciseId: 'crunch',
+          nameSnapshot: 'Crunch',
+          sets: [{ id: 'sh6', phase: 'work', type: 'normal', weightKg: null, reps: 15, done: true }],
+        },
+        {
+          id: 'wh6',
+          exerciseId: 'plank',
+          nameSnapshot: 'Plank',
+          sets: [{ id: 'sh7', phase: 'work', type: 'normal', weightKg: null, reps: null, durationSec: 60, done: true }],
+        },
+        {
+          id: 'wh7',
+          exerciseId: 'warmup-only',
+          nameSnapshot: 'Warmup Only',
+          sets: [{ id: 'sh8', phase: 'warmup', type: 'normal', weightKg: 20, reps: 10, done: true }],
+        },
+      ]),
+      bodyWeightKgSnapshot: 80,
+    };
+
+    const recap = buildWorkoutRecap(current, [prior, current], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(recap.exerciseHighlights).toHaveLength(6); // warmup-only excluded
+    expect(recap.exerciseHighlights[0]).toEqual({
+      exerciseId: 'barbell-bench-press',
+      exerciseName: 'Barbell Bench Press',
+      workingSets: 2,
+      bestSetLabel: '85 kg × 8',
+      hasPr: true,
+    });
+    expect(recap.exerciseHighlights[1].bestSetLabel).toBe('BW +10 kg × 10');
+    expect(recap.exerciseHighlights[2].bestSetLabel).toBe('BW -15 kg × 8');
+    expect(recap.exerciseHighlights[3].bestSetLabel).toBe('BW × 12');
+    expect(recap.exerciseHighlights[4].bestSetLabel).toBe('15 reps');
+    expect(recap.exerciseHighlights[5].bestSetLabel).toBe('60s');
+    for (const h of recap.exerciseHighlights) {
+      expect(h.bestSetLabel).not.toMatch(/(^|[^0-9])0 kg/);
+    }
+  });
 });

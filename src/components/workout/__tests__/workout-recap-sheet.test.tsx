@@ -56,6 +56,35 @@ const recapWithPrs: WorkoutRecapData = {
     },
   ],
   muscleSets: { chest: 4, quadriceps: 4, triceps: 2 },
+  last7Days: {
+    trainedDays: 3,
+    strip: [
+      { weekdayLetter: 'T', dayNumber: 8, dateIso: '2026-12-08', hasWorkout: false, isToday: false },
+      { weekdayLetter: 'W', dayNumber: 9, dateIso: '2026-12-09', hasWorkout: true, isToday: false },
+      { weekdayLetter: 'T', dayNumber: 10, dateIso: '2026-12-10', hasWorkout: false, isToday: false },
+      { weekdayLetter: 'F', dayNumber: 11, dateIso: '2026-12-11', hasWorkout: true, isToday: false },
+      { weekdayLetter: 'S', dayNumber: 12, dateIso: '2026-12-12', hasWorkout: false, isToday: false },
+      { weekdayLetter: 'S', dayNumber: 13, dateIso: '2026-12-13', hasWorkout: false, isToday: false },
+      { weekdayLetter: 'M', dayNumber: 14, dateIso: '2026-12-14', hasWorkout: true, isToday: true },
+    ],
+    muscleSets: { chest: 8, quadriceps: 6, triceps: 4 },
+  },
+  exerciseHighlights: [
+    {
+      exerciseId: 'barbell-bench-press',
+      exerciseName: 'Barbell Bench Press',
+      workingSets: 4,
+      bestSetLabel: '85 kg × 8',
+      hasPr: true,
+    },
+    {
+      exerciseId: 'barbell-full-squat',
+      exerciseName: 'Barbell Full Squat',
+      workingSets: 4,
+      bestSetLabel: '120 kg × 5',
+      hasPr: true,
+    },
+  ],
 };
 
 describe('<WorkoutRecapSheet />', () => {
