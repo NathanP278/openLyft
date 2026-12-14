@@ -127,9 +127,10 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch">
       {/* Preferences Card */}
-      <section className="surface-glass-card rounded-xl p-5 space-y-5">
+      <section className="surface-glass-card rounded-xl p-5 flex flex-col justify-between gap-5">
+        <div className="space-y-5">
         <div className="flex items-center gap-2">
           <Volume2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-foreground">Preferences</h2>
@@ -137,7 +138,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           {themeCtx && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <span className="text-xs text-muted-foreground">Appearance</span>
               <div
                 role="group"
@@ -328,6 +329,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
             />
           </div>
         </div>
+        </div>
 
         {pushState.supported && (
           <div className="rounded-lg border border-border bg-surface-sub p-3.5 flex items-center justify-between gap-3">
@@ -353,7 +355,7 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
       </section>
 
       {/* Training Modules Card */}
-      <section className="surface-glass-card rounded-xl p-5 space-y-4">
+      <section className="surface-glass-card rounded-xl p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sliders className="h-4 w-4 text-cobalt" aria-hidden="true" />

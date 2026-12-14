@@ -35,33 +35,37 @@ export function OfflineArtPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-xl p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ImageIcon className="h-4 w-4 text-cobalt" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-foreground">Offline Exercise Art Pack</h2>
+    <section className="surface-glass-card rounded-xl p-5 h-full flex flex-col justify-between gap-4">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-cobalt" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-foreground">Offline Exercise Art Pack</h2>
+          </div>
+          <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+            {cachedCount} cached
+          </span>
         </div>
-        <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-          {cachedCount} cached
-        </span>
+
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Cache all 473 CC BY-SA vector exercise animations in IndexedDB for instant offline playback
+          in zero-signal basement gyms.
+        </p>
       </div>
 
-      <p className="text-xs text-muted-foreground leading-relaxed">
-        Cache all 473 CC BY-SA vector exercise animations in IndexedDB for instant offline playback
-        in zero-signal basement gyms.
-      </p>
+      <div className="space-y-2">
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={handleDownloadPack}
+          className="touch-target inline-flex items-center gap-2 rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-semibold text-foreground disabled:opacity-50"
+        >
+          <DownloadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+          {downloading ? 'Downloading…' : 'Download Full Offline Art Pack'}
+        </button>
 
-      <button
-        type="button"
-        disabled={downloading}
-        onClick={handleDownloadPack}
-        className="touch-target inline-flex items-center gap-2 rounded-lg liquid-pill-glass h-9 px-3.5 text-xs font-semibold text-foreground disabled:opacity-50"
-      >
-        <DownloadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-        {downloading ? 'Downloading…' : 'Download Full Offline Art Pack'}
-      </button>
-
-      {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
+        {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
+      </div>
     </section>
   );
 }

@@ -27,7 +27,7 @@ export default function SettingsPage() {
 
   if (!settings) {
     return (
-      <div className="max-w-4xl">
+      <div className="w-full">
         <div className="surface-glass-card rounded-xl p-6 text-sm text-muted-foreground">
           Loading settings…
         </div>
@@ -38,7 +38,7 @@ export default function SettingsPage() {
   const activeGym = gymProfiles.find((g) => g.id === settings.activeGymId) ?? null;
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="w-full space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Settings</h1>
@@ -83,7 +83,7 @@ export default function SettingsPage() {
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
           Sync, Offline &amp; Data Portability
         </h2>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
           <SyncPanel />
           <OfflineArtPanel />
           <SuiteBridgePanel settings={settings} />

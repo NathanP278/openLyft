@@ -101,7 +101,8 @@ export function WebdavPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-xl p-5 space-y-4">
+    <section className="surface-glass-card rounded-xl p-5 h-full flex flex-col justify-between gap-4">
+      <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HardDrive className="h-4 w-4 text-cobalt" aria-hidden="true" />
@@ -140,10 +141,13 @@ export function WebdavPanel() {
           aria-label="WebDAV app password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="App password (stored on this device only)"
+          placeholder="App password (device only)"
           className="liquid-input-well rounded-lg px-3 py-2 text-xs text-foreground"
         />
       </div>
+      </div>
+
+      <div className="space-y-3">
 
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-medium text-foreground">Automatic daily backup on app open</span>
@@ -232,6 +236,7 @@ export function WebdavPanel() {
       )}
 
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
+      </div>
     </section>
   );
 }

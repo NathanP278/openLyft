@@ -75,7 +75,8 @@ export function SyncPanel() {
   }
 
   return (
-    <section className="surface-glass-card rounded-xl p-5 space-y-4">
+    <section className="surface-glass-card rounded-xl p-5 h-full flex flex-col justify-between gap-4">
+      <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {isLocalOnly ? (
@@ -108,7 +109,10 @@ export function SyncPanel() {
           onChange={handleToggleLocalOnly}
         />
       </div>
+      </div>
 
+      {(!isLocalOnly || statusMsg) && (
+      <div className="space-y-3">
       {!isLocalOnly && (
         <div className="space-y-3">
           <button
@@ -131,6 +135,8 @@ export function SyncPanel() {
       )}
 
       {statusMsg && <p className="text-xs text-muted-foreground">{statusMsg}</p>}
+      </div>
+      )}
     </section>
   );
 }

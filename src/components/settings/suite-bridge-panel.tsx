@@ -190,8 +190,9 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
   return (
     <section
       aria-labelledby="opensuite-link-heading"
-      className="surface-glass-card rounded-xl p-5 space-y-4"
+      className="surface-glass-card rounded-xl p-5 h-full flex flex-col justify-between gap-4"
     >
+      <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Link2 className="h-4 w-4 text-cobalt" aria-hidden="true" />
@@ -219,7 +220,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             ) : (
               <div className="text-xs text-muted-foreground">REST Bridge connected</div>
             )}
-            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-semibold text-cobalt">
               {autoSyncActive ? 'Auto-sync active' : 'Auto-sync paused'}
             </span>
           </div>
@@ -264,7 +265,7 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
         <div className="space-y-3 rounded-lg border border-border bg-surface-sub p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-foreground">Shared openCalory DB</span>
-            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[10px] font-semibold text-cobalt">
+            <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-semibold text-cobalt">
               Auto-sync active
             </span>
           </div>
@@ -292,6 +293,8 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
           </button>
         </div>
       )}
+
+      </div>
 
       <div className="space-y-2.5 pt-1">
         <div className="text-xs font-medium text-muted-foreground">
@@ -336,9 +339,8 @@ export function SuiteBridgePanel({ settings }: SuiteBridgePanelProps) {
             Send Latest Weight
           </button>
         </div>
+        {feedback && <p className="text-xs text-cobalt">{feedback}</p>}
       </div>
-
-      {feedback && <p className="text-xs text-cobalt">{feedback}</p>}
     </section>
   );
 }
