@@ -39,6 +39,195 @@ function isHeavierLex(a: number[], b: number[]): boolean {
   return a.length < b.length;
 }
 
+interface PlateSpec {
+  weight: number;
+  qWeight: number;
+  maxCount: number;
+}
+
+interface CachedInventoryDp {
+  rawKeys: string[];
+  rawVals: number[];
+  plates: PlateSpec[];
+  maxOwnedQ: number;
+  dpCount: Int32Array;
+  dpPrevW: Int32Array;
+  dpPlateIdx: Int16Array;
+  bestReachableW: Int32Array;
+}
+
+const MAX_CACHED_DP_Q = 4000; // 1000 kg per side = 2000 kg total barbell
+const MAX_SIG_CACHE_ENTRIES = 16;
+const inventoryDpWeakCache = new WeakMap<object, CachedInventoryDp>();
+const inventoryDpSigCache = new Map<string, CachedInventoryDp>();
+
+function buildDpTable(plates: PlateSpec[], cap: number): {
+  dpCount: Int32Array;
+  dpPrevW: Int32Array;
+  dpPlateIdx: Int16Array;
+  bestReachableW: Int32Array;
+} {
+  const INF = 1e9;
+  const size = cap + 1;
+  const dpCount = new Int32Array(size).fill(INF);
+  const dpPrevW = new Int32Array(size).fill(-1);
+  const dpPlateIdx = new Int16Array(size).fill(-1);
+  const dpFirstWeight = new Float64Array(size);
+  dpCount[0] = 0;
+
+  let maxReachableW = 0;
+  for (let pi = 0; pi < plates.length; pi++) {
+    const plate = plates[pi];
+    const qW = plate.qWeight;
+    const weight = plate.weight;
+    const usable = Math.min(plate.maxCount, Math.floor(cap / qW));
+    if (usable <= 0) continue;
+
+    for (let copy = 0; copy < usable; copy++) {
+      const nextMaxW = Math.min(cap, maxReachableW + qW);
+      for (let w = nextMaxW; w >= qW; w--) {
+        const prevW = w - qW;
+        const prevCount = dpCount[prevW];
+        if (prevCount >= INF) continue;
+        const candCount = prevCount + 1;
+        const curCount = dpCount[w];
+        if (candCount > curCount) continue;
+
+        const candFirst = prevW === 0 ? weight : dpFirstWeight[prevW];
+        if (candCount < curCount) {
+          dpCount[w] = candCount;
+          dpPrevW[w] = prevW;
+          dpPlateIdx[w] = pi;
+          dpFirstWeight[w] = candFirst;
+        } else {
+          const existFirst = dpFirstWeight[w];
+          if (candFirst > existFirst) {
+            dpPrevW[w] = prevW;
+            dpPlateIdx[w] = pi;
+            dpFirstWeight[w] = candFirst;
+          } else if (candFirst === existFirst) {
+            const candList = new Array<number>(candCount);
+            candList[candCount - 1] = weight;
+            let cursor = prevW;
+            for (let k = candCount - 2; k >= 0; k--) {
+              candList[k] = plates[dpPlateIdx[cursor]].weight;
+              cursor = dpPrevW[cursor];
+            }
+            const existList = new Array<number>(curCount);
+            cursor = w;
+            for (let k = curCount - 1; k >= 0; k--) {
+              existList[k] = plates[dpPlateIdx[cursor]].weight;
+              cursor = dpPrevW[cursor];
+            }
+            if (isHeavierLex(candList, existList)) {
+              dpPrevW[w] = prevW;
+              dpPlateIdx[w] = pi;
+              dpFirstWeight[w] = candFirst;
+            }
+          }
+        }
+      }
+      maxReachableW = nextMaxW;
+    }
+  }
+
+  const bestReachableW = new Int32Array(size);
+  let lastValid = 0;
+  for (let w = 0; w < size; w++) {
+    if (dpCount[w] < INF) lastValid = w;
+    bestReachableW[w] = lastValid;
+  }
+
+  return { dpCount, dpPrevW, dpPlateIdx, bestReachableW };
+}
+
+function getCachedInventoryDp(inventory: Record<number | string, number>): CachedInventoryDp | null {
+  const weakHit = inventoryDpWeakCache.get(inventory);
+  if (weakHit) {
+    const keys = weakHit.rawKeys;
+    const vals = weakHit.rawVals;
+    let same = true;
+    let ownCount = 0;
+    for (const k in inventory) {
+      if (!Object.prototype.hasOwnProperty.call(inventory, k)) continue;
+      if (ownCount >= keys.length || keys[ownCount] !== k || !Object.is(inventory[k], vals[ownCount])) {
+        same = false;
+        break;
+      }
+      ownCount++;
+    }
+    if (same && ownCount === keys.length) {
+      return weakHit;
+    }
+  }
+
+  const rawKeys: string[] = [];
+  const rawVals: number[] = [];
+  const plates: PlateSpec[] = [];
+  let maxOwnedQ = 0;
+  for (const rawW in inventory) {
+    if (!Object.prototype.hasOwnProperty.call(inventory, rawW)) continue;
+    const rawCount = inventory[rawW];
+    rawKeys.push(rawW);
+    rawVals.push(rawCount);
+    const weight = Number(rawW);
+    const maxCount = Math.floor(rawCount);
+    const qWeight = Math.round(weight * QUARTER_GRID);
+    if (Number.isFinite(weight) && weight > 0 && qWeight > 0 && maxCount > 0) {
+      plates.push({ weight, qWeight, maxCount });
+      maxOwnedQ += qWeight * maxCount;
+    }
+  }
+
+  if (maxOwnedQ <= 0 || maxOwnedQ > MAX_CACHED_DP_Q) {
+    return null;
+  }
+
+  plates.sort((a, b) => b.weight - a.weight);
+
+  let sig = '';
+  for (let i = 0; i < plates.length; i++) {
+    const p = plates[i];
+    if (i > 0) sig += ',';
+    sig += `${p.weight}:${p.maxCount}`;
+  }
+
+  const sigHit = inventoryDpSigCache.get(sig);
+  if (sigHit) {
+    const wrapped: CachedInventoryDp = {
+      rawKeys,
+      rawVals,
+      plates: sigHit.plates,
+      maxOwnedQ: sigHit.maxOwnedQ,
+      dpCount: sigHit.dpCount,
+      dpPrevW: sigHit.dpPrevW,
+      dpPlateIdx: sigHit.dpPlateIdx,
+      bestReachableW: sigHit.bestReachableW,
+    };
+    inventoryDpWeakCache.set(inventory, wrapped);
+    return wrapped;
+  }
+
+  const table = buildDpTable(plates, maxOwnedQ);
+  const entry: CachedInventoryDp = {
+    rawKeys,
+    rawVals,
+    plates,
+    maxOwnedQ,
+    dpCount: table.dpCount,
+    dpPrevW: table.dpPrevW,
+    dpPlateIdx: table.dpPlateIdx,
+    bestReachableW: table.bestReachableW,
+  };
+  if (inventoryDpSigCache.size >= MAX_SIG_CACHE_ENTRIES) {
+    const oldest = inventoryDpSigCache.keys().next().value;
+    if (oldest !== undefined) inventoryDpSigCache.delete(oldest);
+  }
+  inventoryDpSigCache.set(sig, entry);
+  inventoryDpWeakCache.set(inventory, entry);
+  return entry;
+}
+
 /**
  * Bounded-knapsack DP plate solver over a quarter-unit integer grid (0.25 precision).
  * Finds the heaviest reachable load <= `targetKg` using the fewest plates per side,
@@ -77,20 +266,40 @@ export function solvePlates(
     };
   }
 
-  // Normalize owned plates sorted descending
-  const plates: Array<{ weight: number; qWeight: number; maxCount: number }> = [];
-  for (const [rawW, rawCount] of Object.entries(inventory)) {
+  const cached = getCachedInventoryDp(inventory);
+  if (cached) {
+    const cap = rawCap < cached.maxOwnedQ ? rawCap : cached.maxOwnedQ;
+    const bestW = cached.bestReachableW[cap];
+    const count = cached.dpCount[bestW];
+    const perSide = count > 0 ? new Array<number>(count) : [];
+    if (count > 0) {
+      const plates = cached.plates;
+      const dpPlateIdx = cached.dpPlateIdx;
+      const dpPrevW = cached.dpPrevW;
+      let cursor = bestW;
+      for (let k = count - 1; k >= 0; k--) {
+        perSide[k] = plates[dpPlateIdx[cursor]].weight;
+        cursor = dpPrevW[cursor];
+      }
+    }
+    const achievedKg = round2(safeBar + (bestW / QUARTER_GRID) * multiplier);
+    const shortfallKg = round2(Math.max(0, safeTarget - achievedKg));
+    return { perSide, achievedKg, shortfallKg };
+  }
+
+  // Fallback for empty or extremely large inventories (> 1000 kg per side)
+  const plates: PlateSpec[] = [];
+  let maxOwnedPerSideQ = 0;
+  for (const rawW in inventory) {
+    if (!Object.prototype.hasOwnProperty.call(inventory, rawW)) continue;
     const weight = Number(rawW);
-    const maxCount = Math.floor(rawCount);
+    const maxCount = Math.floor(inventory[rawW]);
     const qWeight = Math.round(weight * QUARTER_GRID);
     if (Number.isFinite(weight) && weight > 0 && qWeight > 0 && maxCount > 0) {
       plates.push({ weight, qWeight, maxCount });
+      maxOwnedPerSideQ += qWeight * maxCount;
     }
   }
-  plates.sort((a, b) => b.weight - a.weight);
-
-  // Clamp DP capacity to maximum physically ownable per-side load to prevent OOM on huge typos
-  const maxOwnedPerSideQ = plates.reduce((sum, p) => sum + p.qWeight * p.maxCount, 0);
   const cap = Math.min(rawCap, maxOwnedPerSideQ);
   if (cap <= 0) {
     return {
@@ -99,46 +308,19 @@ export function solvePlates(
       shortfallKg: round2(remainingTotal),
     };
   }
+  plates.sort((a, b) => b.weight - a.weight);
 
-  const INF = 1e9;
-  const dpCount = new Int32Array(cap + 1).fill(INF);
-  const dpPlates: Array<number[] | null> = new Array(cap + 1).fill(null);
-  dpCount[0] = 0;
-  dpPlates[0] = [];
-
-  for (const plate of plates) {
-    const usable = Math.min(plate.maxCount, Math.floor(cap / plate.qWeight));
-    if (usable <= 0) continue;
-
-    // 0/1 bounded transition per unit copy (cap is small; clean and exact for tie-breaking)
-    for (let copy = 0; copy < usable; copy++) {
-      for (let w = cap; w >= plate.qWeight; w--) {
-        const prevW = w - plate.qWeight;
-        if (dpCount[prevW] >= INF) continue;
-        const candCount = dpCount[prevW] + 1;
-        if (candCount > dpCount[w]) continue;
-
-        const candList = [...(dpPlates[prevW] ?? []), plate.weight].sort((a, b) => b - a);
-        if (
-          candCount < dpCount[w] ||
-          (candCount === dpCount[w] && dpPlates[w] !== null && isHeavierLex(candList, dpPlates[w]!))
-        ) {
-          dpCount[w] = candCount;
-          dpPlates[w] = candList;
-        }
-      }
+  const table = buildDpTable(plates, cap);
+  const bestW = table.bestReachableW[cap];
+  const count = table.dpCount[bestW];
+  const perSide = count > 0 ? new Array<number>(count) : [];
+  if (count > 0) {
+    let cursor = bestW;
+    for (let k = count - 1; k >= 0; k--) {
+      perSide[k] = plates[table.dpPlateIdx[cursor]].weight;
+      cursor = table.dpPrevW[cursor];
     }
   }
-
-  let bestW = 0;
-  for (let w = cap; w >= 0; w--) {
-    if (dpCount[w] < INF) {
-      bestW = w;
-      break;
-    }
-  }
-
-  const perSide = dpPlates[bestW] ?? [];
   const achievedKg = round2(safeBar + (bestW / QUARTER_GRID) * multiplier);
   const shortfallKg = round2(Math.max(0, safeTarget - achievedKg));
   return { perSide, achievedKg, shortfallKg };
@@ -148,24 +330,32 @@ export function plateDelta(
   prevPerSide: number[],
   nextPerSide: number[],
 ): { strip: number[]; add: number[] } {
-  const prevCounts = new Map<number, number>();
-  const nextCounts = new Map<number, number>();
-
-  for (const p of prevPerSide) prevCounts.set(p, (prevCounts.get(p) ?? 0) + 1);
-  for (const p of nextPerSide) nextCounts.set(p, (nextCounts.get(p) ?? 0) + 1);
-
-  const allKeys = new Set([...prevCounts.keys(), ...nextCounts.keys()]);
+  if (prevPerSide.length === 0 && nextPerSide.length === 0) {
+    return { strip: [], add: [] };
+  }
+  const prev = prevPerSide.slice().sort((a, b) => b - a);
+  const next = nextPerSide.slice().sort((a, b) => b - a);
   const strip: number[] = [];
   const add: number[] = [];
 
-  for (const plate of Array.from(allKeys).sort((a, b) => b - a)) {
-    const diff = (nextCounts.get(plate) ?? 0) - (prevCounts.get(plate) ?? 0);
-    if (diff < 0) {
-      for (let i = 0; i < -diff; i++) strip.push(plate);
-    } else if (diff > 0) {
-      for (let i = 0; i < diff; i++) add.push(plate);
+  let i = 0;
+  let j = 0;
+  while (i < prev.length && j < next.length) {
+    const pv = prev[i];
+    const nv = next[j];
+    if (pv === nv) {
+      i++;
+      j++;
+    } else if (pv > nv) {
+      strip.push(pv);
+      i++;
+    } else {
+      add.push(nv);
+      j++;
     }
   }
+  while (i < prev.length) strip.push(prev[i++]);
+  while (j < next.length) add.push(next[j++]);
 
   return { strip, add };
 }
@@ -233,27 +423,48 @@ export function snapToEquipment(
         : null;
 
   if (discrete) {
-    const sorted = Array.from(
-      new Set(discrete.filter((w) => Number.isFinite(w) && w >= 0)),
-    ).sort((a, b) => a - b);
-    if (sorted.length === 0) return round2(safeTarget);
-
+    const len = discrete.length;
     if (direction === 'up') {
-      return round2(sorted.find((w) => w >= safeTarget - 1e-6) ?? sorted[sorted.length - 1]);
+      const thresh = safeTarget - 1e-6;
+      let minAbove = Infinity;
+      let maxValid = -Infinity;
+      for (let i = 0; i < len; i++) {
+        const raw = discrete[i];
+        if (!Number.isFinite(raw) || raw < 0) continue;
+        const w = raw === 0 ? 0 : raw;
+        if (w > maxValid) maxValid = w;
+        if (w >= thresh && w < minAbove) minAbove = w;
+      }
+      if (maxValid === -Infinity) return round2(safeTarget);
+      return round2(minAbove !== Infinity ? minAbove : maxValid);
     }
     if (direction === 'down') {
-      const below = [...sorted].reverse().find((w) => w <= safeTarget + 1e-6);
-      return round2(below ?? sorted[0]);
+      const thresh = safeTarget + 1e-6;
+      let maxBelow = -Infinity;
+      let minValid = Infinity;
+      for (let i = 0; i < len; i++) {
+        const raw = discrete[i];
+        if (!Number.isFinite(raw) || raw < 0) continue;
+        const w = raw === 0 ? 0 : raw;
+        if (w < minValid) minValid = w;
+        if (w <= thresh && w > maxBelow) maxBelow = w;
+      }
+      if (minValid === Infinity) return round2(safeTarget);
+      return round2(maxBelow !== -Infinity ? maxBelow : minValid);
     }
-    let best = sorted[0];
-    let bestDist = Math.abs(sorted[0] - safeTarget);
-    for (const w of sorted) {
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < len; i++) {
+      const raw = discrete[i];
+      if (!Number.isFinite(raw) || raw < 0) continue;
+      const w = raw === 0 ? 0 : raw;
       const d = Math.abs(w - safeTarget);
       if (d < bestDist || (d === bestDist && w > best)) {
         best = w;
         bestDist = d;
       }
     }
+    if (best < 0) return round2(safeTarget);
     return round2(best);
   }
 

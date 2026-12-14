@@ -9,33 +9,33 @@ export const MAX_E1RM_REPS = 12;
  * Mike Tuchscherer (RTS) RPE %1RM table for reps 1..12 across RPE 10.0 down to 6.5 (0.5 steps).
  * Row index = reps - 1; Column index = round((10 - rpe) * 2) => 0=RPE10, 1=9.5, 2=9.0, ..., 7=6.5.
  */
-const TUCHSCHERER_TABLE: readonly (readonly number[])[] = [
+const TUCHSCHERER_FLAT = new Float64Array([
   // 10.0   9.5    9.0    8.5    8.0    7.5    7.0    6.5
-  [1.0, 0.978, 0.955, 0.939, 0.922, 0.907, 0.892, 0.878], // 1 rep
-  [0.955, 0.939, 0.922, 0.907, 0.892, 0.878, 0.863, 0.85], // 2 reps
-  [0.922, 0.907, 0.892, 0.878, 0.863, 0.85, 0.837, 0.824], // 3 reps
-  [0.892, 0.878, 0.863, 0.85, 0.837, 0.824, 0.811, 0.799], // 4 reps
-  [0.863, 0.85, 0.837, 0.824, 0.811, 0.799, 0.786, 0.774], // 5 reps
-  [0.837, 0.824, 0.811, 0.799, 0.786, 0.774, 0.762, 0.751], // 6 reps
-  [0.811, 0.799, 0.786, 0.774, 0.762, 0.751, 0.739, 0.723], // 7 reps
-  [0.786, 0.774, 0.762, 0.751, 0.739, 0.723, 0.707, 0.694], // 8 reps
-  [0.762, 0.751, 0.739, 0.723, 0.707, 0.694, 0.68, 0.667], // 9 reps
-  [0.739, 0.723, 0.707, 0.694, 0.68, 0.667, 0.653, 0.64], // 10 reps
-  [0.707, 0.694, 0.68, 0.667, 0.653, 0.64, 0.626, 0.613], // 11 reps
-  [0.68, 0.667, 0.653, 0.64, 0.626, 0.613, 0.599, 0.586], // 12 reps
-];
+  1.0, 0.978, 0.955, 0.939, 0.922, 0.907, 0.892, 0.878, // 1 rep
+  0.955, 0.939, 0.922, 0.907, 0.892, 0.878, 0.863, 0.85, // 2 reps
+  0.922, 0.907, 0.892, 0.878, 0.863, 0.85, 0.837, 0.824, // 3 reps
+  0.892, 0.878, 0.863, 0.85, 0.837, 0.824, 0.811, 0.799, // 4 reps
+  0.863, 0.85, 0.837, 0.824, 0.811, 0.799, 0.786, 0.774, // 5 reps
+  0.837, 0.824, 0.811, 0.799, 0.786, 0.774, 0.762, 0.751, // 6 reps
+  0.811, 0.799, 0.786, 0.774, 0.762, 0.751, 0.739, 0.723, // 7 reps
+  0.786, 0.774, 0.762, 0.751, 0.739, 0.723, 0.707, 0.694, // 8 reps
+  0.762, 0.751, 0.739, 0.723, 0.707, 0.694, 0.68, 0.667, // 9 reps
+  0.739, 0.723, 0.707, 0.694, 0.68, 0.667, 0.653, 0.64, // 10 reps
+  0.707, 0.694, 0.68, 0.667, 0.653, 0.64, 0.626, 0.613, // 11 reps
+  0.68, 0.667, 0.653, 0.64, 0.626, 0.613, 0.599, 0.586, // 12 reps
+]);
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
 export function rirToRpe(rir: number): number {
-  const clamped = Math.max(0, Math.min(5, rir));
+  const clamped = rir < 0 ? 0 : rir > 5 ? 5 : rir;
   return round2(10 - clamped);
 }
 
 export function rpeToRir(rpe: number): number {
-  const clamped = Math.max(5, Math.min(10, rpe));
+  const clamped = rpe < 5 ? 5 : rpe > 10 ? 10 : rpe;
   return round2(10 - clamped);
 }
 
@@ -47,22 +47,25 @@ export function tuchschererPct1RM(reps: number, rir: number): number | null {
   if (!Number.isFinite(reps) || reps < 1 || reps > MAX_E1RM_REPS) return null;
   if (!Number.isFinite(rir) || rir < 0) return null;
 
-  const repIdx = Math.min(MAX_E1RM_REPS - 1, Math.max(0, Math.round(reps) - 1));
-  const row = TUCHSCHERER_TABLE[repIdx];
+  const repRound = Math.round(reps) - 1;
+  const repIdx = repRound < 0 ? 0 : repRound >= MAX_E1RM_REPS ? MAX_E1RM_REPS - 1 : repRound;
+  const rowOffset = repIdx << 3;
 
   // Table covers RIR 0.0 (col 0) through RIR 3.5 (col 7) in 0.5 RIR steps
-  const clampedRir = Math.min(5, Math.max(0, rir));
+  const clampedRir = rir > 5 ? 5 : rir;
   const pos = clampedRir * 2;
   if (pos <= 7) {
-    const lo = Math.floor(pos);
-    const hi = Math.min(7, Math.ceil(pos));
+    const lo = pos | 0;
     const frac = pos - lo;
-    return row[lo] + (row[hi] - row[lo]) * frac;
+    if (frac === 0) return TUCHSCHERER_FLAT[rowOffset + lo];
+    const loVal = TUCHSCHERER_FLAT[rowOffset + lo];
+    return loVal + (TUCHSCHERER_FLAT[rowOffset + lo + 1] - loVal) * frac;
   }
 
   // Smooth linear extrapolation for RIR 3.5..5.0 (approx -2.5% per RIR)
   const extraRir = clampedRir - 3.5;
-  return Math.max(0.45, row[7] - extraRir * 0.025);
+  const ext = TUCHSCHERER_FLAT[rowOffset + 7] - extraRir * 0.025;
+  return ext > 0.45 ? ext : 0.45;
 }
 
 /**
