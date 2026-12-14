@@ -81,18 +81,6 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-function flattenExercises(source: WorkoutSession[] | WorkoutExercise[]): WorkoutExercise[] {
-  const out: WorkoutExercise[] = [];
-  for (const item of source) {
-    if ('exercises' in item) {
-      for (const ex of item.exercises) out.push(ex);
-    } else {
-      out.push(item);
-    }
-  }
-  return out;
-}
-
 function parseLocalIsoDate(dateIso: string): Date {
   const parts = dateIso.split('-').map(Number);
   if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
@@ -109,6 +97,91 @@ function toLocalIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+const MUSCLE_COUNT = MUSCLES_21.length;
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const MUSCLE_LABEL_RANK: Record<string, number> = (() => {
+  const sorted = [...MUSCLES_21].sort((a, b) => MUSCLE_LABELS[a].localeCompare(MUSCLE_LABELS[b]));
+  const ranks: Record<string, number> = {};
+  for (let i = 0; i < sorted.length; i++) ranks[sorted[i]] = i;
+  return ranks;
+})();
+const RADAR_AXIS_INDICES: ReadonlyArray<{ key: RadarAxis; indices: Int8Array }> = RADAR_AXES.map(
+  (axis) => ({
+    key: axis.key,
+    indices: Int8Array.from(axis.muscles.map((m) => MUSCLE_INDEX.get(m)!)),
+  }),
+);
+
+interface DistExerciseMuscles {
+  primaryIdx: number;
+  secondaryIndices: Int8Array;
+  rawPrimary: MuscleSlug;
+  rawSecondary: MuscleSlug[];
+  rawSecondaryLen: number;
+}
+
+const distMuscleCache = new WeakMap<CatalogExercise, DistExerciseMuscles>();
+
+function getDistExerciseMuscles(meta: CatalogExercise): DistExerciseMuscles {
+  const cached = distMuscleCache.get(meta);
+  if (
+    cached &&
+    cached.rawPrimary === meta.primaryMuscle &&
+    cached.rawSecondary === meta.secondaryMuscles &&
+    cached.rawSecondaryLen === meta.secondaryMuscles.length
+  ) {
+    return cached;
+  }
+
+  const primaryIdx = MUSCLE_INDEX.get(meta.primaryMuscle) ?? -1;
+  let seenMask = primaryIdx >= 0 ? 1 << primaryIdx : 0;
+  const sec = meta.secondaryMuscles;
+  const deduped: number[] = [];
+  for (let i = 0; i < sec.length; i++) {
+    const idx = MUSCLE_INDEX.get(sec[i]);
+    if (idx === undefined) continue;
+    const bit = 1 << idx;
+    if ((seenMask & bit) !== 0) continue;
+    seenMask |= bit;
+    deduped.push(idx);
+  }
+  const built: DistExerciseMuscles = {
+    primaryIdx,
+    secondaryIndices: Int8Array.from(deduped),
+    rawPrimary: meta.primaryMuscle,
+    rawSecondary: sec,
+    rawSecondaryLen: sec.length,
+  };
+  distMuscleCache.set(meta, built);
+  return built;
+}
+
+function accumulateExerciseIntoTotals(
+  ex: WorkoutExercise,
+  catalogById: Map<string, CatalogExercise>,
+  totals: Float64Array,
+): void {
+  const meta = catalogById.get(ex.exerciseId);
+  if (!meta) return;
+  let workingSets = 0;
+  const sets = ex.sets;
+  for (let k = 0; k < sets.length; k++) {
+    const s = sets[k];
+    if (s.done && s.phase !== 'warmup') workingSets++;
+  }
+  if (workingSets <= 0) return;
+
+  const mInfo = getDistExerciseMuscles(meta);
+  if (mInfo.primaryIdx >= 0) {
+    totals[mInfo.primaryIdx] += workingSets * PRIMARY_WEIGHT;
+  }
+  const secIndices = mInfo.secondaryIndices;
+  const secCredit = workingSets * SECONDARY_WEIGHT;
+  for (let i = 0; i < secIndices.length; i++) {
+    totals[secIndices[i]] += secCredit;
+  }
+}
+
 export function computeMuscleSetDistribution(
   source: WorkoutSession[] | WorkoutExercise[],
   catalogById: Map<string, CatalogExercise>,
@@ -117,32 +190,26 @@ export function computeMuscleSetDistribution(
     includeZero?: boolean;
   },
 ): MuscleSetDistribution {
-  const totals = new Map<MuscleSlug, number>();
-  const exercises = flattenExercises(source);
+  const totals = new Float64Array(MUSCLE_COUNT);
 
-  for (const ex of exercises) {
-    const meta = catalogById.get(ex.exerciseId);
-    if (!meta) continue;
-    const workingSets = ex.sets.filter((s) => s.done && s.phase !== 'warmup').length;
-    if (workingSets <= 0) continue;
-
-    const seen = new Set<MuscleSlug>();
-    totals.set(meta.primaryMuscle, (totals.get(meta.primaryMuscle) ?? 0) + workingSets * PRIMARY_WEIGHT);
-    seen.add(meta.primaryMuscle);
-
-    for (const sec of meta.secondaryMuscles) {
-      if (seen.has(sec)) continue;
-      seen.add(sec);
-      totals.set(sec, (totals.get(sec) ?? 0) + workingSets * SECONDARY_WEIGHT);
+  for (let i = 0; i < source.length; i++) {
+    const item = source[i];
+    if ('exercises' in item) {
+      const exList = item.exercises;
+      for (let j = 0; j < exList.length; j++) {
+        accumulateExerciseIntoTotals(exList[j], catalogById, totals);
+      }
+    } else {
+      accumulateExerciseIntoTotals(item, catalogById, totals);
     }
   }
 
   let maxSets = 0;
   let totalWeightedSets = 0;
-  const roundedBySlug = new Map<MuscleSlug, number>();
-  for (const slug of MUSCLES_21) {
-    const val = round1(totals.get(slug) ?? 0);
-    roundedBySlug.set(slug, val);
+  const rounded = new Float64Array(MUSCLE_COUNT);
+  for (let i = 0; i < MUSCLE_COUNT; i++) {
+    const val = round1(totals[i]);
+    rounded[i] = val;
     if (val > maxSets) maxSets = val;
     totalWeightedSets += val;
   }
@@ -153,8 +220,9 @@ export function computeMuscleSetDistribution(
   const rows: MuscleDistributionRow[] = [];
   const mapValues: Partial<Record<MuscleSlug, number>> = {};
 
-  for (const slug of MUSCLES_21) {
-    const sets = roundedBySlug.get(slug) ?? 0;
+  for (let i = 0; i < MUSCLE_COUNT; i++) {
+    const slug = MUSCLES_21[i];
+    const sets = rounded[i];
     const rawGoal = weeklyGoals?.[slug];
     const hasValidGoal = typeof rawGoal === 'number' && Number.isFinite(rawGoal) && rawGoal > 0;
     const normalized =
@@ -180,7 +248,7 @@ export function computeMuscleSetDistribution(
     }
   }
 
-  rows.sort((a, b) => (b.sets !== a.sets ? b.sets - a.sets : a.label.localeCompare(b.label)));
+  rows.sort((a, b) => (b.sets !== a.sets ? b.sets - a.sets : MUSCLE_LABEL_RANK[a.slug] - MUSCLE_LABEL_RANK[b.slug]));
 
   const radarGroups: Record<RadarAxis, number> = {
     back: 0,
@@ -190,10 +258,12 @@ export function computeMuscleSetDistribution(
     arms: 0,
     legs: 0,
   };
-  for (const axis of RADAR_AXES) {
+  for (let a = 0; a < RADAR_AXIS_INDICES.length; a++) {
+    const axis = RADAR_AXIS_INDICES[a];
+    const indices = axis.indices;
     let sum = 0;
-    for (const slug of axis.muscles) {
-      sum += roundedBySlug.get(slug) ?? 0;
+    for (let j = 0; j < indices.length; j++) {
+      sum += rounded[indices[j]];
     }
     radarGroups[axis.key] = round1(sum);
   }
@@ -211,22 +281,40 @@ export function computeLast7DaysStrip(
   endDateIso?: string,
   todayIso?: string,
 ): SevenDayStripItem[] {
-  const defaultToday = getTodayIsoDate();
+  const defaultToday = !todayIso || !endDateIso ? getTodayIsoDate() : '';
   const resolvedToday = todayIso ?? defaultToday;
   const endDate = parseLocalIsoDate(endDateIso ?? defaultToday);
-  const trainedDates = new Set(sessions.map((s) => s.date));
+  const endYear = endDate.getFullYear();
+  const endMonth = endDate.getMonth();
+  const endDay = endDate.getDate();
 
-  const items: SevenDayStripItem[] = [];
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const d = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - offset);
+  const items = new Array<SevenDayStripItem>(7);
+  for (let idx = 0; idx < 7; idx++) {
+    const d = new Date(endYear, endMonth, endDay - (6 - idx));
     const dateIso = toLocalIsoDate(d);
-    items.push({
+    items[idx] = {
       weekdayLetter: WEEKDAY_LETTERS[d.getDay()],
       dayNumber: d.getDate(),
       dateIso,
-      hasWorkout: trainedDates.has(dateIso),
+      hasWorkout: false,
       isToday: dateIso === resolvedToday,
-    });
+    };
+  }
+
+  const startIso = items[0].dateIso;
+  const lastIso = items[6].dateIso;
+  let foundMask = 0;
+  for (let i = 0; i < sessions.length; i++) {
+    const d = sessions[i].date;
+    if (d < startIso || d > lastIso) continue;
+    for (let j = 0; j < 7; j++) {
+      if ((foundMask & (1 << j)) === 0 && items[j].dateIso === d) {
+        items[j].hasWorkout = true;
+        foundMask |= 1 << j;
+        if (foundMask === 0x7f) return items;
+        break;
+      }
+    }
   }
   return items;
 }

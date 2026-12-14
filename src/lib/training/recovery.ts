@@ -41,34 +41,6 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
 
-function buildRollingE1rmAnchors(
-  sessions: WorkoutSession[],
-  nowMs: number,
-): Map<string, number> {
-  const anchors = new Map<string, number>();
-  const cutoff = nowMs - ANCHOR_WINDOW_MS;
-
-  for (const session of sessions) {
-    if (session.finishedAt < cutoff || session.finishedAt > nowMs) continue;
-    for (const ex of session.exercises) {
-      for (const s of ex.sets) {
-        const eff = effectiveSetWeightAndReps(s, {
-          dbLoad: ex.dbLoadSnapshot,
-          bodyweightKg: session.bodyWeightKgSnapshot,
-          loadPct: ex.bodyweightLoadPctSnapshot,
-          mode: ex.bodyweightModeSnapshot,
-        });
-        if (!eff || eff.weightKg <= 0) continue;
-        const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
-        if (e1rm && e1rm > (anchors.get(ex.exerciseId) ?? 0)) {
-          anchors.set(ex.exerciseId, e1rm);
-        }
-      }
-    }
-  }
-  return anchors;
-}
-
 function inferSetEffortWeight(
   weightKg: number,
   reps: number,
@@ -89,6 +61,65 @@ function inferSetEffortWeight(
   return rirWeightFor(null);
 }
 
+const MUSCLE_COUNT = MUSCLES_21.length;
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const HALF_LIFE_HOURS = Float64Array.from(
+  MUSCLES_21,
+  (m) => MUSCLE_METADATA[m].recoveryHalfLifeHours,
+);
+const LN2_OVER_HALF_LIFE = Float64Array.from(
+  MUSCLES_21,
+  (m) => Math.LN2 / MUSCLE_METADATA[m].recoveryHalfLifeHours,
+);
+const DEFAULT_WEEKLY_TARGETS = Float64Array.from(
+  MUSCLES_21,
+  (m) => MUSCLE_METADATA[m].weeklyTargetSets,
+);
+
+interface PrecomputedExerciseMuscles {
+  primaryIdx: number;
+  secondaryIndices: Int8Array;
+  rawPrimary: MuscleSlug;
+  rawSecondary: MuscleSlug[];
+  rawSecondaryLen: number;
+}
+
+const exerciseMuscleCache = new WeakMap<CatalogExercise, PrecomputedExerciseMuscles>();
+
+function getPrecomputedExerciseMuscles(meta: CatalogExercise): PrecomputedExerciseMuscles {
+  const cached = exerciseMuscleCache.get(meta);
+  if (
+    cached &&
+    cached.rawPrimary === meta.primaryMuscle &&
+    cached.rawSecondary === meta.secondaryMuscles &&
+    cached.rawSecondaryLen === meta.secondaryMuscles.length
+  ) {
+    return cached;
+  }
+
+  const primaryIdx = MUSCLE_INDEX.get(meta.primaryMuscle) ?? -1;
+  let seenMask = primaryIdx >= 0 ? 1 << primaryIdx : 0;
+  const sec = meta.secondaryMuscles;
+  const deduped: number[] = [];
+  for (let i = 0; i < sec.length; i++) {
+    const idx = MUSCLE_INDEX.get(sec[i]);
+    if (idx === undefined) continue;
+    const bit = 1 << idx;
+    if ((seenMask & bit) !== 0) continue;
+    seenMask |= bit;
+    deduped.push(idx);
+  }
+  const built: PrecomputedExerciseMuscles = {
+    primaryIdx,
+    secondaryIndices: Int8Array.from(deduped),
+    rawPrimary: meta.primaryMuscle,
+    rawSecondary: sec,
+    rawSecondaryLen: sec.length,
+  };
+  exerciseMuscleCache.set(meta, built);
+  return built;
+}
+
 /**
  * Computes 21-muscle ACWR-modulated fatigue decay and weekly hard-set landmarks.
  * - Warm-up sets are strictly excluded.
@@ -102,99 +133,213 @@ export function computeMuscleRecovery(
   nowMs: number = Date.now(),
   secondaryWeight = 0.5,
 ): Record<MuscleSlug, MuscleRecoveryState> {
-  const anchors = buildRollingE1rmAnchors(sessions, nowMs);
+  const decayedLoad = new Float64Array(MUSCLE_COUNT);
+  const acute7d = new Float64Array(MUSCLE_COUNT);
+  const chronic28d = new Float64Array(MUSCLE_COUNT);
+  const weeklyHard = new Float64Array(MUSCLE_COUNT);
+  const lastTrainedAt = new Float64Array(MUSCLE_COUNT);
+  let hasLastTrainedMask = 0;
 
-  const decayedLoad = new Map<MuscleSlug, number>();
-  const acute7d = new Map<MuscleSlug, number>();
-  const chronic28d = new Map<MuscleSlug, number>();
-  const weeklyHard = new Map<MuscleSlug, number>();
-  const lastTrainedAt = new Map<MuscleSlug, number>();
-
-  for (const session of sessions) {
+  // Collect chronic-window sessions first and detect if any unrated sets need 90-day e1RM anchors
+  const chronicSessions: WorkoutSession[] = [];
+  let unratedExIds: Set<string> | null = null;
+  for (let i = 0; i < sessions.length; i++) {
+    const session = sessions[i];
     const ageMs = nowMs - session.finishedAt;
     if (ageMs < 0 || ageMs > CHRONIC_WINDOW_MS) continue;
-    const hoursAgo = ageMs / HOUR_MS;
-    const isWithin7d = ageMs <= ACUTE_WINDOW_MS;
-
-    const sessionEffective = new Map<MuscleSlug, number>();
-    const sessionHard = new Map<MuscleSlug, number>();
-
-    for (const ex of session.exercises) {
-      const meta = catalogById.get(ex.exerciseId);
-      if (!meta) continue;
-      const anchor = anchors.get(ex.exerciseId);
-
-      for (const s of ex.sets) {
+    chronicSessions.push(session);
+    const exercises = session.exercises;
+    for (let j = 0; j < exercises.length; j++) {
+      const ex = exercises[j];
+      if (!catalogById.has(ex.exerciseId)) continue;
+      const sets = ex.sets;
+      for (let k = 0; k < sets.length; k++) {
+        const s = sets[k];
         if (!s.done || s.phase === 'warmup') continue;
-        const eff = effectiveSetWeightAndReps(s, {
+        if (s.sides) {
+          if (s.sides.L.rir == null && s.sides.R.rir == null && s.rir == null) {
+            if (!unratedExIds) unratedExIds = new Set();
+            unratedExIds.add(ex.exerciseId);
+            break;
+          }
+        } else if (s.rir == null) {
+          if (!unratedExIds) unratedExIds = new Set();
+          unratedExIds.add(ex.exerciseId);
+          break;
+        }
+      }
+    }
+  }
+
+  let anchors: Map<string, number> | null = null;
+  if (unratedExIds && unratedExIds.size > 0) {
+    anchors = new Map<string, number>();
+    const cutoff = nowMs - ANCHOR_WINDOW_MS;
+    for (let i = 0; i < sessions.length; i++) {
+      const session = sessions[i];
+      if (session.finishedAt < cutoff || session.finishedAt > nowMs) continue;
+      const exercises = session.exercises;
+      for (let j = 0; j < exercises.length; j++) {
+        const ex = exercises[j];
+        if (!unratedExIds.has(ex.exerciseId)) continue;
+        const opts = {
           dbLoad: ex.dbLoadSnapshot,
           bodyweightKg: session.bodyWeightKgSnapshot,
           loadPct: ex.bodyweightLoadPctSnapshot,
           mode: ex.bodyweightModeSnapshot,
-        });
-        const hasHoldWork =
-          !eff &&
-          ((s.durationSec ?? 0) > 0 ||
+        };
+        const sets = ex.sets;
+        let curBest = anchors.get(ex.exerciseId) ?? 0;
+        for (let k = 0; k < sets.length; k++) {
+          const eff = effectiveSetWeightAndReps(sets[k], opts);
+          if (!eff || eff.weightKg <= 0) continue;
+          const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
+          if (e1rm && e1rm > curBest) curBest = e1rm;
+        }
+        if (curBest > 0) anchors.set(ex.exerciseId, curBest);
+      }
+    }
+  }
+
+  const sessionEffective = new Float64Array(MUSCLE_COUNT);
+  const sessionHard = new Float64Array(MUSCLE_COUNT);
+
+  for (let i = 0; i < chronicSessions.length; i++) {
+    const session = chronicSessions[i];
+    const ageMs = nowMs - session.finishedAt;
+    const hoursAgo = ageMs / HOUR_MS;
+    const isWithin7d = ageMs <= ACUTE_WINDOW_MS;
+
+    let touchedEffMask = 0;
+    let touchedHardMask = 0;
+
+    const exercises = session.exercises;
+    for (let j = 0; j < exercises.length; j++) {
+      const ex = exercises[j];
+      const meta = catalogById.get(ex.exerciseId);
+      if (!meta) continue;
+      const anchor = anchors ? anchors.get(ex.exerciseId) : undefined;
+      const mInfo = getPrecomputedExerciseMuscles(meta);
+      const pIdx = mInfo.primaryIdx;
+      const secIndices = mInfo.secondaryIndices;
+      const secLen = secIndices.length;
+
+      const opts = {
+        dbLoad: ex.dbLoadSnapshot,
+        bodyweightKg: session.bodyWeightKgSnapshot,
+        loadPct: ex.bodyweightLoadPctSnapshot,
+        mode: ex.bodyweightModeSnapshot,
+      };
+
+      const sets = ex.sets;
+      for (let k = 0; k < sets.length; k++) {
+        const s = sets[k];
+        if (!s.done || s.phase === 'warmup') continue;
+        const eff = effectiveSetWeightAndReps(s, opts);
+        if (!eff) {
+          const hasHoldWork =
+            (s.durationSec ?? 0) > 0 ||
             Boolean(
               s.sides &&
                 s.sides.L.done &&
                 s.sides.R.done &&
                 Math.min(s.sides.L.durationSec ?? 0, s.sides.R.durationSec ?? 0) > 0,
-            ));
-        if (!eff && !hasHoldWork) continue;
+            );
+          if (!hasHoldWork) continue;
+        }
 
         const effortWeight = eff
           ? inferSetEffortWeight(eff.weightKg, eff.reps, eff.rir, anchor)
           : rirWeightFor(s.rir);
         const hard = isHardSet(s);
 
-        const addToMuscle = (slug: MuscleSlug, credit: number) => {
-          sessionEffective.set(slug, (sessionEffective.get(slug) ?? 0) + credit * effortWeight);
-          if (hard) sessionHard.set(slug, (sessionHard.get(slug) ?? 0) + credit);
-        };
+        if (pIdx >= 0) {
+          const bit = 1 << pIdx;
+          if ((touchedEffMask & bit) === 0) {
+            touchedEffMask |= bit;
+            sessionEffective[pIdx] = effortWeight;
+          } else {
+            sessionEffective[pIdx] += effortWeight;
+          }
+          if (hard) {
+            if ((touchedHardMask & bit) === 0) {
+              touchedHardMask |= bit;
+              sessionHard[pIdx] = 1.0;
+            } else {
+              sessionHard[pIdx] += 1.0;
+            }
+          }
+        }
 
-        addToMuscle(meta.primaryMuscle, 1.0);
-        const seen = new Set<MuscleSlug>([meta.primaryMuscle]);
-        for (const sec of meta.secondaryMuscles) {
-          if (seen.has(sec)) continue;
-          seen.add(sec);
-          addToMuscle(sec, secondaryWeight);
+        const secEffort = secondaryWeight * effortWeight;
+        for (let si = 0; si < secLen; si++) {
+          const sIdx = secIndices[si];
+          const bit = 1 << sIdx;
+          if ((touchedEffMask & bit) === 0) {
+            touchedEffMask |= bit;
+            sessionEffective[sIdx] = secEffort;
+          } else {
+            sessionEffective[sIdx] += secEffort;
+          }
+          if (hard) {
+            if ((touchedHardMask & bit) === 0) {
+              touchedHardMask |= bit;
+              sessionHard[sIdx] = secondaryWeight;
+            } else {
+              sessionHard[sIdx] += secondaryWeight;
+            }
+          }
         }
       }
     }
 
-    for (const [slug, effLoad] of sessionEffective.entries()) {
-      const capped = Math.min(SESSION_EFFECTIVE_CAP, effLoad);
-      const halfLife = MUSCLE_METADATA[slug].recoveryHalfLifeHours;
-      const decayFactor = Math.pow(2, -hoursAgo / halfLife);
+    if (touchedEffMask !== 0) {
+      let mask = touchedEffMask;
+      while (mask !== 0) {
+        const lsb = mask & -mask;
+        const idx = 31 - Math.clz32(lsb);
+        mask ^= lsb;
 
-      decayedLoad.set(slug, (decayedLoad.get(slug) ?? 0) + capped * decayFactor);
-      chronic28d.set(slug, (chronic28d.get(slug) ?? 0) + capped);
-      if (isWithin7d) {
-        acute7d.set(slug, (acute7d.get(slug) ?? 0) + capped);
-      }
+        const effLoad = sessionEffective[idx];
+        const capped = effLoad < SESSION_EFFECTIVE_CAP ? effLoad : SESSION_EFFECTIVE_CAP;
+        const decayFactor = Math.exp(-hoursAgo * LN2_OVER_HALF_LIFE[idx]);
 
-      const prevLast = lastTrainedAt.get(slug);
-      if (!prevLast || session.finishedAt > prevLast) {
-        lastTrainedAt.set(slug, session.finishedAt);
+        decayedLoad[idx] += capped * decayFactor;
+        chronic28d[idx] += capped;
+        if (isWithin7d) {
+          acute7d[idx] += capped;
+        }
+
+        if (
+          (hasLastTrainedMask & lsb) === 0 ||
+          lastTrainedAt[idx] === 0 ||
+          session.finishedAt > lastTrainedAt[idx]
+        ) {
+          hasLastTrainedMask |= lsb;
+          lastTrainedAt[idx] = session.finishedAt;
+        }
       }
     }
 
-    if (isWithin7d) {
-      for (const [slug, hardCount] of sessionHard.entries()) {
-        weeklyHard.set(slug, (weeklyHard.get(slug) ?? 0) + hardCount);
+    if (isWithin7d && touchedHardMask !== 0) {
+      let mask = touchedHardMask;
+      while (mask !== 0) {
+        const lsb = mask & -mask;
+        const idx = 31 - Math.clz32(lsb);
+        mask ^= lsb;
+        weeklyHard[idx] += sessionHard[idx];
       }
     }
   }
 
   const output = {} as Record<MuscleSlug, MuscleRecoveryState>;
-  for (const slug of MUSCLES_21) {
-    const meta = MUSCLE_METADATA[slug];
-    const target = weeklyTargets[slug] ?? meta.weeklyTargetSets;
-    const rawDecayed = decayedLoad.get(slug) ?? 0;
+  for (let i = 0; i < MUSCLE_COUNT; i++) {
+    const slug = MUSCLES_21[i];
+    const target = weeklyTargets[slug] ?? DEFAULT_WEEKLY_TARGETS[i];
+    const rawDecayed = decayedLoad[i];
 
-    const chronicWeekly = Math.max(NOVICE_PRIOR_WEEKLY_SETS, (chronic28d.get(slug) ?? 0) / 4);
-    const acute = acute7d.get(slug) ?? 0;
+    const chronicWeekly = Math.max(NOVICE_PRIOR_WEEKLY_SETS, chronic28d[i] * 0.25);
+    const acute = acute7d[i];
     const acwr = clamp(acute / chronicWeekly, 0.5, 2.0);
     const modulator = 0.7 + 0.3 * acwr;
 
@@ -211,11 +356,12 @@ export function computeMuscleRecovery(
     const hoursToReady =
       v <= READY_V_THRESHOLD
         ? 0
-        : Math.ceil(meta.recoveryHalfLifeHours * Math.log2(v / READY_V_THRESHOLD));
+        : Math.ceil(HALF_LIFE_HOURS[i] * Math.log2(v / READY_V_THRESHOLD));
 
-    const lastAt = lastTrainedAt.get(slug);
     const daysSinceTrained =
-      lastAt !== undefined ? Math.max(0, Math.floor((nowMs - lastAt) / DAY_MS)) : null;
+      (hasLastTrainedMask & (1 << i)) !== 0
+        ? Math.max(0, Math.floor((nowMs - lastTrainedAt[i]) / DAY_MS))
+        : null;
 
     output[slug] = {
       slug,
@@ -223,7 +369,7 @@ export function computeMuscleRecovery(
       readinessPct,
       status,
       hoursToReady,
-      weeklyHardSets: round2(weeklyHard.get(slug) ?? 0),
+      weeklyHardSets: round2(weeklyHard[i]),
       weeklyTarget: target,
       daysSinceTrained,
     };
