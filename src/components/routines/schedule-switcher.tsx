@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Calendar, ChevronDown, ChevronUp, Repeat, SlidersHorizontal, X } from 'lucide-react';
+import { POPOVER_VARIANTS, SPRING_PILL, isTestEnvironment, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 import { db } from '@/lib/db/openlyft-db';
 import { REST_SLOT_ID } from '@/lib/routines/schedule';
 import type { Routine } from '@/types/workout';
@@ -34,6 +36,7 @@ async function persistScheduleSettings(
 }
 
 export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) {
+  const scheduleModePillId = usePillLayoutId('schedule-mode-pill');
   const [editQueueOpen, setEditQueueOpen] = useState(false);
   const routineById = new Map(routines.map((r) => [r.id, r]));
 
@@ -91,29 +94,51 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
           <div className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5 shrink-0">
             <button
               type="button"
-              onClick={() => setMode('rotation')}
+              onClick={() => {
+                triggerHaptic(6);
+                setMode('rotation');
+              }}
               aria-pressed={settings.scheduleMode === 'rotation'}
-              className={`touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              className={`relative touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                 settings.scheduleMode === 'rotation'
-                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  ? 'text-foreground font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Rotation</span>
+              {settings.scheduleMode === 'rotation' ? (
+                <motion.span
+                  layoutId={scheduleModePillId}
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-md segmented-pill-active"
+                />
+              ) : null}
+              <Repeat className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+              <span className="relative z-10">Rotation</span>
             </button>
             <button
               type="button"
-              onClick={() => setMode('weekly')}
+              onClick={() => {
+                triggerHaptic(6);
+                setMode('weekly');
+              }}
               aria-pressed={settings.scheduleMode === 'weekly'}
-              className={`touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              className={`relative touch-target px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                 settings.scheduleMode === 'weekly'
-                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  ? 'text-foreground font-semibold'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Weekly</span>
+              {settings.scheduleMode === 'weekly' ? (
+                <motion.span
+                  layoutId={scheduleModePillId}
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-md segmented-pill-active"
+                />
+              ) : null}
+              <Calendar className="relative z-10 w-3.5 h-3.5" aria-hidden="true" />
+              <span className="relative z-10">Weekly</span>
             </button>
           </div>
           {settings.scheduleMode === 'weekly' ? (
@@ -189,36 +214,45 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
         </div>
       ) : null}
 
-      {settings.scheduleMode === 'rotation' && showQueueEditor && routines.length > 0 ? (
-        <div className="pt-2.5 border-t border-border flex flex-wrap items-center gap-1.5">
-          {routines.map((r) => {
-            const included = settings.rotationIds.includes(r.id);
-            return (
-              <button
-                key={r.id}
-                type="button"
-                aria-pressed={included}
-                onClick={() => toggleInRotation(r.id)}
-                className={`touch-target px-2.5 py-1 rounded-md text-xs transition-colors ${
-                  included
-                    ? 'bg-cobalt/15 border border-cobalt/40 text-cobalt font-medium'
-                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {included ? '✓ ' : '+ '}
-                {r.name}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={appendRestSlot}
-            className="touch-target px-2.5 py-1 rounded-md liquid-pill-glass text-xs text-muted-foreground hover:text-foreground"
+      <AnimatePresence initial={false}>
+        {settings.scheduleMode === 'rotation' && showQueueEditor && routines.length > 0 ? (
+          <motion.div
+            key="queue-editor"
+            variants={POPOVER_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
+            className="pt-2.5 border-t border-border flex flex-wrap items-center gap-1.5"
           >
-            + Rest Slot
-          </button>
-        </div>
-      ) : null}
+            {routines.map((r) => {
+              const included = settings.rotationIds.includes(r.id);
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  aria-pressed={included}
+                  onClick={() => toggleInRotation(r.id)}
+                  className={`touch-target px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    included
+                      ? 'bg-cobalt/15 border border-cobalt/40 text-cobalt font-medium'
+                      : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {included ? '✓ ' : '+ '}
+                  {r.name}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={appendRestSlot}
+              className="touch-target px-2.5 py-1 rounded-md liquid-pill-glass text-xs text-muted-foreground hover:text-foreground"
+            >
+              + Rest Slot
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {settings.scheduleMode === 'weekly' ? (
         <div className="pt-2 border-t border-border grid grid-cols-2 sm:grid-cols-7 gap-2">

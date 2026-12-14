@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, ChevronUp, Copy, Download, Edit3, FileUp, Play, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { POPOVER_VARIANTS, isTestEnvironment } from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import {
   exportRoutineAsHevyText,
@@ -351,26 +353,35 @@ export function RoutineList({
                       >
                         <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      {shareOpenId === routine.id ? (
-                        <div className="absolute right-0 bottom-10 z-20 min-w-[168px] surface-elevated-sheet rounded-xl p-1 space-y-0.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyRoutineText(routine)}
-                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
+                      <AnimatePresence>
+                        {shareOpenId === routine.id ? (
+                          <motion.div
+                            key="share-popover"
+                            variants={POPOVER_VARIANTS}
+                            initial={isTestEnvironment() ? false : 'hidden'}
+                            animate="visible"
+                            exit={isTestEnvironment() ? undefined : 'hidden'}
+                            className="absolute right-0 bottom-10 z-20 min-w-[168px] surface-elevated-sheet rounded-xl p-1 space-y-0.5"
                           >
-                            <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                            <span>Copy Hevy Text</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadRoutineJson(routine)}
-                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
-                          >
-                            <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                            <span>Download JSON</span>
-                          </button>
-                        </div>
-                      ) : null}
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyRoutineText(routine)}
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                              <span>Copy Hevy Text</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRoutineJson(routine)}
+                              className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface-elevated text-xs font-medium text-foreground inline-flex items-center gap-2 transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                              <span>Download JSON</span>
+                            </button>
+                          </motion.div>
+                        ) : null}
+                      </AnimatePresence>
                       <button
                         type="button"
                         onClick={() => {
@@ -445,8 +456,16 @@ export function RoutineList({
           </div>
         )}
 
-        {showStartersGrid ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <AnimatePresence initial={false}>
+          {showStartersGrid ? (
+            <motion.div
+              key="starters-grid"
+              variants={POPOVER_VARIANTS}
+              initial={isTestEnvironment() ? false : 'hidden'}
+              animate="visible"
+              exit={isTestEnvironment() ? undefined : 'hidden'}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+            >
             {STARTER_PROGRAMS.map((program) => {
               const isInstalled = installedFolderNames.has(program.name);
               return (
@@ -484,8 +503,9 @@ export function RoutineList({
                 </article>
               );
             })}
-          </div>
-        ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </section>
     </div>
   );
