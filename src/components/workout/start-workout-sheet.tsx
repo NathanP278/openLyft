@@ -38,6 +38,7 @@ import {
   startWorkoutFromRoutine,
   suggestExercisesForMuscles,
 } from '@/lib/workout/session-starters';
+import { computeActiveDurationSec } from '@/lib/workout/session-lifecycle';
 import { countWorkingSets } from '@/lib/workout/training-days';
 import { BodyMap } from '@/components/muscles/body-map';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
@@ -80,6 +81,23 @@ export function WorkoutLauncherContent({
 
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [conflict, setConflict] = useState<{ label: string; action: () => Promise<void> } | null>(null);
+  const [resumeNowMs, setResumeNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!activeDraft || isTestEnvironment()) return;
+    const id = window.setInterval(() => setResumeNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [activeDraft]);
+
+  const resumeElapsedLabel = useMemo(() => {
+    if (!activeDraft) return null;
+    const { durationSec } = computeActiveDurationSec(activeDraft, resumeNowMs);
+    const h = Math.floor(durationSec / 3600);
+    const m = Math.floor((durationSec % 3600) / 60);
+    const s = durationSec % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }, [activeDraft, resumeNowMs]);
 
   const recentWorkouts = useMemo(
     () => (workouts ?? []).slice(0, showAllRecent ? 20 : 8),
@@ -160,8 +178,10 @@ export function WorkoutLauncherContent({
             <p className="text-xs font-semibold text-emerald uppercase tracking-wider">
               Resume Active Workout
             </p>
-            <p className="text-sm font-semibold text-foreground truncate">
-              {activeDraft.name} · {countWorkingSets(activeDraft)} sets
+            <p className="text-sm font-semibold text-foreground truncate tabular-nums">
+              {activeDraft.name}
+              {resumeElapsedLabel ? ` · ${resumeElapsedLabel}` : ''} · {countWorkingSets(activeDraft)}{' '}
+              {countWorkingSets(activeDraft) === 1 ? 'set' : 'sets'}
             </p>
           </div>
           <ArrowRight className="w-4 h-4 text-emerald shrink-0" aria-hidden="true" />
@@ -428,11 +448,35 @@ function StartWorkoutSheetInner({
     return filterAndRankExercises(pool, query, { favIds, usedIds }).slice(0, 120);
   }, [combinedCatalog, activeMuscle, includeSecondary, applyGymFilter, activeGym, query, favIds, usedIds]);
 
+  const customById = useMemo(
+    () => new Map((customExercises ?? []).map((c) => [c.id, c])),
+    [customExercises],
+  );
+
+  const pruneExercisesForMuscles = (nextMuscles: MuscleSlug[]) => {
+    if (nextMuscles.length === 0) {
+      setSelectedExercises([]);
+      return;
+    }
+    const allowed = new Set(nextMuscles);
+    setSelectedExercises((prev) =>
+      prev.filter(
+        (ex) =>
+          allowed.has(ex.primaryMuscle) ||
+          ex.secondaryMuscles.some((sec) => allowed.has(sec)),
+      ),
+    );
+  };
+
   const toggleMuscle = (slug: MuscleSlug) => {
     triggerHaptic(6);
-    setSelectedMuscles((prev) =>
-      prev.includes(slug) ? prev.filter((m) => m !== slug) : [...prev, slug],
-    );
+    setSelectedMuscles((prev) => {
+      const next = prev.includes(slug) ? prev.filter((m) => m !== slug) : [...prev, slug];
+      if (next.length < prev.length) {
+        pruneExercisesForMuscles(next);
+      }
+      return next;
+    });
   };
 
   const toggleExercise = (ex: CatalogExercise) => {
@@ -516,7 +560,7 @@ function StartWorkoutSheetInner({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -590,7 +634,10 @@ function StartWorkoutSheetInner({
                     {selectedMuscles.length >= 2 ? (
                       <button
                         type="button"
-                        onClick={() => setSelectedMuscles([])}
+                        onClick={() => {
+                          setSelectedMuscles([]);
+                          setSelectedExercises([]);
+                        }}
                         className="touch-target px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
                         Clear all
@@ -763,6 +810,7 @@ function StartWorkoutSheetInner({
                       </span>
                       <ExerciseArt
                         slug={ex.artSlug}
+                        photoDataUrl={customById.get(ex.id)?.photoDataUrl}
                         size={36}
                       />
                       <div className="min-w-0 flex-1">

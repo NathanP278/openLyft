@@ -283,4 +283,55 @@ describe('<StartWorkoutSheet />', () => {
     await db.gymProfiles.clear();
     await db.userSettings.clear();
   });
+
+  it('prunes orphaned selectedExercises when a muscle is deselected or cleared, applies modal-viewport-sheet, and shows elapsed time on Resume banner', async () => {
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: Date.now() - 125_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Live Bench',
+      routineId: null,
+      gymId: null,
+      exercises: [],
+      updatedAt: Date.now(),
+    });
+
+    const { unmount } = render(
+      <WorkoutLauncherProvider>
+        <TestHarness mode="launcher" />
+      </WorkoutLauncherProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger' }));
+    const launcherDialog = await screen.findByRole('dialog', { name: /start workout/i });
+    expect(launcherDialog.querySelector('.modal-viewport-sheet')).not.toBeNull();
+    expect(await within(launcherDialog).findByText(/Live Bench · 2:\d\d · 0 sets/i)).toBeInTheDocument();
+    unmount();
+
+    await db.activeWorkout.clear();
+
+    render(
+      <WorkoutLauncherProvider>
+        <TestHarness mode="muscle-select" />
+      </WorkoutLauncherProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger' }));
+    const dialog = await screen.findByRole('dialog', { name: /tap muscles to train/i });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Quads' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chest' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /choose exercises \(2\)/i }));
+
+    // Pick Barbell Full Squat (Quads) and Barbell Bench Press (Chest)
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /barbell full squat/i }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: /chest/i }));
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /barbell bench press/i }));
+    expect(within(dialog).getByRole('button', { name: /start workout \(2\)/i })).toBeInTheDocument();
+
+    // Go back and remove Chest -> Barbell Bench Press MUST be pruned!
+    fireEvent.click(within(dialog).getByRole('button', { name: /back to muscles/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /remove chest/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /choose exercises \(1\)/i }));
+    expect(within(dialog).getByRole('button', { name: /start workout \(1\)/i })).toBeInTheDocument();
+  });
 });

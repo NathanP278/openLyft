@@ -240,5 +240,37 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
       />,
     );
     expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Chest.*Selected/i);
+
+    // Clearing all selections externally clears stale lastTappedMuscle callout
+    rerender(
+      <BodyMap
+        mode="volume"
+        selectionMode
+        values={{}}
+        selected={[]}
+        onSelectMuscle={onSelect}
+      />,
+    );
+    expect(screen.queryByTestId('body-map-callout')).toBeNull();
+  });
+
+  it('clears focus hover residual when activating a muscle via click/tap', async () => {
+    const onSelect = vi.fn();
+    render(
+      <BodyMap
+        mode="volume"
+        selectionMode
+        values={{}}
+        selected={[]}
+        onSelectMuscle={onSelect}
+      />,
+    );
+    const chestBtn = await screen.findByRole('button', { name: MUSCLE_METADATA.chest.label });
+    fireEvent.focus(chestBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Chest/i);
+    // Clicking clears focusedMuscle so deselected muscles don't stay stuck with hover tint
+    fireEvent.click(chestBtn);
+    expect(onSelect).toHaveBeenCalledWith('chest');
+    expect(screen.queryByTestId('body-map-callout')).toBeNull();
   });
 });

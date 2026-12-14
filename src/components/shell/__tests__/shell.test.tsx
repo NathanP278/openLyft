@@ -160,4 +160,24 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
       );
     });
   });
+
+  it('stacks CommandPalette at z-[60] above StartWorkoutSheet when Cmd/Ctrl+K is pressed', async () => {
+    window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    render(
+      <AppShell>
+        <div>Body</div>
+      </AppShell>,
+    );
+
+    const quickStartButtons = screen.getAllByRole('button', { name: /quick start workout|start workout/i });
+    fireEvent.click(quickStartButtons[0]);
+    const launcher = await screen.findByRole('dialog', { name: /start workout/i });
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const palette = await screen.findByTestId('command-palette');
+    expect(palette.className).toContain('z-[60]');
+    expect(
+      launcher.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

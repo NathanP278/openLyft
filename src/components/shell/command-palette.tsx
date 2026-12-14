@@ -207,7 +207,7 @@ export function CommandPalette() {
           animate={{ opacity: 1 }}
           exit={isTestEnvironment() ? undefined : { opacity: 0 }}
           transition={{ duration: 0.18, ease: EASE_EXPRESSIVE }}
-          className="modal-viewport-overlay fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-[var(--surface-scrim)]"
+          className="modal-viewport-overlay fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] px-4 bg-[var(--surface-scrim)]"
           onClick={handleClose}
         >
           <motion.div

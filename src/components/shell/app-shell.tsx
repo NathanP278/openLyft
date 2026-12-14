@@ -404,8 +404,8 @@ function AppShellInner({ children }: AppShellProps) {
             )}
 
             <OnboardingWizardGate initialSyncDone={initialSyncDone} />
-            <CommandPalette />
             <StartWorkoutSheet />
+            <CommandPalette />
 
             <main
               className={

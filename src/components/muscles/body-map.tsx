@@ -172,6 +172,7 @@ function BodyViewSvg({
 
   const handleActivate = (slug: MuscleSlug) => {
     onHoverMuscle?.(null);
+    onFocusMuscle?.(null);
     if (onSelectMuscle) {
       onSelectMuscle(slug);
     } else {
@@ -457,11 +458,14 @@ export function BodyMap({
       }
     : undefined;
 
+  const effectiveLastTapped =
+    lastTappedMuscle && selectedSet.has(lastTappedMuscle) ? lastTappedMuscle : null;
+
   const calloutSlug =
     hoveredMuscle ??
     focusedMuscle ??
     (selectionMode
-      ? (lastTappedMuscle ?? selected?.[selected.length - 1] ?? null)
+      ? (effectiveLastTapped ?? selected?.[selected.length - 1] ?? null)
       : onSelectMuscle
         ? (selected?.[0] ?? null)
         : (inspectedMuscle ?? selected?.[0] ?? null));
@@ -498,7 +502,11 @@ export function BodyMap({
                 key={opt.value}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setViewOverride({ propView: view, chosen: opt.value })}
+                onClick={() => {
+                  setHoveredMuscle(null);
+                  setFocusedMuscle(null);
+                  setViewOverride({ propView: view, chosen: opt.value });
+                }}
                 className={`touch-target rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                   active
                     ? 'bg-surface-elevated text-foreground font-semibold'

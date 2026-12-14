@@ -221,7 +221,7 @@ export function WorkoutRecapSheet({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
           transition={SPRING_SHEET}
-          className="surface-elevated-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
+          className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
         >
           {/* Celebration / Updated Header */}
           <div className="flex items-start justify-between gap-2">
