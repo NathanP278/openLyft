@@ -4,6 +4,32 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.5] — 2026-12-15
+
+Comprehensive codebase-wide performance overhaul delivering **8.35× faster pure-compute throughput** (with individual hot paths up to **119.4× faster**), verified with deterministic Fast Anything v3 profiling, per-call replay, fuzzing, and 95%-CI benchmarks, alongside zero-rerender workout clock isolation and batched IndexedDB materialization.
+
+### Added
+
+- **Deterministic Benchmark & Profiling Harness (`fast.toml`, `scripts/bench/`, `package.json`):**
+  - Added 6 deterministic Fast Anything v3 workloads (`full-app`, `catalog-search`, `analytics`, `recovery`, `import-export`, `plates-progression`) backed by the real 900+ exercise catalog and a seeded 420-session multi-year workout fixture.
+  - Added `npm run bench` (in-process median timings across 13 subsystems) and `npm run bench:full` scripts.
+
+### Changed
+
+- **Search, Import & Export Engines (`src/lib/exercises/`, `src/lib/import/`, `src/lib/export/`):**
+  - **Import Exercise Matcher (119.4× faster):** Replaced quadratic token-set scoring with a `WeakMap`-cached inverted token posting index and reusable `Int32Array` overlap counters, plus per-batch source-name memoization.
+  - **Exercise Catalog Search (18.9× faster):** Added `WeakMap`-cached per-catalog/per-exercise indexes, pre-sorted integer `nameRank` (eliminating `localeCompare` in hot loops), lazy bigram/character posting lists, and O(N) bucket sorting for empty queries.
+  - **CSV, SQLite & FIT Pipelines (2.1×–2.6× faster):** Rewrote `parseDelimitedRows` as a slice-based RFC-4180 scanner, hoisted `parseFlexibleDate` regexes, added 1–4 byte SMI fast paths to `sqlite-reader` avoiding `BigInt` allocations, switched Garmin `.FIT` encoding to a single growable `Uint8Array`, and streamlined CSV row serialization.
+  - **Batched Import Persistence (`src/lib/workout/training-days.ts`, `src/lib/import/commit-import.ts`):** Added batched `materializeTrainingDays` (replacing N sequential IndexedDB queries/puts with a single bulk read + transaction) and `WeakMap`-cached duplicate workout detection.
+- **Analytics, Recovery & Training Math (`src/lib/analytics/`, `src/lib/training/`, `src/lib/muscles/`, `src/lib/routines/`, `src/lib/workout/`):**
+  - **Live PR Detection (34.1× faster) & Main Exercises (24.0× faster):** Added `WeakMap`-cached prior-history and per-session exercise summary indexes turning per-set live PR checks during active workouts into O(1) lookups and eliminating O(E × S log S) rescans.
+  - **Plate Solver (19.6× faster) & Effort Lookup:** Upgraded `solvePlates` to typed-array parent-pointer DP with `WeakMap` + signature-LRU full-inventory caching for O(1) repeated solves, zero-allocation `snapToEquipment`, 2-pointer `plateDelta`, and flattened `Float64Array(96)` Tuchscherer RPE lookup.
+  - **21-Muscle Recovery (9.4× faster), Distribution & Routine Maps (3.0× faster):** Vectorized muscle aggregation onto flat `Float64Array(21)` buffers and 21-bit bitmasks, skipped 90-day e1RM anchor scans when recent sets already carry explicit RIR, and eliminated intermediate `Set`/object allocations.
+  - **Progression, Reports, Recaps & Streaks (2.4×–7.0× faster):** Added `WeakMap`-indexed history in `extractExerciseHistory` and `findLastExerciseSets`, single-pass period/6-month bucketing in `monthly-report` and `period-prs`, target-exercise filtering in `workout-recap`, and pure-arithmetic Howard Hinnant `isoToEpochDays` streak calculations.
+- **Active Workout UI & IndexedDB Queries (`src/components/workout/`, `src/app/page.tsx`):**
+  - Isolated the 1-second workout elapsed clock into `LiveElapsedClock` inside `WorkoutStageHeader`, eliminating 60 full-tree `WorkoutStage` re-renders per minute during active workouts.
+  - Replaced full-table `db.weightLogs.toArray()` + sort on the Home dashboard with an indexed `db.weightLogs.orderBy('date').reverse().first()` query and removed redundant history sorting in `buildPrevHintsMap`.
+
 ## [0.6.3] — 2026-12-15
 
 Comprehensive motion architecture overhaul delivering asymmetric Operate-mode physics, zero-rerender 60fps gauges, reduced-motion fidelity, and unified sheet/navigation transitions across the entire app.
