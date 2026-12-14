@@ -1,42 +1,243 @@
+import { useEffect, useState } from 'react';
+
 export type TransitionDirection = 'forward' | 'backward' | null;
 
 /**
- * Unified spring & easing physics for openLyft (openCalory sibling parity).
- * Crisp acceleration, subtle physical settle, and immediate gym-floor feedback.
+ * Unified spring & easing physics for openLyft ("The Machined Iron Cockpit").
+ * Crisp exponential deceleration, zero rubbery overshoot, and asymmetric
+ * exits (faster departure than arrival) so gym-floor controls never feel sluggish.
  */
 export const SPRING_EXPRESSIVE = {
   type: 'spring' as const,
-  stiffness: 320,
-  damping: 26,
-  mass: 0.9,
+  stiffness: 360,
+  damping: 30,
+  mass: 0.88,
 };
 
 export const SPRING_SNAPPY = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 26,
-  mass: 0.85,
+  stiffness: 460,
+  damping: 32,
+  mass: 0.8,
 };
 
 export const SPRING_PILL = {
   type: 'spring' as const,
-  stiffness: 350,
-  damping: 28,
-  mass: 0.88,
+  stiffness: 420,
+  damping: 34,
+  mass: 0.82,
 };
 
 export const SPRING_SHEET = {
   type: 'spring' as const,
-  stiffness: 310,
-  damping: 28,
-  mass: 0.92,
+  stiffness: 360,
+  damping: 32,
+  mass: 0.88,
 };
 
+export const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 export const EASE_EXPRESSIVE = [0.22, 1, 0.36, 1] as const;
+export const EASE_EXIT = [0.32, 0, 0.67, 0] as const;
 
-export const DURATION_UI = 0.28;
-export const DURATION_PAGE = 0.24;
-export const DURATION_EXIT = 0.16;
+export const DURATION_FAST = 0.14;
+export const DURATION_UI = 0.22;
+export const DURATION_PAGE = 0.2;
+export const DURATION_EXIT = 0.15;
+
+/**
+ * Asymmetric overlay transitions: confident spring arrival, crisp fast exit.
+ */
+export const OVERLAY_BACKDROP_TRANSITION = {
+  enter: { duration: 0.18, ease: EASE_OUT_EXPO },
+  exit: { duration: 0.13, ease: EASE_EXIT },
+} as const;
+
+export const SHEET_EXIT_TRANSITION = {
+  duration: DURATION_EXIT,
+  ease: EASE_EXIT,
+} as const;
+
+export const OVERLAY_BACKDROP_VARIANTS = {
+  hidden: () => ({
+    opacity: 0,
+    transition: { duration: prefersReducedMotion() ? 0.11 : 0.13, ease: EASE_EXIT },
+  }),
+  visible: () => ({
+    opacity: 1,
+    transition: { duration: prefersReducedMotion() ? 0.14 : 0.18, ease: EASE_OUT_EXPO },
+  }),
+};
+
+export const SHEET_PANEL_VARIANTS = {
+  hidden: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 0,
+          transition: { duration: 0.12, ease: EASE_EXIT },
+        }
+      : {
+          opacity: 0,
+          y: 22,
+          scale: 0.985,
+          transition: SHEET_EXIT_TRANSITION,
+        },
+  visible: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 1,
+          transition: { duration: 0.15, ease: EASE_OUT_EXPO },
+        }
+      : {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            y: SPRING_SHEET,
+            scale: SPRING_SHEET,
+            opacity: { duration: 0.16, ease: EASE_OUT_EXPO },
+          },
+        },
+};
+
+export const DIALOG_PANEL_VARIANTS = {
+  hidden: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 0,
+          transition: { duration: 0.12, ease: EASE_EXIT },
+        }
+      : {
+          opacity: 0,
+          y: -10,
+          scale: 0.975,
+          transition: SHEET_EXIT_TRANSITION,
+        },
+  visible: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 1,
+          transition: { duration: 0.15, ease: EASE_OUT_EXPO },
+        }
+      : {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            y: SPRING_SHEET,
+            scale: SPRING_SHEET,
+            opacity: { duration: 0.16, ease: EASE_OUT_EXPO },
+          },
+        },
+};
+
+export const POPOVER_VARIANTS = {
+  hidden: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 0,
+          transition: { duration: 0.1, ease: EASE_EXIT },
+        }
+      : {
+          opacity: 0,
+          y: -4,
+          scale: 0.98,
+          transition: { duration: 0.12, ease: EASE_EXIT },
+        },
+  visible: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 1,
+          transition: { duration: 0.12, ease: EASE_OUT_EXPO },
+        }
+      : {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: { duration: 0.16, ease: EASE_OUT_EXPO },
+        },
+};
+
+export const FLOATING_BAR_VARIANTS = {
+  hidden: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 0,
+          transition: { duration: 0.12, ease: EASE_EXIT },
+        }
+      : {
+          opacity: 0,
+          y: 20,
+          scale: 0.975,
+          transition: SHEET_EXIT_TRANSITION,
+        },
+  visible: () =>
+    prefersReducedMotion()
+      ? {
+          opacity: 1,
+          transition: { duration: 0.15, ease: EASE_OUT_EXPO },
+        }
+      : {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            y: SPRING_SHEET,
+            scale: SPRING_SHEET,
+            opacity: { duration: 0.16, ease: EASE_OUT_EXPO },
+          },
+        },
+};
+
+export const TAB_PANEL_VARIANTS = {
+  enter: () =>
+    prefersReducedMotion() ? { opacity: 0 } : { opacity: 0, y: 6 },
+  visible: () =>
+    prefersReducedMotion()
+      ? { opacity: 1, transition: { duration: 0.14, ease: EASE_OUT_EXPO } }
+      : { opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT_EXPO } },
+  exit: () =>
+    prefersReducedMotion()
+      ? { opacity: 0, transition: { duration: 0.1, ease: EASE_EXIT } }
+      : { opacity: 0, y: -4, transition: { duration: 0.1, ease: EASE_EXIT } },
+};
+
+export const STEP_PANEL_VARIANTS = {
+  enter: () =>
+    prefersReducedMotion() ? { opacity: 0 } : { opacity: 0, x: 14 },
+  visible: () =>
+    prefersReducedMotion()
+      ? { opacity: 1, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }
+      : { opacity: 1, x: 0, transition: { duration: DURATION_UI, ease: EASE_OUT_EXPO } },
+  exit: () =>
+    prefersReducedMotion()
+      ? { opacity: 0, transition: { duration: 0.11, ease: EASE_EXIT } }
+      : { opacity: 0, x: -14, transition: { duration: 0.14, ease: EASE_EXIT } },
+};
+
+export const PR_BANNER_VARIANTS = {
+  hidden: () =>
+    prefersReducedMotion()
+      ? { opacity: 0, transition: { duration: 0.12, ease: EASE_EXIT } }
+      : {
+          opacity: 0,
+          y: -8,
+          scale: 0.98,
+          transition: { duration: 0.14, ease: EASE_EXIT },
+        },
+  visible: () =>
+    prefersReducedMotion()
+      ? { opacity: 1, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }
+      : {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          transition: {
+            y: SPRING_SNAPPY,
+            scale: SPRING_SNAPPY,
+            opacity: { duration: 0.15, ease: EASE_OUT_EXPO },
+          },
+        },
+};
 
 export const ROUTE_ORDER = [
   '/',
@@ -78,6 +279,52 @@ export function isTestEnvironment(): boolean {
   return false;
 }
 
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reactive hook for prefers-reduced-motion so imperative rAF/SVG loops
+ * automatically adapt without layout thrashing.
+ */
+export function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() => prefersReducedMotion());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  return reduced;
+}
+
+/**
+ * Returns a shared-element layoutId for gliding segmented/nav pills in normal
+ * motion, and undefined under prefers-reduced-motion or tests so indicators
+ * switch cleanly in place without spatial flight.
+ */
+export function usePillLayoutId(id: string): string | undefined {
+  const reduced = usePrefersReducedMotion();
+  return isTestEnvironment() || reduced ? undefined : id;
+}
+
 /**
  * Triggers a subtle tactile vibration on supported mobile devices while
  * respecting the user's reduced-motion preference.
@@ -85,10 +332,7 @@ export function isTestEnvironment(): boolean {
 export function triggerHaptic(durationMs: number | number[] = 10): void {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
   try {
-    const reduced =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (prefersReducedMotion()) return;
     if (typeof navigator.vibrate === 'function') {
       navigator.vibrate(durationMs);
     }
@@ -114,7 +358,7 @@ export function runViewTransition(
   const doc =
     typeof document !== 'undefined' ? (document as ViewTransitionDoc) : null;
 
-  if (!doc || isTestEnvironment() || typeof doc.startViewTransition !== 'function') {
+  if (!doc || isTestEnvironment() || prefersReducedMotion() || typeof doc.startViewTransition !== 'function') {
     updateCb();
     return;
   }
