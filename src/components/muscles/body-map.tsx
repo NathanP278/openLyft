@@ -32,6 +32,7 @@ export interface BodyMapProps {
   view?: BodyMapView;
   size?: BodyMapSize;
   showViewToggle?: boolean;
+  selectionMode?: boolean;
   valueLabels?: Partial<Record<MuscleSlug, string>>;
   selected?: MuscleSlug[];
   onSelectMuscle?: (slug: MuscleSlug) => void;
@@ -134,6 +135,8 @@ interface BodyViewSvgProps {
   size: BodyMapSize;
   values: Partial<Record<MuscleSlug, number>>;
   selectedSet: ReadonlySet<MuscleSlug>;
+  hoveredSlug?: MuscleSlug | null;
+  selectionMode?: boolean;
   silentSlugs?: ReadonlySet<MuscleSlug>;
   canInspect: boolean;
   onSelectMuscle?: (slug: MuscleSlug) => void;
@@ -150,6 +153,8 @@ function BodyViewSvg({
   size,
   values,
   selectedSet,
+  hoveredSlug,
+  selectionMode = false,
   silentSlugs,
   canInspect,
   onSelectMuscle,
@@ -260,7 +265,15 @@ function BodyViewSvg({
         {MUSCLES_21.map((slug) => {
           const paths = viewData.p[slug];
           if (!paths?.length) return null;
-          const { fill } = resolveMuscleFill(mode, values[slug], unworkedFill);
+          const isSelected = selectedSet.has(slug);
+          const isHovered = selectionMode && hoveredSlug === slug;
+          const { fill: baseFill } = resolveMuscleFill(mode, values[slug], unworkedFill);
+          const fill =
+            selectionMode && isSelected
+              ? 'color-mix(in srgb, var(--accent-cobalt, #0080ff) 95%, transparent)'
+              : isHovered
+                ? 'color-mix(in srgb, var(--accent-cobalt, #0080ff) 32%, transparent)'
+                : baseFill;
           return (
             <g key={`tint-${slug}`}>
               {paths.map((d, index) => (
@@ -269,7 +282,7 @@ function BodyViewSvg({
                   d={d}
                   fill={fill}
                   stroke="none"
-                  className="transition-[fill] duration-200"
+                  className="transition-[fill] duration-150"
                 />
               ))}
             </g>
@@ -286,6 +299,7 @@ function BodyViewSvg({
           const label = MUSCLE_METADATA[slug].label;
           const { fill, intensity } = resolveMuscleFill(mode, values[slug], unworkedFill);
           const isSelected = selectedSet.has(slug);
+          const isHovered = selectionMode && hoveredSlug === slug;
           const exposeButton = interactive && !silentSlugs?.has(slug);
 
           return (
@@ -297,12 +311,16 @@ function BodyViewSvg({
               style={
                 {
                   '--bm-fill': fill,
-                  filter: isSelected ? 'drop-shadow(0 0 6px var(--bm-selected-glow))' : undefined,
+                  filter: isSelected
+                    ? selectionMode
+                      ? 'drop-shadow(0 0 8px var(--bm-selected-glow))'
+                      : 'drop-shadow(0 0 6px var(--bm-selected-glow))'
+                    : undefined,
                 } as CSSProperties
               }
               className={
                 interactive
-                  ? 'cursor-pointer transition-opacity duration-200 hover:opacity-90 focus-visible:outline-none focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
+                  ? 'cursor-pointer transition-opacity duration-200 hover:opacity-95 focus-visible:outline-none focus-visible:[&_path]:stroke-[var(--foreground)] focus-visible:[&_path]:stroke-2'
                   : undefined
               }
               onClick={interactive ? () => handleActivate(slug) : undefined}
@@ -327,13 +345,15 @@ function BodyViewSvg({
                   stroke={
                     isSelected
                       ? 'var(--bm-selected-stroke)'
-                      : intensity > 0
-                        ? 'var(--bm-stroke)'
-                        : 'transparent'
+                      : isHovered
+                        ? 'var(--accent-cobalt, #0080ff)'
+                        : intensity > 0
+                          ? 'var(--bm-stroke)'
+                          : 'transparent'
                   }
-                  strokeWidth={isSelected ? 2 : 0.75}
+                  strokeWidth={isSelected ? (selectionMode ? 2.25 : 2) : isHovered ? 1.25 : 0.75}
                   vectorEffect="non-scaling-stroke"
-                  className="transition-[stroke] duration-200"
+                  className="transition-[stroke] duration-150"
                 />
               ))}
             </g>
@@ -351,6 +371,7 @@ export function BodyMap({
   view = 'both',
   size = 'default',
   showViewToggle = false,
+  selectionMode = false,
   valueLabels,
   selected,
   onSelectMuscle,
@@ -366,6 +387,7 @@ export function BodyMap({
   const [hoveredMuscle, setHoveredMuscle] = useState<MuscleSlug | null>(null);
   const [focusedMuscle, setFocusedMuscle] = useState<MuscleSlug | null>(null);
   const [inspectedMuscle, setInspectedMuscle] = useState<MuscleSlug | null>(null);
+  const [lastTappedMuscle, setLastTappedMuscle] = useState<MuscleSlug | null>(null);
 
   const activeView =
     viewOverride && viewOverride.propView === view ? viewOverride.chosen : view;
@@ -414,7 +436,7 @@ export function BodyMap({
   }
 
   const sexViews = geometry[sex] ?? geometry.male;
-  const canInspect = !isMini && Boolean(valueLabels);
+  const canInspect = !isMini && (Boolean(valueLabels) || Boolean(selectionMode));
   const selectedSet = new Set<MuscleSlug>(
     selected ?? (!onSelectMuscle && inspectedMuscle ? [inspectedMuscle] : []),
   );
@@ -426,11 +448,31 @@ export function BodyMap({
   const toggleInspectedMuscle = (slug: MuscleSlug) =>
     setInspectedMuscle((prev) => (prev === slug ? null : slug));
 
+  const handleSelectWithFeedback = onSelectMuscle
+    ? (slug: MuscleSlug) => {
+        if (selectionMode) {
+          setLastTappedMuscle(slug);
+        }
+        onSelectMuscle(slug);
+      }
+    : undefined;
+
   const calloutSlug =
     hoveredMuscle ??
     focusedMuscle ??
-    (onSelectMuscle ? (selected?.[0] ?? null) : (inspectedMuscle ?? selected?.[0] ?? null));
-  const calloutMetric = calloutSlug && valueLabels ? valueLabels[calloutSlug] : undefined;
+    (selectionMode
+      ? (lastTappedMuscle ?? selected?.[selected.length - 1] ?? null)
+      : onSelectMuscle
+        ? (selected?.[0] ?? null)
+        : (inspectedMuscle ?? selected?.[0] ?? null));
+  const calloutMetric =
+    calloutSlug && valueLabels
+      ? valueLabels[calloutSlug]
+      : calloutSlug && selectionMode
+        ? selectedSet.has(calloutSlug)
+          ? 'Selected'
+          : 'Tap to select'
+        : undefined;
   const showCallout = canInspect && Boolean(calloutSlug);
 
   return (
@@ -484,8 +526,10 @@ export function BodyMap({
               size={size}
               values={values}
               selectedSet={selectedSet}
+              hoveredSlug={hoveredMuscle ?? focusedMuscle}
+              selectionMode={selectionMode}
               canInspect={canInspect}
-              onSelectMuscle={onSelectMuscle}
+              onSelectMuscle={handleSelectWithFeedback}
               onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
               onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
               onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
@@ -503,9 +547,11 @@ export function BodyMap({
               size={size}
               values={values}
               selectedSet={selectedSet}
+              hoveredSlug={hoveredMuscle ?? focusedMuscle}
+              selectionMode={selectionMode}
               silentSlugs={backSilentSlugs}
               canInspect={canInspect}
-              onSelectMuscle={onSelectMuscle}
+              onSelectMuscle={handleSelectWithFeedback}
               onInspectMuscle={canInspect && !onSelectMuscle ? toggleInspectedMuscle : undefined}
               onHoverMuscle={canInspect ? setHoveredMuscle : undefined}
               onFocusMuscle={canInspect ? setFocusedMuscle : undefined}
@@ -517,13 +563,26 @@ export function BodyMap({
       {showCallout && calloutSlug ? (
         <div
           data-testid="body-map-callout"
-          className="bg-surface-sub border border-border inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-foreground tabular-nums"
+          aria-live="polite"
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium tabular-nums border ${
+            selectionMode && selectedSet.has(calloutSlug)
+              ? 'bg-cobalt/15 border-cobalt/40 text-foreground'
+              : 'bg-surface-sub border-border text-foreground'
+          }`}
         >
           <span>{MUSCLE_METADATA[calloutSlug].label}</span>
           {calloutMetric ? (
             <>
               <span aria-hidden="true" className="text-muted-foreground">{' · '}</span>
-              <span className="text-muted-foreground">{calloutMetric}</span>
+              <span
+                className={
+                  selectionMode && selectedSet.has(calloutSlug)
+                    ? 'text-cobalt font-semibold'
+                    : 'text-muted-foreground'
+                }
+              >
+                {calloutMetric}
+              </span>
             </>
           ) : null}
         </div>

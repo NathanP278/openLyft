@@ -204,4 +204,41 @@ describe('<BodyMap /> Hevy-style upgrade', () => {
     expect(svgClass).toContain('min-h-0');
     expect(svgClass).toContain('max-h-full');
   });
+
+  it('shows floating muscle-name callout on hover and tap in selectionMode without valueLabels', async () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(
+      <BodyMap
+        mode="volume"
+        selectionMode
+        values={{ quadriceps: 1 }}
+        selected={['quadriceps']}
+        onSelectMuscle={onSelect}
+      />,
+    );
+
+    const quadsBtn = await screen.findByRole('button', { name: MUSCLE_METADATA.quadriceps.label });
+    fireEvent.mouseEnter(quadsBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Quads.*Selected/i);
+
+    const chestBtn = screen.getByRole('button', { name: MUSCLE_METADATA.chest.label });
+    fireEvent.mouseEnter(chestBtn);
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Chest.*Tap to select/i);
+
+    fireEvent.mouseLeave(chestBtn);
+    fireEvent.click(chestBtn);
+    expect(onSelect).toHaveBeenCalledWith('chest');
+
+    // Rerender with chest now selected — callout stays visible for touch feedback
+    rerender(
+      <BodyMap
+        mode="volume"
+        selectionMode
+        values={{ quadriceps: 1, chest: 1 }}
+        selected={['quadriceps', 'chest']}
+        onSelectMuscle={onSelect}
+      />,
+    );
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Chest.*Selected/i);
+  });
 });
