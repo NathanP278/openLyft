@@ -125,16 +125,141 @@ export function clearRememberedMappings(): void {
   }
 }
 
-function tokenJaccard(a: string, b: string): number {
-  const setA = new Set(a.split(' ').filter(Boolean));
-  const setB = new Set(b.split(' ').filter(Boolean));
-  if (setA.size === 0 || setB.size === 0) return 0;
-  let intersect = 0;
-  for (const t of setA) {
-    if (setB.has(t)) intersect++;
+interface NormalizedTokenEntry {
+  ex: CatalogExercise;
+  tokenCount: number;
+}
+
+interface CatalogMatchIndex {
+  len: number;
+  first: CatalogExercise | undefined;
+  last: CatalogExercise | undefined;
+  byId: Map<string, CatalogExercise>;
+  byIdLower: Map<string, CatalogExercise>;
+  byExternalId: Map<string, CatalogExercise>;
+  byNormalizedName: Map<string, CatalogExercise>;
+  entries: NormalizedTokenEntry[];
+  tokenPostings: Map<string, number[]>;
+}
+
+const catalogMatchIndexCache = new WeakMap<CatalogExercise[], CatalogMatchIndex>();
+
+function extractUniqueTokens(s: string): string[] {
+  const out: string[] = [];
+  const len = s.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && s.charCodeAt(i) === 32) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && s.charCodeAt(i) !== 32) i++;
+    const tok = s.slice(start, i);
+    let dup = false;
+    for (let j = 0; j < out.length; j++) {
+      if (out[j] === tok) {
+        dup = true;
+        break;
+      }
+    }
+    if (!dup) out.push(tok);
   }
-  const union = setA.size + setB.size - intersect;
-  return union === 0 ? 0 : intersect / union;
+  return out;
+}
+
+function addEntryToIndex(
+  ex: CatalogExercise,
+  byId: Map<string, CatalogExercise>,
+  byIdLower: Map<string, CatalogExercise>,
+  byExternalId: Map<string, CatalogExercise>,
+  byNormalizedName: Map<string, CatalogExercise>,
+  entries: NormalizedTokenEntry[],
+  tokenPostings: Map<string, number[]>,
+): void {
+  byId.set(ex.id, ex);
+  byIdLower.set(ex.id.toLowerCase(), ex);
+  if (ex.openGymId) byExternalId.set(ex.openGymId.toLowerCase(), ex);
+  if (ex.gymManeId) byExternalId.set(ex.gymManeId.toLowerCase(), ex);
+
+  const aliases = ex.aliases;
+  const nameCount = 1 + (aliases ? aliases.length : 0);
+  for (let i = 0; i < nameCount; i++) {
+    const n = i === 0 ? ex.name : aliases![i - 1];
+    const norm = normalizeExerciseKey(n);
+    if (norm) {
+      if (!byNormalizedName.has(norm)) byNormalizedName.set(norm, ex);
+      const tokens = extractUniqueTokens(norm);
+      const entryIdx = entries.length;
+      entries.push({ ex, tokenCount: tokens.length });
+      for (let t = 0; t < tokens.length; t++) {
+        const tok = tokens[t];
+        let list = tokenPostings.get(tok);
+        if (!list) {
+          list = [];
+          tokenPostings.set(tok, list);
+        }
+        list.push(entryIdx);
+      }
+    }
+    const inverted = invertEquipmentName(n);
+    if (inverted && inverted !== norm) {
+      if (!byNormalizedName.has(inverted)) byNormalizedName.set(inverted, ex);
+      const tokens = extractUniqueTokens(inverted);
+      const entryIdx = entries.length;
+      entries.push({ ex, tokenCount: tokens.length });
+      for (let t = 0; t < tokens.length; t++) {
+        const tok = tokens[t];
+        let list = tokenPostings.get(tok);
+        if (!list) {
+          list = [];
+          tokenPostings.set(tok, list);
+        }
+        list.push(entryIdx);
+      }
+    }
+  }
+}
+
+function getCatalogMatchIndex(catalog: CatalogExercise[]): CatalogMatchIndex {
+  const len = catalog.length;
+  const first = len > 0 ? catalog[0] : undefined;
+  const last = len > 0 ? catalog[len - 1] : undefined;
+  const cached = catalogMatchIndexCache.get(catalog);
+  if (cached && cached.len === len && cached.first === first && cached.last === last) {
+    return cached;
+  }
+
+  const byId = new Map<string, CatalogExercise>();
+  const byIdLower = new Map<string, CatalogExercise>();
+  const byExternalId = new Map<string, CatalogExercise>();
+  const byNormalizedName = new Map<string, CatalogExercise>();
+  const entries: NormalizedTokenEntry[] = [];
+  const tokenPostings = new Map<string, number[]>();
+
+  for (let i = 0; i < len; i++) {
+    addEntryToIndex(
+      catalog[i],
+      byId,
+      byIdLower,
+      byExternalId,
+      byNormalizedName,
+      entries,
+      tokenPostings,
+    );
+  }
+
+  const built: CatalogMatchIndex = {
+    len,
+    first,
+    last,
+    byId,
+    byIdLower,
+    byExternalId,
+    byNormalizedName,
+    entries,
+    tokenPostings,
+  };
+  catalogMatchIndexCache.set(catalog, built);
+  return built;
 }
 
 export function buildExerciseMatches(
@@ -142,40 +267,64 @@ export function buildExerciseMatches(
   catalog: CatalogExercise[],
   customExercises: CustomExercise[] = [],
 ): ExerciseMatchCandidate[] {
-  const allKnown: CatalogExercise[] = [...catalog, ...customExercises];
-  const byId = new Map<string, CatalogExercise>();
-  const byIdLower = new Map<string, CatalogExercise>();
-  const byExternalId = new Map<string, CatalogExercise>();
-  const byNormalizedName = new Map<string, CatalogExercise>();
-  const normalizedEntries: Array<{ key: string; ex: CatalogExercise }> = [];
+  const baseIndex = getCatalogMatchIndex(catalog);
+  let byId = baseIndex.byId;
+  let byIdLower = baseIndex.byIdLower;
+  let byExternalId = baseIndex.byExternalId;
+  let byNormalizedName = baseIndex.byNormalizedName;
+  let entries = baseIndex.entries;
+  let tokenPostings = baseIndex.tokenPostings;
 
-  for (const ex of allKnown) {
-    byId.set(ex.id, ex);
-    byIdLower.set(ex.id.toLowerCase(), ex);
-    if (ex.openGymId) byExternalId.set(ex.openGymId.toLowerCase(), ex);
-    if (ex.gymManeId) byExternalId.set(ex.gymManeId.toLowerCase(), ex);
-
-    const names = [ex.name, ...(ex.aliases ?? [])];
-    for (const n of names) {
-      const norm = normalizeExerciseKey(n);
-      if (norm) {
-        if (!byNormalizedName.has(norm)) byNormalizedName.set(norm, ex);
-        normalizedEntries.push({ key: norm, ex });
-      }
-      const inverted = invertEquipmentName(n);
-      if (inverted && inverted !== norm) {
-        if (!byNormalizedName.has(inverted)) byNormalizedName.set(inverted, ex);
-        normalizedEntries.push({ key: inverted, ex });
-      }
+  if (customExercises.length > 0) {
+    byId = new Map(baseIndex.byId);
+    byIdLower = new Map(baseIndex.byIdLower);
+    byExternalId = new Map(baseIndex.byExternalId);
+    byNormalizedName = new Map(baseIndex.byNormalizedName);
+    entries = baseIndex.entries.slice();
+    tokenPostings = new Map<string, number[]>();
+    for (const [k, v] of baseIndex.tokenPostings.entries()) {
+      tokenPostings.set(k, v.slice());
+    }
+    for (let i = 0; i < customExercises.length; i++) {
+      addEntryToIndex(
+        customExercises[i],
+        byId,
+        byIdLower,
+        byExternalId,
+        byNormalizedName,
+        entries,
+        tokenPostings,
+      );
     }
   }
 
   const remembered = loadRememberedMappings();
   const grouped = new Map<string, ExerciseMatchCandidate>();
+  const sourceKeyCache = new Map<string, { sourceKey: string; normName: string; invertedName: string }>();
 
-  for (const w of workouts) {
-    for (const ex of w.exercises) {
-      const sourceKey = buildSourceKey(ex.sourceName, ex.sourceId);
+  const overlapCounts = new Int32Array(entries.length);
+  const touched: number[] = [];
+
+  for (let wIdx = 0; wIdx < workouts.length; wIdx++) {
+    const wExercises = workouts[wIdx].exercises;
+    for (let eIdx = 0; eIdx < wExercises.length; eIdx++) {
+      const ex = wExercises[eIdx];
+      const cacheKey = ex.sourceId ? `${ex.sourceName}\0${ex.sourceId}` : ex.sourceName;
+      let resolvedKeys = sourceKeyCache.get(cacheKey);
+      if (!resolvedKeys) {
+        const normName = normalizeExerciseKey(ex.sourceName);
+        const sourceKey = normName
+          ? normName
+          : ex.sourceId?.trim()
+            ? `id:${ex.sourceId.trim().toLowerCase()}`
+            : ex.sourceName.trim()
+              ? `raw:${stableShortHash(ex.sourceName.trim())}`
+              : 'unknown';
+        resolvedKeys = { sourceKey, normName, invertedName: '' };
+        sourceKeyCache.set(cacheKey, resolvedKeys);
+      }
+
+      const sourceKey = resolvedKeys.sourceKey;
       const existing = grouped.get(sourceKey);
       if (existing) {
         existing.occurrences += 1;
@@ -204,31 +353,69 @@ export function buildExerciseMatches(
         }
       }
 
-      const normName = normalizeExerciseKey(ex.sourceName);
-      const invertedName = invertEquipmentName(ex.sourceName);
-      if (!matched && (normName || invertedName)) {
-        const exact =
-          (normName ? byNormalizedName.get(normName) : undefined) ??
-          (invertedName ? byNormalizedName.get(invertedName) : undefined);
-        if (exact) {
-          matched = exact;
-          confidence = 'exact';
+      const normName = resolvedKeys.normName;
+      let invertedName = resolvedKeys.invertedName;
+      if (!matched) {
+        if (!invertedName && ex.sourceName.includes('(')) {
+          invertedName = invertEquipmentName(ex.sourceName);
+          resolvedKeys.invertedName = invertedName;
+        } else if (!invertedName) {
+          invertedName = normName;
+          resolvedKeys.invertedName = invertedName;
+        }
+
+        if (normName || invertedName) {
+          const exact =
+            (normName ? byNormalizedName.get(normName) : undefined) ??
+            (invertedName ? byNormalizedName.get(invertedName) : undefined);
+          if (exact) {
+            matched = exact;
+            confidence = 'exact';
+          }
         }
       }
 
       if (!matched && (normName || invertedName)) {
         let bestScore = 0;
+        let bestEntryIdx = entries.length;
         let bestEx: CatalogExercise | null = null;
-        for (const entry of normalizedEntries) {
-          const score = Math.max(
-            normName ? tokenJaccard(normName, entry.key) : 0,
-            invertedName && invertedName !== normName ? tokenJaccard(invertedName, entry.key) : 0,
-          );
-          if (score > bestScore) {
-            bestScore = score;
-            bestEx = entry.ex;
+
+        const scoreTokensAgainstIndex = (queryStr: string) => {
+          const qTokens = extractUniqueTokens(queryStr);
+          const qLen = qTokens.length;
+          if (qLen === 0) return;
+
+          touched.length = 0;
+          for (let t = 0; t < qLen; t++) {
+            const posting = tokenPostings.get(qTokens[t]);
+            if (!posting) continue;
+            for (let p = 0; p < posting.length; p++) {
+              const entryIdx = posting[p];
+              const prev = overlapCounts[entryIdx];
+              if (prev === 0) touched.push(entryIdx);
+              overlapCounts[entryIdx] = prev + 1;
+            }
           }
-        }
+
+          for (let i = 0; i < touched.length; i++) {
+            const entryIdx = touched[i];
+            const intersect = overlapCounts[entryIdx];
+            overlapCounts[entryIdx] = 0;
+            const entry = entries[entryIdx];
+            const union = qLen + entry.tokenCount - intersect;
+            if (union <= 0) continue;
+            const score = intersect / union;
+            if (score > bestScore || (score === bestScore && entryIdx < bestEntryIdx)) {
+              bestScore = score;
+              bestEntryIdx = entryIdx;
+              bestEx = entry.ex;
+            }
+          }
+        };
+
+        if (normName) scoreTokensAgainstIndex(normName);
+        if (invertedName && invertedName !== normName) scoreTokensAgainstIndex(invertedName);
+
         if (bestEx && bestScore >= 0.72) {
           matched = bestEx;
           confidence = 'fuzzy';

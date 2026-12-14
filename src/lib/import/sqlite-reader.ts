@@ -50,10 +50,28 @@ function be32(b: Uint8Array, at: number): number {
 
 function readVarint(b: Uint8Array, at: number): { value: number; length: number } | null {
   if (at < 0 || at >= b.length) return null;
-  let value = BigInt(0);
+  // Fast 1-byte SMI path (covers >90% of SQLite varints with zero BigInt allocations)
+  const b0 = b[at];
+  if ((b0 & 0x80) === 0) return { value: b0, length: 1 };
+  // Fast 2-4 byte SMI path (up to 2^28 - 1)
+  if (at + 1 >= b.length) return null;
+  const b1 = b[at + 1];
+  let smi = ((b0 & 0x7f) << 7) | (b1 & 0x7f);
+  if ((b1 & 0x80) === 0) return { value: smi, length: 2 };
+  if (at + 2 >= b.length) return null;
+  const b2 = b[at + 2];
+  smi = (smi << 7) | (b2 & 0x7f);
+  if ((b2 & 0x80) === 0) return { value: smi, length: 3 };
+  if (at + 3 >= b.length) return null;
+  const b3 = b[at + 3];
+  smi = (smi << 7) | (b3 & 0x7f);
+  if ((b3 & 0x80) === 0) return { value: smi, length: 4 };
+
+  // 5-9 byte fallback via BigInt for full 64-bit signed precision
+  let value = BigInt(smi);
   const shift7 = BigInt(7);
   const shift8 = BigInt(8);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 4; i < 8; i++) {
     if (at + i >= b.length) return null;
     const byte = b[at + i];
     value = (value << shift7) | BigInt(byte & 0x7f);
@@ -75,11 +93,26 @@ function serialTypeSize(serialType: number): number {
   if (serialType === 4) return 4;
   if (serialType === 5) return 6;
   if (serialType === 6 || serialType === 7) return 8;
-  if (serialType >= 12) return Math.floor((serialType - 12) / 2);
+  if (serialType >= 12) return (serialType - 12) >>> 1;
   return 0;
 }
 
 function decodeSignedInt(b: Uint8Array, at: number, size: number): number {
+  if (size === 1) {
+    const v = b[at];
+    return v >= 0x80 ? v - 0x100 : v;
+  }
+  if (size === 2) {
+    const v = (b[at] << 8) | b[at + 1];
+    return v >= 0x8000 ? v - 0x10000 : v;
+  }
+  if (size === 3) {
+    const v = (b[at] << 16) | (b[at + 1] << 8) | b[at + 2];
+    return v >= 0x800000 ? v - 0x1000000 : v;
+  }
+  if (size === 4) {
+    return (b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3];
+  }
   let acc = BigInt(0);
   const shift8 = BigInt(8);
   for (let i = 0; i < size; i++) {

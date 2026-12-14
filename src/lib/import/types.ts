@@ -194,21 +194,38 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+const WHITESPACE_ALL_RE = /\s+/g;
+const THOUSANDS_COMMA_RE = /^-?\d{1,3}(?:,\d{3})+$/;
+const DOT_GLOBAL_RE = /\./g;
+const COMMA_GLOBAL_RE = /,/g;
+const ISO_UTC_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i;
+const ISO_LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
+const AT_WORD_RE = /\bat\b/gi;
+const AMPM_SPACE_RE = /(\d)(am|pm)\b/gi;
+const MONTH_WITH_DAY_OR_YEAR_RE =
+  /(?:\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,4}\b)/i;
+const NUMERIC_DATE_RE = /\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/;
+
 export function parseCsvNumber(raw: string | undefined | null): number | null {
   if (raw == null) return null;
-  let cleaned = raw.trim().replace(/\s+/g, '');
+  let cleaned = raw.trim();
   if (!cleaned) return null;
-  if (cleaned.includes(',') && cleaned.includes('.')) {
-    // Both present: whichever occurs last is the decimal separator
-    cleaned =
-      cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
-        ? cleaned.replace(/\./g, '').replace(',', '.')
-        : cleaned.replace(/,/g, '');
-  } else if (cleaned.includes(',')) {
-    // Thousands grouping like "1,500" or "12,345,678" vs European decimal comma like "82,5"
-    cleaned = /^-?\d{1,3}(?:,\d{3})+$/.test(cleaned)
-      ? cleaned.replace(/,/g, '')
-      : cleaned.replace(/,/g, '.');
+  if (cleaned.indexOf(' ') !== -1 || cleaned.indexOf('\t') !== -1) {
+    cleaned = cleaned.replace(WHITESPACE_ALL_RE, '');
+    if (!cleaned) return null;
+  }
+  const hasComma = cleaned.indexOf(',') !== -1;
+  if (hasComma) {
+    if (cleaned.indexOf('.') !== -1) {
+      cleaned =
+        cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+          ? cleaned.replace(DOT_GLOBAL_RE, '').replace(',', '.')
+          : cleaned.replace(COMMA_GLOBAL_RE, '');
+    } else {
+      cleaned = THOUSANDS_COMMA_RE.test(cleaned)
+        ? cleaned.replace(COMMA_GLOBAL_RE, '')
+        : cleaned.replace(COMMA_GLOBAL_RE, '.');
+    }
   }
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
@@ -224,9 +241,9 @@ export function rpeToRir(rpe: number | null): number | null {
 
 export function formatIsoDateLocal(d: Date): string {
   const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  return `${y}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`;
 }
 
 export function parseFlexibleDate(raw: string | undefined | null): { date: string; ms: number } | null {
@@ -235,7 +252,7 @@ export function parseFlexibleDate(raw: string | undefined | null): { date: strin
   if (!s) return null;
 
   // Explicit timezone offset or UTC 'Z' (e.g. 2026-12-11T07:00:00.000Z): preserve exact instant
-  if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+  if (s.length >= 20 && s.charCodeAt(10) === 84 && ISO_UTC_OFFSET_RE.test(s)) {
     const parsedUtc = Date.parse(s);
     if (Number.isFinite(parsedUtc)) {
       return { date: s.slice(0, 10), ms: parsedUtc };
@@ -243,49 +260,43 @@ export function parseFlexibleDate(raw: string | undefined | null): { date: strin
   }
 
   // YYYY-MM-DD (optional local HH:mm[:ss])
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
-  if (isoMatch) {
-    const [, y, mo, da, hh, mm, ss] = isoMatch;
-    const year = Number(y);
-    const month = Number(mo);
-    const day = Number(da);
-    const d = new Date(
-      year,
-      month - 1,
-      day,
-      hh ? Number(hh) : 12,
-      mm ? Number(mm) : 0,
-      ss ? Number(ss) : 0,
-    );
-    if (
-      !Number.isNaN(d.getTime()) &&
-      d.getFullYear() === year &&
-      d.getMonth() === month - 1 &&
-      d.getDate() === day
-    ) {
-      return { date: `${y}-${mo}-${da}`, ms: d.getTime() };
+  if (s.length >= 10 && s.charCodeAt(4) === 45 && s.charCodeAt(7) === 45) {
+    const isoMatch = ISO_LOCAL_DATE_RE.exec(s);
+    if (isoMatch) {
+      const [, y, mo, da, hh, mm, ss] = isoMatch;
+      const year = Number(y);
+      const month = Number(mo);
+      const day = Number(da);
+      const d = new Date(
+        year,
+        month - 1,
+        day,
+        hh ? Number(hh) : 12,
+        mm ? Number(mm) : 0,
+        ss ? Number(ss) : 0,
+      );
+      if (
+        !Number.isNaN(d.getTime()) &&
+        d.getFullYear() === year &&
+        d.getMonth() === month - 1 &&
+        d.getDate() === day
+      ) {
+        return { date: `${y}-${mo}-${da}`, ms: d.getTime() };
+      }
+      return null;
     }
-    return null;
   }
 
   // Hevy / natural style: "10 Dec 2026, 09:00", "Monday, Dec 10, 2026 at 9:00am", "12/10/2026"
   const cleaned = s
-    .replace(/,/g, ' ')
-    .replace(/\bat\b/gi, ' ')
-    .replace(/(\d)(am|pm)\b/gi, '$1 $2')
-    .replace(/\s+/g, ' ')
+    .replace(COMMA_GLOBAL_RE, ' ')
+    .replace(AT_WORD_RE, ' ')
+    .replace(AMPM_SPACE_RE, '$1 $2')
+    .replace(WHITESPACE_ALL_RE, ' ')
     .trim();
 
   // Guard against V8 Date.parse false positives like "Bench Press 2" or "Leg Press 45"
-  const monthToken =
-    '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-  const hasMonthWithDayOrYear = new RegExp(
-    `(?:\\b\\d{1,2}\\s+${monthToken}\\b|\\b${monthToken}\\s+\\d{1,4}\\b)`,
-    'i',
-  ).test(cleaned);
-  const hasNumericDate = /\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b/.test(cleaned);
-
-  if (!hasMonthWithDayOrYear && !hasNumericDate) {
+  if (!MONTH_WITH_DAY_OR_YEAR_RE.test(cleaned) && !NUMERIC_DATE_RE.test(cleaned)) {
     return null;
   }
 
@@ -368,15 +379,110 @@ export function parseDelimitedRows(
   rawText: string,
   forcedDelimiter?: ',' | ';' | '\t' | string,
 ): string[][] {
-  const text = rawText.replace(/^\uFEFF/, '');
+  const startOffset = rawText.length > 0 && rawText.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const text = startOffset === 0 ? rawText : rawText.slice(1);
   const delimiter = forcedDelimiter ?? detectCsvDelimiter(text);
+  const len = text.length;
 
   const rows: string[][] = [];
   let row: string[] = [];
+  let rowHasContent = false;
+
+  // Fast single-character delimiter path (covers ',', ';', '\t', etc.)
+  if (delimiter.length === 1) {
+    const delimCode = delimiter.charCodeAt(0);
+    let i = 0;
+
+    while (i < len) {
+      let cell: string;
+      const firstCode = text.charCodeAt(i);
+
+      if (firstCode === 34) {
+        // Quoted field
+        i++;
+        let segStart = i;
+        let parts: string[] | null = null;
+        let closed = false;
+        while (i < len) {
+          const c = text.charCodeAt(i);
+          if (c === 34) {
+            if (i + 1 < len && text.charCodeAt(i + 1) === 34) {
+              if (!parts) parts = [];
+              parts.push(text.slice(segStart, i), '"');
+              i += 2;
+              segStart = i;
+              continue;
+            }
+            // Closing quote
+            const tail = text.slice(segStart, i);
+            i++;
+            const afterStart = i;
+            while (i < len) {
+              const ac = text.charCodeAt(i);
+              if (ac === delimCode || ac === 10 || ac === 13) break;
+              i++;
+            }
+            if (parts) {
+              parts.push(tail);
+              if (i > afterStart) parts.push(text.slice(afterStart, i));
+              cell = parts.join('');
+            } else {
+              cell = i > afterStart ? tail + text.slice(afterStart, i) : tail;
+            }
+            closed = true;
+            break;
+          }
+          i++;
+        }
+        if (!closed) {
+          const tail = text.slice(segStart, len);
+          cell = parts ? parts.concat(tail).join('') : tail;
+        }
+        if (!rowHasContent && cell!.trim().length > 0) rowHasContent = true;
+        row.push(cell!);
+      } else {
+        // Unquoted field: slice in one shot
+        const cellStart = i;
+        while (i < len) {
+          const c = text.charCodeAt(i);
+          if (c === delimCode || c === 10 || c === 13) break;
+          if (!rowHasContent && c > 32) rowHasContent = true;
+          i++;
+        }
+        cell = i === cellStart ? '' : text.slice(cellStart, i);
+        if (!rowHasContent && cell.length > 0 && cell.trim().length > 0) rowHasContent = true;
+        row.push(cell);
+      }
+
+      if (i < len) {
+        const sep = text.charCodeAt(i);
+        if (sep === delimCode) {
+          i++;
+          if (i === len) {
+            row.push('');
+          }
+        } else if (sep === 13) {
+          if (i + 1 < len && text.charCodeAt(i + 1) === 10) i += 2;
+          else i++;
+          if (rowHasContent) rows.push(row);
+          row = [];
+          rowHasContent = false;
+        } else if (sep === 10) {
+          i++;
+          if (rowHasContent) rows.push(row);
+          row = [];
+          rowHasContent = false;
+        }
+      }
+    }
+
+    if (row.length > 0 && rowHasContent) rows.push(row);
+    return rows;
+  }
+
   let cell = '';
   let inQuotes = false;
-
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < len; i++) {
     const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
@@ -443,37 +549,38 @@ export function computeWorkoutFingerprint(
   return `${date}_${h.toString(36)}`;
 }
 
+const CATEGORY_TO_MUSCLE: Record<string, MuscleSlug> = {
+  chest: 'chest',
+  pectorals: 'chest',
+  shoulders: 'front-delts',
+  delts: 'side-delts',
+  back: 'lats',
+  lats: 'lats',
+  'upper back': 'upper-back',
+  'lower back': 'lower-back',
+  traps: 'trapezius',
+  trapezius: 'trapezius',
+  biceps: 'biceps',
+  triceps: 'triceps',
+  forearms: 'forearm',
+  forearm: 'forearm',
+  abs: 'abs',
+  abdominals: 'abs',
+  core: 'abs',
+  obliques: 'obliques',
+  legs: 'quadriceps',
+  quads: 'quadriceps',
+  quadriceps: 'quadriceps',
+  hamstrings: 'hamstring',
+  hamstring: 'hamstring',
+  glutes: 'gluteal',
+  gluteal: 'gluteal',
+  calves: 'calves',
+  adductors: 'adductors',
+};
+
 export function mapCategoryToMuscle(raw: string | undefined | null): MuscleSlug | undefined {
   const key = (raw ?? '').trim().toLowerCase();
   if (!key) return undefined;
-  const map: Record<string, MuscleSlug> = {
-    chest: 'chest',
-    pectorals: 'chest',
-    shoulders: 'front-delts',
-    delts: 'side-delts',
-    back: 'lats',
-    lats: 'lats',
-    'upper back': 'upper-back',
-    'lower back': 'lower-back',
-    traps: 'trapezius',
-    trapezius: 'trapezius',
-    biceps: 'biceps',
-    triceps: 'triceps',
-    forearms: 'forearm',
-    forearm: 'forearm',
-    abs: 'abs',
-    abdominals: 'abs',
-    core: 'abs',
-    obliques: 'obliques',
-    legs: 'quadriceps',
-    quads: 'quadriceps',
-    quadriceps: 'quadriceps',
-    hamstrings: 'hamstring',
-    hamstring: 'hamstring',
-    glutes: 'gluteal',
-    gluteal: 'gluteal',
-    calves: 'calves',
-    adductors: 'adductors',
-  };
-  return map[key];
+  return CATEGORY_TO_MUSCLE[key];
 }
