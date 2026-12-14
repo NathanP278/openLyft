@@ -258,7 +258,9 @@ export default function ExercisesPage() {
       <div
         role="tablist"
         aria-label="Exercise library views"
-        className="inline-flex flex-wrap rounded-lg p-1 bg-surface-sub border border-border gap-1"
+        className={`grid sm:inline-flex w-full sm:w-auto rounded-lg p-1 bg-surface-sub border border-border gap-1 ${
+          viewTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+        }`}
       >
         {viewTabs.map((tab) => {
           const active = activeView === tab.id;
@@ -269,7 +271,7 @@ export default function ExercisesPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setView(tab.id)}
-              className={`touch-target h-8 px-3.5 rounded-md text-xs font-medium transition-colors ${
+              className={`touch-target h-8 px-2 sm:px-3.5 rounded-md text-xs font-medium transition-colors truncate ${
                 active
                   ? 'segmented-pill-active'
                   : 'text-muted-foreground hover:text-foreground'
@@ -298,9 +300,9 @@ export default function ExercisesPage() {
         />
       ) : (
         <>
-          {/* Search & Filters */}
-          <section className="space-y-2.5">
-            <div className="relative">
+          {/* Search & Filters — unified single-row toolbar on md+ */}
+          <section className="flex flex-col md:flex-row md:items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
               <Search
                 className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -311,16 +313,16 @@ export default function ExercisesPage() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search exercises, muscles, or equipment…"
                 aria-label="Search exercise library"
-                className="liquid-input-well w-full pl-10 pr-4 py-2.5 rounded-lg text-sm text-foreground"
+                className="liquid-input-well w-full h-9 pl-10 pr-4 rounded-lg text-sm text-foreground"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setUsedOnly((v) => !v)}
                 aria-pressed={usedOnly}
-                className={`touch-target h-9 px-3.5 rounded-lg text-xs font-medium inline-flex items-center transition-colors ${
+                className={`touch-target h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center transition-colors ${
                   usedOnly
                     ? 'liquid-pill-primary'
                     : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
@@ -332,7 +334,7 @@ export default function ExercisesPage() {
                 aria-label="Muscle filter"
                 value={muscle}
                 onChange={(e) => setMuscle(e.target.value as MuscleSlug | '')}
-                className="liquid-input-well px-3 py-2 rounded-lg text-xs font-medium text-foreground cursor-pointer"
+                className="liquid-input-well h-9 px-3 rounded-lg text-xs font-medium text-foreground cursor-pointer"
               >
                 <option value="">All Muscles</option>
                 {MUSCLES_21.map((m) => (
@@ -345,7 +347,7 @@ export default function ExercisesPage() {
                 aria-label="Equipment filter"
                 value={equipment}
                 onChange={(e) => setEquipment(e.target.value as EquipmentKind | '')}
-                className="liquid-input-well px-3 py-2 rounded-lg text-xs font-medium text-foreground cursor-pointer"
+                className="liquid-input-well h-9 px-3 rounded-lg text-xs font-medium text-foreground cursor-pointer"
               >
                 <option value="">All Equipment</option>
                 {EQUIPMENT_LIST.map((eq) => (
@@ -366,8 +368,8 @@ export default function ExercisesPage() {
             </div>
           </section>
 
-          {/* Exercise List */}
-          <section className="surface-glass-card rounded-xl divide-y divide-border overflow-hidden">
+          {/* Exercise List — responsive 1/2/3-column hairline grid eliminates horizontal waste */}
+          <section className="surface-glass-card rounded-xl overflow-hidden">
             {filtered.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-sm font-semibold text-foreground">
@@ -407,67 +409,69 @@ export default function ExercisesPage() {
                 </div>
               </div>
             ) : (
-              filtered.map((ex) => {
-                const isFav = favIds.has(ex.id);
-                const customRecord = customById.get(ex.id);
-                return (
-                  <div
-                    key={ex.id}
-                    className="exercise-search-row flex items-center gap-2 px-4 py-2.5 hover:bg-surface-elevated/60 transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelected(ex)}
-                      className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-px bg-border">
+                {filtered.map((ex) => {
+                  const isFav = favIds.has(ex.id);
+                  const customRecord = customById.get(ex.id);
+                  return (
+                    <div
+                      key={ex.id}
+                      className="exercise-search-row bg-card flex items-center gap-2 px-3.5 py-2.5 hover:bg-surface-elevated/70 transition-colors"
                     >
-                      <ExerciseArt
-                        slug={ex.artSlug}
-                        photoDataUrl={customRecord?.photoDataUrl}
-                        size={40}
-                        animate={false}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
-                        </p>
-                      </div>
-                    </button>
-                    {customRecord ? (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCustom(customRecord);
-                            setCustomSheetOpen(true);
-                          }}
-                          aria-label={`Edit ${customRecord.name}`}
-                          className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteCustom(customRecord)}
-                          aria-label={`Delete ${customRecord.name}`}
-                          className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={(e) => void toggleFav(ex.id, e)}
-                      aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
-                      aria-pressed={isFav}
-                      className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber transition-colors"
-                    >
-                      <Star className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`} aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })
+                      <button
+                        type="button"
+                        onClick={() => setSelected(ex)}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
+                      >
+                        <ExerciseArt
+                          slug={ex.artSlug}
+                          photoDataUrl={customRecord?.photoDataUrl}
+                          size={40}
+                          animate={false}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
+                          </p>
+                        </div>
+                      </button>
+                      {customRecord ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCustom(customRecord);
+                              setCustomSheetOpen(true);
+                            }}
+                            aria-label={`Edit ${customRecord.name}`}
+                            className="touch-target w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCustom(customRecord)}
+                            aria-label={`Delete ${customRecord.name}`}
+                            className="touch-target w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={(e) => void toggleFav(ex.id, e)}
+                        aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
+                        aria-pressed={isFav}
+                        className="touch-target w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber transition-colors shrink-0"
+                      >
+                        <Star className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         </>
