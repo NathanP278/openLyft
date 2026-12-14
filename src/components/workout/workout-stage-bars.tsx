@@ -59,7 +59,7 @@ export function WorkoutStageHeader({
   onFinish: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/95">
+    <header className="sticky top-[env(safe-area-inset-top)] z-20 border-b border-border bg-background/95">
       <div className="max-w-3xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {onMinimize ? (

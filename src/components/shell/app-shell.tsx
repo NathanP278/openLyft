@@ -208,6 +208,8 @@ function AppShellInner({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
   const { openLauncher } = useWorkoutLauncher();
   const isWorkoutRoute = pathname === '/workout' || pathname.startsWith('/workout/');
+  const activeWorkout = useLiveQuery(() => db.activeWorkout.get('current'), []);
+  const hasMinimizedWorkout = !isWorkoutRoute && Boolean(activeWorkout);
   const [initialSyncDone, setInitialSyncDone] = useState<boolean>(() => isTestEnvironment());
 
   // Restore & persist per-route scroll position
@@ -361,7 +363,9 @@ function AppShellInner({ children }: AppShellProps) {
             className={`flex-1 min-w-0 w-full lg:w-auto min-h-dvh flex flex-col relative pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
               isWorkoutRoute
                 ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pb-8'
-                : 'pb-[calc(6.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8'
+                : hasMinimizedWorkout
+                  ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(10rem+env(safe-area-inset-bottom))] lg:pb-8'
+                  : 'pb-[calc(6.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8'
             }`}
           >
             {/* Desktop sticky top bar (edge-to-edge beside docked sidebar) */}

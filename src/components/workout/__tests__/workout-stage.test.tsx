@@ -551,5 +551,11 @@ describe('WorkoutStage & PocketLock integration', () => {
     });
     expect(prevBtn).toHaveTextContent('6 reps');
     expect(screen.queryByText(/BW ×/i)).toBeNull();
+
+    // #13: Sticky workout navbar respects iOS safe-area-inset-top
+    const header = screen.getByRole('banner');
+    expect(header.className).toContain('sticky');
+    expect(header.className).toContain('top-[env(safe-area-inset-top)]');
+    expect(header.className).toContain('z-20');
   });
 });

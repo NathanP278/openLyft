@@ -98,7 +98,6 @@ interface InitialWizardState {
   prefillWeightKg: number | null;
   gymSelection: OnboardingGymSelection;
   starterProgramId: string | null;
-  sharedOpenCaloryHint: boolean;
   touched: OnboardingDraftTouched;
 }
 
@@ -160,7 +159,6 @@ function buildInitialState(isRerun: boolean): InitialWizardState {
     prefillWeightKg,
     gymSelection: draft?.gymSelection ?? { mode: 'all-equipment' },
     starterProgramId: isRerun ? null : (draft?.starterProgramId ?? null),
-    sharedOpenCaloryHint: Boolean(hints?.sharedOpenCalory && hintUnits.fromHints),
     touched,
   };
 }
@@ -223,9 +221,6 @@ export function OnboardingWizard({
   const [starterProgramId, setStarterProgramId] = useState<string | null>(
     initial.starterProgramId,
   );
-  const [sharedOpenCaloryHint, setSharedOpenCaloryHint] = useState<boolean>(
-    initial.sharedOpenCaloryHint,
-  );
   const [hasExistingRoutines, setHasExistingRoutines] = useState<boolean>(false);
   const [existingGoalPreset, setExistingGoalPreset] = useState<GoalPresetId | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -255,7 +250,6 @@ export function OnboardingWizard({
       if (!userTouchedGymRef.current && isRerun && hydratedGym) {
         setGymSelection({ mode: 'keep-existing' });
       }
-      setSharedOpenCaloryHint(Boolean(hints?.sharedOpenCalory && hintUnits.fromHints));
 
       let effectiveWeightUnit = unitsRef.current.weightUnit;
 
@@ -615,7 +609,6 @@ export function OnboardingWizard({
               <OnboardingStep1
                 unitSystem={unitSystem}
                 weightUnit={weightUnit}
-                sharedOpenCaloryHint={sharedOpenCaloryHint}
                 isRerun={isRerun}
                 onSelectUnits={handleSelectUnits}
                 onReturningUserSynced={handleReturningUserSynced}
@@ -635,7 +628,6 @@ export function OnboardingWizard({
                 weeklyWorkoutGoal={weeklyWorkoutGoal}
                 weightUnit={weightUnit}
                 bodyweightInput={bodyweightInput}
-                bodyweightSource={bodyweightSource}
                 onSelectWeeklyGoal={handleSelectWeeklyGoal}
                 onChangeBodyweight={handleChangeBodyweight}
               />

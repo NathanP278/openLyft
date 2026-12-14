@@ -8,7 +8,6 @@ import {
   Dumbbell,
   Lock,
   Scale,
-  Sparkles,
 } from 'lucide-react';
 import { SyncUnlockCard } from '@/components/auth/sync-unlock-card';
 import { isLocalOnlyMode, useLocalOnlyConfig } from '@/lib/config/local-only';
@@ -20,7 +19,6 @@ import {
 } from '@/lib/db/cloud-sync';
 import {
   hasReturningUserData,
-  type BodyweightPrefillSource,
   type OnboardingGymSelection,
   type UnitSystem,
 } from '@/lib/onboarding/onboarding';
@@ -41,7 +39,6 @@ const WEEKLY_GOAL_OPTIONS = [2, 3, 4, 5, 6, 7] as const;
 export interface Step1Props {
   unitSystem: UnitSystem;
   weightUnit: WeightUnit;
-  sharedOpenCaloryHint: boolean;
   isRerun: boolean;
   onSelectUnits: (unitSystem: UnitSystem, weightUnit: WeightUnit) => void;
   onReturningUserSynced: () => void;
@@ -50,7 +47,6 @@ export interface Step1Props {
 
 export function OnboardingStep1({
   unitSystem,
-  sharedOpenCaloryHint,
   isRerun,
   onSelectUnits,
   onReturningUserSynced,
@@ -132,12 +128,6 @@ export function OnboardingStep1({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Units
           </h2>
-          {sharedOpenCaloryHint && (
-            <span className="inline-flex items-center gap-1 rounded-md surface-glass-pill px-2 py-0.5 text-[11px] font-medium text-cobalt">
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              Matched to openCalory
-            </span>
-          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -223,7 +213,7 @@ export function OnboardingStep1({
                     <span>Standard Mode</span>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Cloud Sync &amp; openSuite when configured on your server.
+                    Cloud Sync when configured on your server.
                   </p>
                 </div>
                 <SelectionDot selected={!isLocalOnly} />
@@ -342,7 +332,6 @@ export interface Step3Props {
   weeklyWorkoutGoal: number;
   weightUnit: WeightUnit;
   bodyweightInput: string;
-  bodyweightSource: BodyweightPrefillSource;
   onSelectWeeklyGoal: (days: number) => void;
   onChangeBodyweight: (value: string) => void;
 }
@@ -351,7 +340,6 @@ export function OnboardingStep3({
   weeklyWorkoutGoal,
   weightUnit,
   bodyweightInput,
-  bodyweightSource,
   onSelectWeeklyGoal,
   onChangeBodyweight,
 }: Step3Props) {
@@ -410,13 +398,6 @@ export function OnboardingStep3({
               · Optional
             </span>
           </label>
-
-          {bodyweightSource === 'suite-hint' && (
-            <span className="inline-flex items-center gap-1 rounded-md surface-glass-pill px-2 py-0.5 text-[11px] font-medium text-cobalt">
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
-              Prefilled from openCalory
-            </span>
-          )}
         </div>
 
         <div className="relative">
@@ -441,8 +422,8 @@ export function OnboardingStep3({
         </div>
 
         <p className="text-xs text-muted-foreground leading-relaxed">
-          Used for bodyweight exercises, relative strength metrics, and shared openSuite trends.
-          Leave blank to skip.
+          Used to calculate bodyweight exercise loads and relative strength metrics. Leave blank to
+          skip.
         </p>
       </section>
     </div>

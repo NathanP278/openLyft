@@ -36,6 +36,7 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
       db.userSettings.clear(),
       db.workouts.clear(),
       db.routines.clear(),
+      db.activeWorkout.clear(),
     ]);
   });
 
@@ -120,5 +121,43 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
 
     expect(await screen.findByRole('dialog', { name: /start workout/i })).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalledWith('/workout');
+  });
+
+  it('increases mobile bottom padding on app-shell-container when LiveSessionPill is mounted and reverts when cleared (#15)', async () => {
+    window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    render(
+      <AppShell>
+        <div>Body</div>
+      </AppShell>,
+    );
+
+    const container = screen.getByTestId('app-shell-container');
+    expect(container.className).toContain('pb-[calc(6.25rem+env(safe-area-inset-bottom))]');
+
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: Date.now() - 60_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Minimized Push',
+      routineId: null,
+      gymId: null,
+      exercises: [],
+      updatedAt: Date.now(),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('app-shell-container').className).toContain(
+        'pb-[calc(9.5rem+env(safe-area-inset-bottom))]',
+      );
+    });
+
+    await db.activeWorkout.delete('current');
+    await waitFor(() => {
+      expect(screen.getByTestId('app-shell-container').className).toContain(
+        'pb-[calc(6.25rem+env(safe-area-inset-bottom))]',
+      );
+    });
   });
 });

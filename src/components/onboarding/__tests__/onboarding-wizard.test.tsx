@@ -146,11 +146,13 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       await screen.findByTestId('onboarding-wizard');
       expect(screen.getByText(/Step 1 of 5/i)).toBeInTheDocument();
 
-      // Step 1 prefilled with Imperial (lb)
+      // Step 1 prefilled silently with Imperial (lb) — no openCalory / openSuite branding pills
       const imperialBtn = screen.getByRole('button', { name: /Imperial/i });
       const metricBtn = screen.getByRole('button', { name: /Metric/i });
       expect(imperialBtn).toHaveAttribute('aria-pressed', 'true');
       expect(metricBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByText(/Matched to openCalory/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/openSuite/i)).not.toBeInTheDocument();
 
       // Switch to Metric (kg) + Standard -> Continue
       fireEvent.click(metricBtn);
@@ -164,9 +166,10 @@ describe('4-Step Native <dialog> Onboarding Wizard', () => {
       fireEvent.click(screen.getByRole('button', { name: /Strength \/ Powerlifting/i }));
       fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-      // Step 3: Displays "Prefilled from openCalory" hint pill + prefilled bodyweight (80 kg)
+      // Step 3: Silent bodyweight prefill (80 kg) with no openCalory / openSuite branding copy
       expect(await screen.findByText(/Step 3 of 5/i)).toBeInTheDocument();
-      expect(screen.getByText(/Prefilled from openCalory/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Prefilled from openCalory/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/openSuite/i)).not.toBeInTheDocument();
 
       const weightInput = screen.getByLabelText(/Bodyweight/i) as HTMLInputElement;
       expect(Number(weightInput.value)).toBeCloseTo(80, 1);
