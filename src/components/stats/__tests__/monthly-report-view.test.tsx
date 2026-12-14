@@ -247,7 +247,7 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
     expect(screen.getByTestId('exercise-context-strip').textContent).toContain('Pin #3');
   });
 
-  it('renders exact month day count (28 for Feb 2026) and multi-month summary for Year reports in ShareCardCarousel Slide 3', () => {
+  it('renders 6-slide Period & Year-in-Review deck with exact month/quarter/year dot calendars, Flame streak, BodyMap, and WCAG-AA light PR accents', () => {
     const febSession: WorkoutSession = {
       ...SESSIONS[0],
       id: 'w_feb',
@@ -256,28 +256,42 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
       finishedAt: Date.parse('2026-02-14T11:00:00Z'),
     };
     const febReport = buildMonthlyReport('2026-02', [febSession], CATALOG_MAP, 'kg');
-    const { rerender } = render(
-      <ShareCardCarousel open report={febReport} unit="kg" onClose={vi.fn()} />,
+    const { container, rerender } = render(
+      <ShareCardCarousel open report={febReport} unit="kg" bodyMapSex="male" onClose={vi.fn()} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /workout days/i }));
-    expect(screen.getByText('1 active day')).toBeInTheDocument();
-    expect(screen.queryByText(/1 active days/i)).toBeNull();
-    expect(screen.getByText('28')).toBeInTheDocument();
-    expect(screen.queryByText('29')).toBeNull();
-    expect(screen.queryByText('31')).toBeNull();
 
-    // Light background PR slide uses accessible dark-amber text (#926706) instead of light yellow
-    fireEvent.click(screen.getByRole('button', { name: /^light$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /personal records/i }));
-    const prDetail = screen.getAllByText(/·/)[0];
-    expect(prDetail?.className).toContain('text-[#926706]');
+    // 6 pagination dots for the 6 slides
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getByTestId('share-slide-period-hero')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-activity-calendar')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-longest-streak')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-muscle-focus')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-top-exercises')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-period-prs')).toBeInTheDocument();
 
+    // Slide 2 exact month day count (28 for Feb 2026)
+    const calSlide = screen.getByTestId('share-slide-activity-calendar');
+    expect(screen.getByText(/Workout this month · 1 active day$/i)).toBeInTheDocument();
+    expect(calSlide.querySelectorAll('[data-cal-day]')).toHaveLength(28);
+
+    // Cycle Dark -> Light theme: PR slide uses accessible dark-amber (#926706)
+    fireEvent.click(screen.getByRole('button', { name: /theme: dark/i }));
+    expect(screen.getByRole('button', { name: /theme: light/i })).toBeInTheDocument();
+    const prSlide = screen.getByTestId('share-slide-period-prs');
+    expect(prSlide.innerHTML).toContain('text-[#926706]');
+
+    // Year report renders normalized "2026 in Review" (no duplicate "in Review") and 12-month dot matrix
     const yearReport = buildPeriodReport('year', '2026', [febSession, SESSIONS[1]], CATALOG_MAP, 'kg');
-    rerender(<ShareCardCarousel open report={yearReport} unit="kg" onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /workout days/i }));
-    expect(screen.getByText('Feb')).toBeInTheDocument();
-    expect(screen.getByText('Dec')).toBeInTheDocument();
-    expect(screen.queryByText('31')).toBeNull();
+    rerender(
+      <ShareCardCarousel open report={yearReport} unit="kg" bodyMapSex="female" onClose={vi.fn()} />,
+    );
+    const heroSlide = screen.getByTestId('share-slide-period-hero');
+    expect(heroSlide).toHaveTextContent('2026 in Review');
+    expect(heroSlide.textContent?.toLowerCase()).not.toContain('in review in review');
+    expect(heroSlide.textContent?.toLowerCase()).not.toContain('compact cars');
+    expect(heroSlide.textContent?.toLowerCase()).not.toContain('blue whales');
+    expect(container.querySelectorAll('[data-cal-month]')).toHaveLength(12);
+    expect(screen.getByTestId('share-slide-longest-streak')).toHaveTextContent(/Your Longest Streak/i);
   });
 
   it('suppresses 0 kg prescriptions on weighted barbell lifts in ExerciseContextStrip', () => {

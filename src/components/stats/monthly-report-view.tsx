@@ -461,6 +461,7 @@ export function MonthlyReportView({
         open={shareOpen}
         report={report}
         unit={unit}
+        bodyMapSex={bodyMapSex}
         onClose={() => setShareOpen(false)}
       />
     </div>
