@@ -266,7 +266,11 @@ export function RoutineList({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch ${
+              routines.length >= 3 ? 'xl:grid-cols-3' : ''
+            }`}
+          >
             {routines.map((routine) => {
               const workingSets = routine.slots.reduce((sum, s) => sum + Math.max(0, s.sets), 0);
               const folderLabel = routine.folderId ? folderNameById.get(routine.folderId) : null;

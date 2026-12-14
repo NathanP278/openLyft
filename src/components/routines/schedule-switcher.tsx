@@ -85,9 +85,9 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
     editQueueOpen || (settings.rotationIds.length === 0 && routines.length > 0);
 
   return (
-    <section className="surface-glass-card rounded-xl px-4 py-3 space-y-3">
+    <section className="surface-glass-card rounded-xl px-4 py-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="inline-flex rounded-lg p-0.5 bg-surface-sub border border-border gap-0.5 shrink-0">
             <button
               type="button"
@@ -116,58 +116,11 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
               <span>Weekly</span>
             </button>
           </div>
-
-          {settings.scheduleMode === 'rotation' ? (
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              {settings.rotationIds.length === 0 ? (
-                <span className="text-xs text-muted-foreground">
-                  {routines.length > 0
-                    ? 'Select routines below to set your rotation order.'
-                    : 'Create or install routines to build a rotation.'}
-                </span>
-              ) : (
-                settings.rotationIds.map((slotId, idx) => {
-                  const isActive =
-                    idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
-                  const label =
-                    slotId === REST_SLOT_ID
-                      ? 'Rest Day'
-                      : (routineById.get(slotId)?.name ?? 'Routine');
-                  return (
-                    <span
-                      key={`${slotId}-${idx}`}
-                      className={`inline-flex items-center rounded-md text-xs font-medium tabular-nums ${
-                        isActive
-                          ? 'bg-cobalt text-primary-foreground font-semibold'
-                          : 'bg-surface-sub border border-border text-foreground'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => updateSettings({ rotationIndex: idx })}
-                        className="touch-target pl-2.5 pr-1 py-1"
-                        title="Click to set as Next Up"
-                      >
-                        {idx + 1}. {label}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${label} from rotation`}
-                        onClick={() => removeRotationSlot(idx)}
-                        className="touch-target w-6 h-6 mr-0.5 rounded inline-flex items-center justify-center opacity-75 hover:opacity-100"
-                      >
-                        <X className="w-3 h-3" aria-hidden="true" />
-                      </button>
-                    </span>
-                  );
-                })
-              )}
-            </div>
-          ) : (
+          {settings.scheduleMode === 'weekly' ? (
             <span className="text-xs text-muted-foreground">
               Assign routines to specific days of the week.
             </span>
-          )}
+          ) : null}
         </div>
 
         {settings.scheduleMode === 'rotation' && routines.length > 0 ? (
@@ -187,6 +140,54 @@ export function ScheduleSwitcher({ settings, routines }: ScheduleSwitcherProps) 
           </button>
         ) : null}
       </div>
+
+      {settings.scheduleMode === 'rotation' ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {settings.rotationIds.length === 0 ? (
+            <span className="text-xs text-muted-foreground">
+              {routines.length > 0
+                ? 'Select routines below to set your rotation order.'
+                : 'Create or install routines to build a rotation.'}
+            </span>
+          ) : (
+            settings.rotationIds.map((slotId, idx) => {
+              const isActive =
+                idx === settings.rotationIndex % Math.max(1, settings.rotationIds.length);
+              const label =
+                slotId === REST_SLOT_ID
+                  ? 'Rest Day'
+                  : (routineById.get(slotId)?.name ?? 'Routine');
+              return (
+                <span
+                  key={`${slotId}-${idx}`}
+                  className={`inline-flex items-center rounded-md text-xs font-medium tabular-nums ${
+                    isActive
+                      ? 'bg-cobalt text-primary-foreground font-semibold'
+                      : 'bg-surface-sub border border-border text-foreground'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => updateSettings({ rotationIndex: idx })}
+                    className="touch-target pl-2.5 pr-1 py-1"
+                    title="Click to set as Next Up"
+                  >
+                    {idx + 1}. {label}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${label} from rotation`}
+                    onClick={() => removeRotationSlot(idx)}
+                    className="touch-target w-6 h-6 mr-0.5 rounded inline-flex items-center justify-center opacity-75 hover:opacity-100"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                </span>
+              );
+            })
+          )}
+        </div>
+      ) : null}
 
       {settings.scheduleMode === 'rotation' && showQueueEditor && routines.length > 0 ? (
         <div className="pt-2.5 border-t border-border flex flex-wrap items-center gap-1.5">
