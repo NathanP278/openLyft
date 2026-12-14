@@ -138,6 +138,8 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
 
     const track = screen.getByTestId('share-deck-track');
     expect(track.className).not.toContain('scroll-smooth');
+    expect(track.className).toContain('flex-1');
+    expect(track.className).toContain('min-w-0');
     expect(screen.getByTestId('share-slide-one')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('share-slide-two')).toHaveAttribute('aria-hidden', 'false');
     expect(screen.getByTestId('share-slide-three')).toHaveAttribute('aria-hidden', 'true');

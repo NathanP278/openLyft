@@ -547,10 +547,11 @@ export function WorkoutRecapSheet({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
             transition={SPRING_SHEET}
-            className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-3.5"
+            className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5"
           >
             {/* Compact Centered Celebration Header */}
-            <div className="relative flex items-center justify-center min-h-[42px] px-10">
+            <div className="grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 min-h-[42px]">
+              <span aria-hidden="true" />
               <div className="text-center min-w-0">
                 <h2 className="text-lg font-bold tracking-tight text-foreground truncate inline-flex items-center justify-center gap-1.5">
                   {recap.isMilestoneHit && !isReopened ? (
@@ -564,7 +565,7 @@ export function WorkoutRecapSheet({
                 type="button"
                 aria-label="Close recap"
                 onClick={handleClose}
-                className="touch-target absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
+                className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>

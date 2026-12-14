@@ -231,7 +231,7 @@ function ShareCardCarouselInner({
                   {report.activeDates.length === 1 ? 'day' : 'days'}
                 </p>
               </div>
-              <div className="flex-1 min-h-0 flex items-center justify-center py-1">
+              <div className="flex-1 min-h-0 flex items-center justify-center pt-1 pb-2">
                 <PeriodDotCalendar
                   periodKey={report.periodKey}
                   activeDates={report.activeDates}
@@ -530,16 +530,19 @@ function ShareCardCarouselInner({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-3.5"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative flex items-center justify-center min-h-[36px] px-10">
-          <h2 className="text-base font-bold text-foreground truncate">{reviewHeading}</h2>
+        <div className="grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 min-h-[36px]">
+          <span aria-hidden="true" />
+          <h2 className="text-base font-bold text-foreground truncate text-center">
+            {reviewHeading}
+          </h2>
           <button
             type="button"
             aria-label="Close share cards"
             onClick={onClose}
-            className="touch-target absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
+            className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>

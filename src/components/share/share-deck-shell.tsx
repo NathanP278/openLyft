@@ -217,7 +217,7 @@ export function ShareDeckShell({
           aria-label="Shareable recap cards"
           onScroll={handleTrackScroll}
           onKeyDown={handleNavKeyDown}
-          className="w-full max-w-[348px] mx-auto flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex-1 min-w-0 max-w-[328px] mx-auto flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
         >
           {slides.map((slide, idx) => (
             <div
