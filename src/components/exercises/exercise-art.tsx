@@ -6,6 +6,7 @@ import { loadExerciseArt, peekExerciseArt } from '@/lib/exercises/catalog-client
 
 export interface ExerciseArtProps {
   slug?: string;
+  photoDataUrl?: string | null;
   size?: number;
   animate?: boolean;
   className?: string;
@@ -51,11 +52,12 @@ interface LoadedArtState {
 
 export function ExerciseArt({
   slug,
+  photoDataUrl,
   size = 48,
   animate = true,
   className,
 }: ExerciseArtProps) {
-  const cleanSlug = slug?.trim() ?? '';
+  const cleanSlug = photoDataUrl ? '' : (slug?.trim() ?? '');
   const prefersReducedMotion = usePrefersReducedMotion();
 
   const [loaded, setLoaded] = useState<LoadedArtState>(() => ({
@@ -107,6 +109,20 @@ export function ExerciseArt({
       window.clearInterval(intervalId);
     };
   }, [shouldAnimate, cleanSlug]);
+
+  if (photoDataUrl) {
+    return (
+      <img
+        src={photoDataUrl}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        style={{ width: size, height: size }}
+        className={`inline-block shrink-0 rounded-xl object-cover border border-border ${className ?? ''}`.trim()}
+      />
+    );
+  }
 
   if (!frames || frames.length === 0) {
     const iconSize = Math.max(16, Math.round(size * 0.5));

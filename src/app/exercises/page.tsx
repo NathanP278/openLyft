@@ -2,14 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Search, Star } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlyft-db';
+import { Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { formatEquipment } from '@/lib/exercises/format';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { CalisthenicsLadderStrip } from '@/components/exercises/calisthenics-ladder-strip';
+import { CustomExerciseSheet } from '@/components/exercises/custom-exercise-sheet';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import {
@@ -49,13 +50,12 @@ export default function ExercisesPage() {
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<MuscleSlug | ''>('');
   const [equipment, setEquipment] = useState<EquipmentKind | ''>('');
-  const [view, setView] = useState<'library' | 'favorites' | 'progressions'>('library');
+  const [view, setView] = useState<'library' | 'custom' | 'favorites' | 'progressions'>('library');
   const [usedOnly, setUsedOnly] = useState(false);
   const [selected, setSelected] = useState<CatalogExercise | null>(null);
-  const [showCustomForm, setShowCustomForm] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customMuscle, setCustomMuscle] = useState<MuscleSlug>('chest');
-  const [customEquip, setCustomEquip] = useState<EquipmentKind>('dumbbell');
+  const [customSheetOpen, setCustomSheetOpen] = useState(false);
+  const [editingCustom, setEditingCustom] = useState<CustomExercise | null>(null);
+  const [confirmDeleteCustom, setConfirmDeleteCustom] = useState<CustomExercise | null>(null);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
@@ -86,6 +86,12 @@ export default function ExercisesPage() {
     return set;
   }, [workouts]);
 
+  const customById = useMemo(() => {
+    const map = new Map<string, CustomExercise>();
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [customExercises]);
+
   const combined = useMemo(() => {
     const map = new Map<string, CatalogExercise>();
     for (const ex of catalog) map.set(ex.id, ex);
@@ -97,8 +103,18 @@ export default function ExercisesPage() {
   const activeView = view === 'progressions' && !calisthenicsEnabled ? 'library' : view;
   const favouritesOnly = activeView === 'favorites';
 
+  const sourceList = useMemo(() => {
+    if (activeView === 'custom') {
+      return [...(customExercises ?? [])].sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    if (activeView === 'library') {
+      return catalog;
+    }
+    return combined;
+  }, [activeView, customExercises, catalog, combined]);
+
   const filtered = useMemo(() => {
-    const ranked = filterAndRankExercises(combined, query, {
+    const ranked = filterAndRankExercises(sourceList, query, {
       muscle: muscle || undefined,
       equipment: equipment || undefined,
       favouritesOnly,
@@ -106,37 +122,17 @@ export default function ExercisesPage() {
       usedIds,
     });
     return (usedOnly ? ranked.filter((ex) => usedIds.has(ex.id)) : ranked).slice(0, 150);
-  }, [combined, query, muscle, equipment, favouritesOnly, usedOnly, favIds, usedIds]);
+  }, [sourceList, query, muscle, equipment, favouritesOnly, usedOnly, favIds, usedIds]);
 
   const toggleFav = async (exerciseId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     await toggleExerciseFavourite(exerciseId);
   };
 
-  const handleCreateCustom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = customName.trim();
-    if (!trimmed) return;
-    const now = Date.now();
-    const baseSlug = `custom-${trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || generateId('ex')}`;
-    const existing = await db.customExercises.get(baseSlug);
-    const slug = existing ? `${baseSlug}-${generateId().slice(0, 6)}` : baseSlug;
-    const record: CustomExercise = {
-      id: slug,
-      name: trimmed,
-      aliases: [],
-      instructions: [],
-      primaryMuscle: customMuscle,
-      secondaryMuscles: [],
-      equipment: customEquip,
-      isCustom: true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.customExercises.put(record);
-    setCustomName('');
-    setShowCustomForm(false);
-    setSelected(record);
+  const handleDeleteCustom = async (target: CustomExercise) => {
+    await db.customExercises.delete(target.id);
+    if (selected?.id === target.id) setSelected(null);
+    setConfirmDeleteCustom(null);
   };
 
   const combinedById = useMemo(() => {
@@ -157,15 +153,17 @@ export default function ExercisesPage() {
     setUsedOnly(false);
   };
 
-  const viewTabs: ReadonlyArray<{ id: 'library' | 'favorites' | 'progressions'; label: string }> =
+  const viewTabs: ReadonlyArray<{ id: 'library' | 'custom' | 'favorites' | 'progressions'; label: string }> =
     calisthenicsEnabled
       ? [
           { id: 'library', label: 'Library' },
+          { id: 'custom', label: 'Custom' },
           { id: 'favorites', label: 'Favorites' },
           { id: 'progressions', label: 'Progressions' },
         ]
       : [
           { id: 'library', label: 'Library' },
+          { id: 'custom', label: 'Custom' },
           { id: 'favorites', label: 'Favorites' },
         ];
 
@@ -180,7 +178,10 @@ export default function ExercisesPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowCustomForm((v) => !v)}
+          onClick={() => {
+            setEditingCustom(null);
+            setCustomSheetOpen(true);
+          }}
           className="touch-target h-9 px-3.5 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
@@ -188,66 +189,11 @@ export default function ExercisesPage() {
         </button>
       </header>
 
-      {showCustomForm ? (
-        <form onSubmit={handleCreateCustom} className="surface-glass-card rounded-xl p-4 space-y-3">
-          <input
-            type="text"
-            required
-            aria-label="Custom exercise name"
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            placeholder="Exercise name"
-            className="liquid-input-well w-full px-3.5 py-2.5 rounded-lg text-sm text-foreground"
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <select
-              aria-label="Primary muscle"
-              value={customMuscle}
-              onChange={(e) => setCustomMuscle(e.target.value as MuscleSlug)}
-              className="liquid-input-well px-3 py-2 rounded-lg text-xs text-foreground"
-            >
-              {MUSCLES_21.map((m) => (
-                <option key={m} value={m}>
-                  {MUSCLE_METADATA[m].label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Equipment"
-              value={customEquip}
-              onChange={(e) => setCustomEquip(e.target.value as EquipmentKind)}
-              className="liquid-input-well px-3 py-2 rounded-lg text-xs text-foreground"
-            >
-              {EQUIPMENT_LIST.map((eq) => (
-                <option key={eq} value={eq}>
-                  {formatEquipment(eq)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCustomForm(false)}
-              className="touch-target h-9 px-3.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="touch-target h-9 px-4 rounded-lg liquid-pill-primary text-xs font-semibold"
-            >
-              Save Exercise
-            </button>
-          </div>
-        </form>
-      ) : null}
-
       {/* View Switcher */}
       <div
         role="tablist"
         aria-label="Exercise library views"
-        className="inline-flex rounded-lg p-1 bg-surface-sub border border-border gap-1"
+        className="inline-flex flex-wrap rounded-lg p-1 bg-surface-sub border border-border gap-1"
       >
         {viewTabs.map((tab) => {
           const active = activeView === tab.id;
@@ -265,6 +211,11 @@ export default function ExercisesPage() {
               }`}
             >
               {tab.label}
+              {tab.id === 'custom' && (customExercises?.length ?? 0) > 0 ? (
+                <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
+                  {customExercises?.length}
+                </span>
+              ) : null}
               {tab.id === 'favorites' && favIds.size > 0 ? (
                 <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
                   {favIds.size}
@@ -355,14 +306,18 @@ export default function ExercisesPage() {
             {filtered.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-sm font-semibold text-foreground">
-                  {activeView === 'favorites' && !query && !muscle && !equipment && !usedOnly
-                    ? 'No favorite exercises yet'
-                    : 'No matching exercises'}
+                  {activeView === 'custom' && !query && !muscle && !equipment && !usedOnly
+                    ? 'No custom exercises yet'
+                    : activeView === 'favorites' && !query && !muscle && !equipment && !usedOnly
+                      ? 'No favorite exercises yet'
+                      : 'No matching exercises'}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {activeView === 'favorites' && !query && !muscle && !equipment && !usedOnly
-                    ? 'Star exercises in the Library tab to pin them here for quick access.'
-                    : 'Try a different search term, clear your active filters, or create a custom movement.'}
+                  {activeView === 'custom' && !query && !muscle && !equipment && !usedOnly
+                    ? 'Create your own custom lifts with photos, secondary muscles, and form cues.'
+                    : activeView === 'favorites' && !query && !muscle && !equipment && !usedOnly
+                      ? 'Star exercises in the Library tab to pin them here for quick access.'
+                      : 'Try a different search term, clear your active filters, or create a custom movement.'}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   {hasActiveFilters ? (
@@ -376,7 +331,10 @@ export default function ExercisesPage() {
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => setShowCustomForm(true)}
+                    onClick={() => {
+                      setEditingCustom(null);
+                      setCustomSheetOpen(true);
+                    }}
                     className="touch-target h-9 px-4 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
                   >
                     Create Custom Exercise
@@ -386,6 +344,7 @@ export default function ExercisesPage() {
             ) : (
               filtered.map((ex) => {
                 const isFav = favIds.has(ex.id);
+                const customRecord = customById.get(ex.id);
                 return (
                   <div
                     key={ex.id}
@@ -396,7 +355,12 @@ export default function ExercisesPage() {
                       onClick={() => setSelected(ex)}
                       className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
                     >
-                      <ExerciseArt slug={ex.artSlug} size={40} animate={false} />
+                      <ExerciseArt
+                        slug={ex.artSlug}
+                        photoDataUrl={customRecord?.photoDataUrl}
+                        size={40}
+                        animate={false}
+                      />
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
                         <p className="text-xs text-muted-foreground truncate">
@@ -404,6 +368,29 @@ export default function ExercisesPage() {
                         </p>
                       </div>
                     </button>
+                    {customRecord ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCustom(customRecord);
+                            setCustomSheetOpen(true);
+                          }}
+                          aria-label={`Edit ${customRecord.name}`}
+                          className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCustom(customRecord)}
+                          aria-label={`Delete ${customRecord.name}`}
+                          className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
                     <button
                       type="button"
                       onClick={(e) => void toggleFav(ex.id, e)}
@@ -421,6 +408,64 @@ export default function ExercisesPage() {
         </>
       )}
 
+      {/* Create / Edit Custom Exercise Modal */}
+      <CustomExerciseSheet
+        open={customSheetOpen}
+        initialExercise={editingCustom}
+        onSaved={(saved) => {
+          setCustomSheetOpen(false);
+          setEditingCustom(null);
+          setView('custom');
+          if (selected?.id === saved.id) setSelected(saved);
+        }}
+        onClose={() => {
+          setCustomSheetOpen(false);
+          setEditingCustom(null);
+        }}
+      />
+
+      {/* Delete Custom Exercise Confirmation */}
+      {confirmDeleteCustom ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete custom exercise"
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-[var(--surface-scrim)]"
+          onClick={() => setConfirmDeleteCustom(null)}
+        >
+          <div
+            className="surface-elevated-sheet w-full sm:max-w-sm rounded-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-foreground">
+                Delete &ldquo;{confirmDeleteCustom.name}&rdquo;?
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Past workout logs keep the exercise name and history safely.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteCustom(null)}
+                className="touch-target h-9 px-3.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                aria-label="Confirm delete"
+                onClick={() => void handleDeleteCustom(confirmDeleteCustom)}
+                className="touch-target h-9 px-4 rounded-lg bg-coral/15 border border-coral/35 text-xs font-semibold text-coral hover:bg-coral/25"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Unified Exercise Detail Sheet */}
       <ExerciseDetailSheet
         exerciseId={selected?.id ?? null}
@@ -431,6 +476,27 @@ export default function ExercisesPage() {
         bodyMapSex={effectiveSettings.bodyMapSex}
         isFavorite={selected ? favIds.has(selected.id) : false}
         onToggleFavorite={selected ? () => void toggleExerciseFavourite(selected.id) : undefined}
+        onEditCustom={
+          selected && customById.has(selected.id)
+            ? () => {
+                const rec = customById.get(selected.id);
+                if (!rec) return;
+                setSelected(null);
+                setEditingCustom(rec);
+                setCustomSheetOpen(true);
+              }
+            : undefined
+        }
+        onDeleteCustom={
+          selected && customById.has(selected.id)
+            ? () => {
+                const rec = customById.get(selected.id);
+                if (!rec) return;
+                setSelected(null);
+                setConfirmDeleteCustom(rec);
+              }
+            : undefined
+        }
         onClose={() => setSelected(null)}
       />
     </div>

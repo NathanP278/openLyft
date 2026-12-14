@@ -3,7 +3,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'motion/react';
-import { Star, Trophy, X } from 'lucide-react';
+import { Pencil, Star, Trash2, Trophy, X } from 'lucide-react';
 import {
   DURATION_EXIT,
   EASE_EXPRESSIVE,
@@ -43,6 +43,8 @@ export interface ExerciseDetailSheetProps {
   bodyMapSex?: 'male' | 'female';
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  onEditCustom?: () => void;
+  onDeleteCustom?: () => void;
   zIndexClass?: string;
   onClose: () => void;
 }
@@ -355,6 +357,8 @@ function ExerciseDetailSheetBody({
   bodyMapSex = 'male',
   isFavorite,
   onToggleFavorite,
+  onEditCustom,
+  onDeleteCustom,
   baseId,
   titleId,
   onClose,
@@ -658,12 +662,17 @@ function ExerciseDetailSheetBody({
   const hasMoreHistory = historyEntries.length > currentUi.visibleHistoryCount;
   const chartGradientId = `${baseId}-area`;
 
+  const exercisePhotoUrl =
+    exercise && 'photoDataUrl' in exercise
+      ? (exercise as { photoDataUrl?: string | null }).photoDataUrl
+      : null;
+
   return (
     <>
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <ExerciseArt slug={exercise?.artSlug} size={48} animate />
+            <ExerciseArt slug={exercise?.artSlug} photoDataUrl={exercisePhotoUrl} size={48} animate />
             <div className="min-w-0">
               <h2 id={titleId} className="text-base font-bold text-foreground truncate">
                 {titleText}
@@ -674,6 +683,26 @@ function ExerciseDetailSheetBody({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {onEditCustom ? (
+              <button
+                type="button"
+                onClick={onEditCustom}
+                aria-label={`Edit ${titleText}`}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                <Pencil className="w-4 h-4" aria-hidden="true" />
+              </button>
+            ) : null}
+            {onDeleteCustom ? (
+              <button
+                type="button"
+                onClick={onDeleteCustom}
+                aria-label={`Delete ${titleText}`}
+                className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-coral"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            ) : null}
             {onToggleFavorite ? (
               <button
                 type="button"
@@ -1321,7 +1350,7 @@ function ExerciseDetailSheetBody({
               >
                 <div className="grid grid-cols-1 sm:grid-cols-[164px_1fr] gap-4 items-center">
                   <div className="rounded-xl border border-border bg-surface-sub p-4 flex items-center justify-center">
-                    <ExerciseArt slug={exercise?.artSlug} size={132} animate />
+                    <ExerciseArt slug={exercise?.artSlug} photoDataUrl={exercisePhotoUrl} size={132} animate />
                   </div>
                   <div className="w-full max-w-[240px] mx-auto">
                     <BodyMap
