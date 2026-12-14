@@ -310,135 +310,149 @@ export default function HomePage() {
         </p>
       </header>
 
-      {/* 4-Card KPI Strip */}
+      {/* 4-Card KPI Strip — equal-height aligned baselines */}
       <section
         aria-label="Training overview metrics"
-        className="grid grid-cols-2 xl:grid-cols-4 gap-4"
+        className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 items-stretch"
       >
-        <div className="surface-glass-card rounded-xl p-4 space-y-2.5">
+        <div className="surface-glass-card rounded-xl p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">Weekly Goal</span>
-            <span className="w-7 h-7 rounded-lg bg-cobalt/12 text-cobalt inline-flex items-center justify-center shrink-0">
-              <CalendarCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
+            <CalendarCheck className="w-4 h-4 text-cobalt shrink-0" aria-hidden="true" />
           </div>
-          <div className="text-xl font-bold text-foreground tabular-nums">
-            {trainedThisWeek} / {weeklyGoal}{' '}
-            <span className="text-xs font-medium text-muted-foreground">days</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-cobalt transition-transform duration-300 origin-left"
-              style={{ transform: `scaleX(${Math.max(trainedThisWeek > 0 ? 0.06 : 0, weeklyGoalRatio)})` }}
-            />
+          <div className="space-y-2">
+            <div className="text-xl font-bold text-foreground tabular-nums leading-none">
+              {trainedThisWeek} / {weeklyGoal}{' '}
+              <span className="text-xs font-medium text-muted-foreground">days</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-cobalt transition-transform duration-300 origin-left"
+                style={{ transform: `scaleX(${Math.max(trainedThisWeek > 0 ? 0.06 : 0, weeklyGoalRatio)})` }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="surface-glass-card rounded-xl p-4 space-y-1.5">
+        <div className="surface-glass-card rounded-xl p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">Last 7 Days</span>
-            <span className="w-7 h-7 rounded-lg bg-emerald/12 text-emerald inline-flex items-center justify-center shrink-0">
-              <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
+            <Activity className="w-4 h-4 text-emerald shrink-0" aria-hidden="true" />
           </div>
-          <div className="text-xl font-bold text-foreground tabular-nums">
-            {last7Distribution.totalWeightedSets}{' '}
-            <span className="text-xs font-medium text-muted-foreground">sets</span>
+          <div className="space-y-1">
+            <div className="text-xl font-bold text-foreground tabular-nums leading-none">
+              {last7Distribution.totalWeightedSets}{' '}
+              <span className="text-xs font-medium text-muted-foreground">sets</span>
+            </div>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {last7Sessions.length} {last7Sessions.length === 1 ? 'session' : 'sessions'} logged
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {last7Sessions.length} {last7Sessions.length === 1 ? 'session' : 'sessions'} logged
-          </p>
         </div>
 
         <Link
           href="/stats?tab=body"
-          className="surface-glass-card lift-card-interactive rounded-xl p-4 space-y-1.5 block"
+          className="surface-glass-card lift-card-interactive rounded-xl p-4 flex flex-col justify-between gap-2.5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">Bodyweight</span>
-            <span className="w-7 h-7 rounded-lg bg-violet/12 text-violet inline-flex items-center justify-center shrink-0">
-              <Scale className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
+            <Scale className="w-4 h-4 text-violet shrink-0" aria-hidden="true" />
           </div>
-          <div className="text-xl font-bold text-foreground tabular-nums">
-            {latestWeight
-              ? formatWeight(latestWeight.weightKg, effectiveSettings.weightUnit)
-              : '—'}
+          <div className="space-y-1">
+            <div className="text-xl font-bold text-foreground tabular-nums leading-none">
+              {latestWeight
+                ? formatWeight(latestWeight.weightKg, effectiveSettings.weightUnit)
+                : '—'}
+            </div>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {latestWeight ? latestWeight.date : 'Log weight in Stats'}
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {latestWeight ? latestWeight.date : 'Log weight in Stats'}
-          </p>
         </Link>
 
-        <div className="surface-glass-card rounded-xl p-4 space-y-1.5">
+        <div className="surface-glass-card rounded-xl p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">Weekly Streak</span>
-            <span className="w-7 h-7 rounded-lg bg-amber/12 text-amber inline-flex items-center justify-center shrink-0">
-              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
+            <Flame className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
           </div>
-          <div className="text-xl font-bold text-foreground tabular-nums">
-            {streak.activeWeeklyStreak}{' '}
-            <span className="text-xs font-medium text-muted-foreground">
-              {streak.activeWeeklyStreak === 1 ? 'week' : 'weeks'}
-            </span>
+          <div className="space-y-1">
+            <div className="text-xl font-bold text-foreground tabular-nums leading-none">
+              {streak.activeWeeklyStreak}{' '}
+              <span className="text-xs font-medium text-muted-foreground">
+                {streak.activeWeeklyStreak === 1 ? 'week' : 'weeks'}
+              </span>
+            </div>
+            {recoveryNudge ? (
+              <Link
+                href="/stats?tab=muscles"
+                className="text-xs font-medium text-amber hover:underline inline-block truncate max-w-full tabular-nums"
+              >
+                {MUSCLE_METADATA[recoveryNudge.slug].label} {recoveryNudge.readinessPct}% ready
+              </Link>
+            ) : (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Best {streak.longestWeeklyStreak}w
+              </p>
+            )}
           </div>
-          {recoveryNudge ? (
-            <Link
-              href="/stats?tab=muscles"
-              className="text-xs font-medium text-amber hover:underline inline-block truncate max-w-full tabular-nums"
-            >
-              {MUSCLE_METADATA[recoveryNudge.slug].label} {recoveryNudge.readinessPct}% ready
-            </Link>
-          ) : (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              Best {streak.longestWeeklyStreak}w
-            </p>
-          )}
         </div>
       </section>
 
-      {/* Main 2-Column Bento (activates at xl so lg 1024px never squeezes) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      {/* Main 2-Column Bento — stretched columns eliminate vertical dead space */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Left Column: Scheduled / Active Session + Recent Sessions */}
-        <div className="xl:col-span-7 min-w-0 space-y-5">
-          {/* Primary Session Card — Heading speaks directly, no eyebrow/kicker */}
-          <section className="surface-glass-card rounded-xl p-5 sm:p-6 space-y-5">
+        <div className="xl:col-span-7 min-w-0 flex flex-col gap-5">
+          {/* Primary Session Card — single unified action bar */}
+          <section className="surface-glass-card rounded-xl p-5 sm:p-6 space-y-4">
             {activeDraft ? (
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                    {activeDraft.name}
-                  </h2>
-                  <p className="text-xs text-emerald font-medium tabular-nums">
-                    Session in progress · {activeDraft.exercises.length} exercises ·{' '}
-                    {countWorkingSets(activeDraft)} working sets logged
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  <Link
-                    href="/workout"
-                    className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    <span>Resume Workout</span>
-                  </Link>
-                </div>
+              <div className="space-y-1">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                  {activeDraft.name}
+                </h2>
+                <p className="text-xs text-emerald font-medium tabular-nums">
+                  Session in progress · {activeDraft.exercises.length} exercises ·{' '}
+                  {countWorkingSets(activeDraft)} working sets logged
+                </p>
               </div>
             ) : nextRoutine ? (
-              <div className="space-y-3">
-                <div className="space-y-1">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                     {nextRoutine.name}
                   </h2>
-                  <p className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     Scheduled today · {nextRoutine.slots.length} exercises
-                  </p>
+                  </span>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {nextRoutine.slots.map((s) => s.nameSnapshot).join(' · ')}
                 </p>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                  {(routines?.length ?? 0) === 0 ? 'Ready to lift.' : 'Scheduled Rest Day'}
+                </h2>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {(routines?.length ?? 0) === 0
+                    ? 'Pick a ready-made starter split in Routines, or jump straight into a freestyle session.'
+                    : 'Recovery builds strength. Start a freestyle or targeted session anytime.'}
+                </p>
+              </div>
+            )}
+
+            {/* Unified Action Row */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {activeDraft ? (
+                <Link
+                  href="/workout"
+                  className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <span>Resume Workout</span>
+                </Link>
+              ) : nextRoutine ? (
+                <>
                   <button
                     type="button"
                     onClick={() => void handleStartRoutine(nextRoutine)}
@@ -454,21 +468,9 @@ export default function HomePage() {
                   >
                     <span>Rest Today</span>
                   </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                    {(routines?.length ?? 0) === 0 ? 'Ready to lift.' : 'Scheduled Rest Day'}
-                  </h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {(routines?.length ?? 0) === 0
-                      ? 'Pick a ready-made starter split in Routines, or jump straight into a freestyle session.'
-                      : 'Recovery builds strength. Start a freestyle or targeted session anytime.'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                </>
+              ) : (
+                <>
                   <button
                     type="button"
                     onClick={() => void handleStartFreestyle()}
@@ -484,35 +486,34 @@ export default function HomePage() {
                     <Dumbbell className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Browse Routines</span>
                   </Link>
-                </div>
-              </div>
-            )}
+                </>
+              )}
 
-            {/* Quiet Quick-Start Footer */}
-            <div className="border-t border-border pt-3.5 flex flex-wrap items-center gap-2">
-              {activeDraft || nextRoutine ? (
+              <div className="flex items-center gap-1 sm:ml-auto">
+                {activeDraft || nextRoutine ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleStartFreestyle()}
+                    className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                    <span>Freestyle</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => void handleStartFreestyle()}
-                  className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
+                  onClick={() => openMusclePicker()}
+                  className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                  <span>Freestyle Workout</span>
+                  <Target className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                  <span>Pick Muscles</span>
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => openMusclePicker()}
-                className="touch-target inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
-              >
-                <Target className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                <span>Pick Muscles</span>
-              </button>
+              </div>
             </div>
           </section>
 
-          {/* Recent Sessions Card */}
-          <section className="surface-glass-card rounded-xl overflow-hidden">
+          {/* Recent Sessions Card — flex-1 fills left stack height cleanly */}
+          <section className="surface-glass-card rounded-xl overflow-hidden flex-1 flex flex-col">
             <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">Recent Sessions</h2>
               <Link
@@ -525,7 +526,7 @@ export default function HomePage() {
             </div>
 
             {(workouts?.length ?? 0) === 0 ? (
-              <div className="px-5 py-8 text-center space-y-1">
+              <div className="flex-1 px-5 py-8 flex flex-col items-center justify-center text-center space-y-1">
                 <p className="text-sm font-medium text-foreground">No workouts logged yet</p>
                 <p className="text-xs text-muted-foreground">
                   Completed sessions will appear here with volume and set summaries.
@@ -536,7 +537,7 @@ export default function HomePage() {
                 {(workouts ?? []).slice(0, 4).map((session) => (
                   <div
                     key={session.id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-surface-elevated/50 transition-colors"
+                    className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-surface-elevated/50 transition-colors"
                   >
                     <button
                       type="button"
@@ -556,16 +557,17 @@ export default function HomePage() {
                       <button
                         type="button"
                         aria-label={`Copy ${session.name}`}
+                        title={`Copy ${session.name}`}
                         onClick={() => handleRepeatSession(session)}
-                        className="touch-target px-2.5 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center gap-1"
+                        className="touch-target h-8 px-2 sm:px-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center justify-center gap-1"
                       >
-                        <Copy className="w-3 h-3" aria-hidden="true" />
-                        <span>Copy</span>
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Copy</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleContinueWorkout(session.id)}
-                        className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
+                        className="touch-target h-8 px-2.5 sm:px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
                       >
                         Continue
                       </button>
@@ -577,8 +579,8 @@ export default function HomePage() {
           </section>
         </div>
 
-        {/* Right Column: Last 7 Days Muscle Map */}
-        <section className="xl:col-span-5 min-w-0 surface-glass-card rounded-xl p-5 space-y-5">
+        {/* Right Column: Last 7 Days Muscle Map + Top Muscles Breakdown */}
+        <section className="xl:col-span-5 min-w-0 surface-glass-card rounded-xl p-5 flex flex-col justify-between gap-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Last 7 Days</h2>
@@ -599,19 +601,67 @@ export default function HomePage() {
 
           <SevenDayStrip days={sevenDayStrip} className="w-full max-w-sm mx-auto" />
 
-          <div className="flex justify-center pb-1">
-            <BodyMap
-              mode="volume"
-              size="default"
-              sex={effectiveSettings.bodyMapSex}
-              values={last7Distribution.mapValues}
-              valueLabels={last7ValueLabels}
-              selected={homeSelectedMuscle ? [homeSelectedMuscle] : undefined}
-              onSelectMuscle={(slug) =>
-                setHomeSelectedMuscle((prev) => (prev === slug ? null : slug))
-              }
-              className="w-full max-w-[300px]"
-            />
+          {/* Tablet (md–lg) uses side-by-side 2-col layout; desktop (xl) stacks inside full-height rail */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-center flex-1">
+            <div className="flex justify-center">
+              <BodyMap
+                mode="volume"
+                size="default"
+                sex={effectiveSettings.bodyMapSex}
+                values={last7Distribution.mapValues}
+                valueLabels={last7ValueLabels}
+                selected={homeSelectedMuscle ? [homeSelectedMuscle] : undefined}
+                onSelectMuscle={(slug) =>
+                  setHomeSelectedMuscle((prev) => (prev === slug ? null : slug))
+                }
+                className="w-full max-w-[300px]"
+              />
+            </div>
+
+            {last7Distribution.rows.length > 0 ? (
+              <div className="border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-4 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span>Top Muscles (7d)</span>
+                  <span>Sets</span>
+                </div>
+                <div className="space-y-2">
+                  {last7Distribution.rows.slice(0, 5).map((row) => {
+                    const isSelected = homeSelectedMuscle === row.slug;
+                    const setsText = Number.isInteger(row.sets)
+                      ? String(row.sets)
+                      : row.sets.toFixed(1);
+                    return (
+                      <button
+                        key={row.slug}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          setHomeSelectedMuscle((prev) => (prev === row.slug ? null : row.slug))
+                        }
+                        className={`w-full text-left rounded-lg px-2 py-1 -mx-2 space-y-1 transition-colors ${
+                          isSelected
+                            ? 'bg-cobalt/12 ring-1 ring-cobalt/40'
+                            : 'hover:bg-surface-elevated/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-foreground truncate">{row.label}</span>
+                          <span className="font-semibold text-foreground tabular-nums shrink-0">
+                            {setsText}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
+                          <div
+                            className="h-full w-full origin-left rounded-full bg-cobalt transition-transform duration-300"
+                            style={{ transform: `scaleX(${Math.max(0.05, row.normalized).toFixed(3)})` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
       </div>
