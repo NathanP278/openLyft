@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookmarkPlus,
   ChevronRight,
@@ -12,6 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { computeExerciseHistory } from '@/lib/analytics/exercise-stats';
 import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
@@ -141,26 +147,36 @@ export function WorkoutDetailSheet({
     return map;
   }, [session, allSessions]);
 
-  if (!session) return null;
-
-  const workingSets = countWorkingSets(session);
-  const volumeKg = computeWorkingVolumeKg(session);
+  const workingSets = session ? countWorkingSets(session) : 0;
+  const volumeKg = session ? computeWorkingVolumeKg(session) : 0;
   const prCount = prBySetId.size;
+  const skipMotion = isTestEnvironment();
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Workout details: ${session.name}`}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
-      onClick={onClose}
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="surface-elevated-sheet overscroll-contain w-full sm:max-w-2xl max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-5"
-      >
+    <AnimatePresence>
+      {session ? (
+        <motion.div
+          key={session.id}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Workout details: ${session.name}`}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={skipMotion ? false : 'hidden'}
+          animate="visible"
+          exit={skipMotion ? undefined : 'hidden'}
+          className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
+            variants={SHEET_PANEL_VARIANTS}
+            initial={skipMotion ? false : 'hidden'}
+            animate="visible"
+            exit={skipMotion ? undefined : 'hidden'}
+            onClick={(e) => e.stopPropagation()}
+            className="surface-elevated-sheet overscroll-contain w-full sm:max-w-2xl max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-5"
+          >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-foreground truncate">{session.name}</h2>
@@ -400,7 +416,9 @@ export function WorkoutDetailSheet({
             </button>
           ) : null}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }

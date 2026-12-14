@@ -7,9 +7,8 @@ import { kgToLb, lbToKg, round2, type WeightUnit } from '@/lib/units';
 import { parsePlateShorthand } from '@/lib/training/plates';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
-  SPRING_SHEET,
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
   isTestEnvironment,
 } from '@/lib/motion';
 
@@ -163,20 +162,20 @@ function KeypadSheetInner({
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      initial={isTestEnvironment() ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={isTestEnvironment() ? false : 'hidden'}
+      animate="visible"
+      exit={isTestEnvironment() ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end justify-center bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
-        initial={isTestEnvironment() ? false : { opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={isTestEnvironment() ? undefined : { opacity: 0, y: 28 }}
-        transition={SPRING_SHEET}
+        variants={SHEET_PANEL_VARIANTS}
+        initial={isTestEnvironment() ? false : 'hidden'}
+        animate="visible"
+        exit={isTestEnvironment() ? undefined : 'hidden'}
         className="surface-elevated-sheet w-full max-w-md rounded-t-2xl sm:rounded-xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3"
         onClick={(e) => e.stopPropagation()}
       >

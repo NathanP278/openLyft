@@ -4,7 +4,7 @@ import React, { useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
-import { DURATION_EXIT, EASE_EXPRESSIVE, SPRING_SHEET, isTestEnvironment } from '@/lib/motion';
+import { OVERLAY_BACKDROP_VARIANTS, SHEET_PANEL_VARIANTS, isTestEnvironment } from '@/lib/motion';
 import { BodyMap } from '@/components/muscles/body-map';
 import { MuscleDistributionBars } from '@/components/muscles/muscle-distribution-bars';
 import type { MuscleSetDistribution } from '@/lib/muscles/distribution';
@@ -45,10 +45,10 @@ function MuscleDistributionSheetContent({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      initial={skipMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={skipMotion ? undefined : { opacity: 0 }}
-      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={skipMotion ? false : 'hidden'}
+      animate="visible"
+      exit={skipMotion ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={(e) => {
         e.stopPropagation();
@@ -58,10 +58,10 @@ function MuscleDistributionSheetContent({
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
-        initial={skipMotion ? false : { opacity: 0, y: 24, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={skipMotion ? undefined : { opacity: 0, y: 16, scale: 0.98 }}
-        transition={SPRING_SHEET}
+        variants={SHEET_PANEL_VARIANTS}
+        initial={skipMotion ? false : 'hidden'}
+        animate="visible"
+        exit={skipMotion ? undefined : 'hidden'}
         className="surface-elevated-sheet overscroll-contain w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-5"
         onClick={(e) => e.stopPropagation()}
       >

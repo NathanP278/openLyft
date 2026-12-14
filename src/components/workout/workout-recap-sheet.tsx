@@ -5,9 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Award, Check, Star, Trophy, X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
-  SPRING_SHEET,
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
   isTestEnvironment,
   triggerHaptic,
 } from '@/lib/motion';
@@ -536,20 +535,20 @@ export function WorkoutRecapSheet({
           role="dialog"
           aria-modal="true"
           aria-label={isReopened ? 'Workout Updated' : 'Workout Complete'}
-          initial={isTestEnvironment() ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-          transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={isTestEnvironment() ? false : 'hidden'}
+          animate="visible"
+          exit={isTestEnvironment() ? undefined : 'hidden'}
           className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
           onClick={handleClose}
         >
           <motion.div
             ref={dialogRef}
             tabIndex={-1}
-            initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
-            transition={SPRING_SHEET}
+            variants={SHEET_PANEL_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
             className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5"
             onClick={(e) => e.stopPropagation()}
           >

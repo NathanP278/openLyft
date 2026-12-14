@@ -5,9 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
-  DURATION_EXIT,
-  EASE_EXPRESSIVE,
-  SPRING_SHEET,
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
   isTestEnvironment,
 } from '@/lib/motion';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
@@ -40,20 +39,20 @@ export function MuscleFocusDialog({
           role="dialog"
           aria-modal="true"
           aria-label="Tap muscles to train"
-          initial={isTestEnvironment() ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-          transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+          variants={OVERLAY_BACKDROP_VARIANTS}
+          initial={isTestEnvironment() ? false : 'hidden'}
+          animate="visible"
+          exit={isTestEnvironment() ? undefined : 'hidden'}
           className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
           onClick={onClose}
         >
           <motion.div
             ref={dialogRef}
             tabIndex={-1}
-            initial={isTestEnvironment() ? false : { opacity: 0, y: 28, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
-            transition={SPRING_SHEET}
+            variants={SHEET_PANEL_VARIANTS}
+            initial={isTestEnvironment() ? false : 'hidden'}
+            animate="visible"
+            exit={isTestEnvironment() ? undefined : 'hidden'}
             className="surface-elevated-sheet w-full sm:max-w-lg rounded-t-2xl sm:rounded-xl p-5 space-y-4 max-h-[88dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
