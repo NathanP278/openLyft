@@ -1,7 +1,8 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WorkoutRecapSheet } from '@/components/workout/workout-recap-sheet';
+import * as shareCards from '@/lib/analytics/share-cards';
 import type { WorkoutRecapData } from '@/lib/analytics/workout-recap';
 import type { WorkoutSession } from '@/types/workout';
 
@@ -87,8 +88,8 @@ const recapWithPrs: WorkoutRecapData = {
   ],
 };
 
-describe('<WorkoutRecapSheet />', () => {
-  it('renders milestone progress, streak, KPIs, PR highlights, BodyMap, and Share Card toggle', async () => {
+describe('<WorkoutRecapSheet /> (Hevy-style swipeable deck)', () => {
+  it('renders centered ordinal celebration header, all 6 swipeable slides when PRs exist, and Done CTA', () => {
     const onDone = vi.fn();
     render(
       <WorkoutRecapSheet
@@ -101,23 +102,35 @@ describe('<WorkoutRecapSheet />', () => {
       />,
     );
 
-    expect(screen.getByText(/Workout #42/i)).toBeInTheDocument();
-    expect(screen.getByText(/8 to #50/i)).toBeInTheDocument();
-    expect(screen.getByText(/4-week streak/i)).toBeInTheDocument();
-    expect(screen.getByText(/3\/4 this week/i)).toBeInTheDocument();
-    expect(screen.getByText('Barbell Bench Press')).toBeInTheDocument();
-    expect(screen.getByText('+5 kg e1RM')).toBeInTheDocument();
+    expect(screen.getByText('Nice work!')).toBeInTheDocument();
+    expect(screen.getByText(/This is your 42nd workout/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /share card/i }));
-    expect(screen.getByRole('button', { name: /download png/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /copy summary/i })).toBeInTheDocument();
+    // All 6 slides present when PRs > 0 & highlights > 0
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getByTestId('share-slide-session-muscles')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-seven-day-rhythm')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-workout-breakdown')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-exercise-highlights')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-personal-records')).toBeInTheDocument();
+    expect(screen.getByTestId('share-slide-streak-milestone')).toBeInTheDocument();
+
+    expect(screen.getByTestId('share-slide-seven-day-rhythm')).toHaveTextContent(
+      /You trained 3 days in the last 7 days/i,
+    );
+    expect(screen.getByText('+5 kg e1RM')).toBeInTheDocument();
+    expect(screen.getByText(/8 to #50/i)).toBeInTheDocument();
+
+    const dialog = screen.getByRole('dialog');
+    const sheet = dialog.querySelector('.modal-viewport-sheet');
+    expect(sheet?.className).toContain('overflow-y-auto');
+    expect(sheet?.className).toContain('overscroll-contain');
 
     fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('omits PR Highlights cleanly when 0 PRs and shows quieter header for reopened workouts', () => {
-    render(
+  it('omits Personal Records slide when 0 PRs and shows quieter header for reopened workouts & milestone header on milestone hit', () => {
+    const { rerender } = render(
       <WorkoutRecapSheet
         open
         session={sampleSession}
@@ -130,42 +143,37 @@ describe('<WorkoutRecapSheet />', () => {
     );
 
     expect(screen.getByText(/workout updated/i)).toBeInTheDocument();
-    expect(screen.queryByText(/new pr/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('share-slide-personal-records')).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+
+    rerender(
+      <WorkoutRecapSheet
+        open
+        session={sampleSession}
+        recap={{
+          ...recapWithPrs,
+          workoutNumber: 50,
+          isMilestoneHit: true,
+          prevMilestone: 50,
+          nextMilestone: 100,
+        }}
+        unit="kg"
+        bodyMapSex="male"
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Milestone #50!/i)).toBeInTheDocument();
   });
 
-  it('renders Share Card PNG safely when ctx.roundRect is unavailable, bounds fillText with maxWidth, and sets aria-expanded', () => {
-    const fillText = vi.fn();
-    const arcTo = vi.fn();
-    const origCreate = document.createElement.bind(document);
-    const clickMock = vi.fn();
-    const createSpy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
-      if (tag === 'canvas') {
-        return {
-          width: 0,
-          height: 0,
-          getContext: () => ({
-            fillStyle: '',
-            strokeStyle: '',
-            lineWidth: 0,
-            font: '',
-            fillRect: vi.fn(),
-            beginPath: vi.fn(),
-            moveTo: vi.fn(),
-            arcTo,
-            closePath: vi.fn(),
-            fill: vi.fn(),
-            stroke: vi.fn(),
-            fillText,
-            // roundRect intentionally omitted to verify Safari <15.4 fallback
-          }),
-          toDataURL: () => 'data:image/png;base64,AAAA',
-        } as unknown as HTMLCanvasElement;
-      }
-      if (tag === 'a') {
-        return { href: '', download: '', click: clickMock } as unknown as HTMLAnchorElement;
-      }
-      return origCreate(tag);
-    }) as typeof document.createElement);
+  it('cycles Dark/Light/Clear themes and exports the currently active slide via renderWorkoutRecapCardPng', async () => {
+    const renderSpy = vi
+      .spyOn(shareCards, 'renderWorkoutRecapCardPng')
+      .mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => 'blob:mock-png');
+    URL.revokeObjectURL = vi.fn();
 
     try {
       render(
@@ -174,62 +182,35 @@ describe('<WorkoutRecapSheet />', () => {
           session={sampleSession}
           recap={recapWithPrs}
           unit="kg"
-          bodyMapSex="male"
+          bodyMapSex="female"
           onDone={vi.fn()}
         />,
       );
 
-      const shareBtn = screen.getByRole('button', { name: /share card/i });
-      expect(shareBtn).toHaveAttribute('aria-expanded', 'false');
-      fireEvent.click(shareBtn);
-      expect(shareBtn).toHaveAttribute('aria-expanded', 'true');
+      // Cycle Dark -> Light -> Clear
+      fireEvent.click(screen.getByRole('button', { name: /theme: dark/i }));
+      expect(screen.getByRole('button', { name: /theme: light/i })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /download png/i }));
-      expect(clickMock).toHaveBeenCalledTimes(1);
-      expect(arcTo).toHaveBeenCalled();
-      expect(fillText).toHaveBeenCalled();
-      // Every fillText call must supply a finite maxWidth (4th arg)
-      for (const call of fillText.mock.calls) {
-        expect(typeof call[3]).toBe('number');
-        expect(call[3]).toBeGreaterThan(0);
-      }
+      // Switch to Slide 3 (Workout Breakdown)
+      const dots = screen.getAllByRole('tab');
+      fireEvent.click(dots[2]);
+
+      fireEvent.click(screen.getByRole('button', { name: /save png/i }));
+
+      await waitFor(() => {
+        expect(renderSpy).toHaveBeenCalledWith(
+          'workout-breakdown',
+          sampleSession,
+          recapWithPrs,
+          'kg',
+          expect.objectContaining({ background: 'light', bodyMapSex: 'female' }),
+        );
+      });
     } finally {
-      createSpy.mockRestore();
-    }
-  });
-
-  it('keeps WorkoutRecapSheet scrollable on mobile and scrolls the Share Card into view when toggled open', () => {
-    const scrollIntoViewMock = vi.fn();
-    const origScrollIntoView = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scrollIntoViewMock;
-    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      cb(0);
-      return 1;
-    });
-
-    try {
-      render(
-        <WorkoutRecapSheet
-          open
-          session={sampleSession}
-          recap={recapWithPrs}
-          unit="kg"
-          bodyMapSex="male"
-          onDone={vi.fn()}
-        />,
-      );
-
-      const dialog = screen.getByRole('dialog', { name: /workout complete/i });
-      const sheet = dialog.querySelector('.modal-viewport-sheet');
-      expect(sheet).not.toBeNull();
-      expect(sheet?.className).toContain('overflow-y-auto');
-      expect(sheet?.className).toContain('overscroll-contain');
-
-      fireEvent.click(screen.getByRole('button', { name: /share card/i }));
-      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
-    } finally {
-      Element.prototype.scrollIntoView = origScrollIntoView;
-      rafSpy.mockRestore();
+      renderSpy.mockRestore();
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
     }
   });
 });
