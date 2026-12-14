@@ -406,25 +406,39 @@ export function GymCalendarPanel({
     );
   };
 
+  const monthSessions = useMemo(() => {
+    const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
+    return sessions.filter((s) => s.date.startsWith(prefix)).slice(0, 4);
+  }, [sessions, viewYear, viewMonth]);
+
+  const quarterSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.date >= quarterRange.startDateIso && s.date <= quarterRange.endDateIso)
+        .slice(0, 4),
+    [sessions, quarterRange.startDateIso, quarterRange.endDateIso],
+  );
+
   const renderPeriodSummaryRail = (
     periodTitle: string,
     stats: { activeDays: number; totalWorkouts: number; totalWorkingSets: number; restDays: number },
+    periodSessions: WorkoutSession[],
   ) => (
     <aside
       data-testid="calendar-side-panel"
-      className="space-y-3 lg:border-l lg:border-border lg:pl-6"
+      className="flex flex-col justify-between gap-4 lg:border-l lg:border-border lg:pl-6"
     >
       {selectedDateIso ? (
         renderDayInspector()
       ) : (
-        <div className="hidden lg:block space-y-3">
+        <div className="space-y-4">
           <div className="space-y-0.5">
             <p className="text-xs font-semibold text-foreground">{periodTitle}</p>
             <p className="text-[11px] text-muted-foreground">
               Select any day to inspect sessions or log a workout.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-px rounded-xl bg-border border border-border overflow-hidden tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-px rounded-xl bg-border border border-border overflow-hidden tabular-nums">
             <div className="bg-surface-sub p-3 space-y-0.5">
               <p className="text-[11px] text-muted-foreground">Active Days</p>
               <p className="text-lg font-bold text-foreground">{stats.activeDays}</p>
@@ -442,6 +456,29 @@ export function GymCalendarPanel({
               <p className="text-lg font-bold text-foreground">{stats.restDays}</p>
             </div>
           </div>
+
+          {periodSessions.length > 0 ? (
+            <div className="hidden lg:block space-y-2 pt-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Logged in Period
+              </p>
+              <div className="divide-y divide-border rounded-xl border border-border bg-surface-sub overflow-hidden">
+                {periodSessions.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onSelectSession(s)}
+                    className="w-full text-left px-3 py-2 hover:bg-surface-elevated flex items-center justify-between gap-2 text-xs transition-colors"
+                  >
+                    <span className="font-medium text-foreground truncate">{s.name}</span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      {s.date.slice(5)} · {countWorkingSets(s)}s
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
     </aside>
@@ -502,7 +539,7 @@ export function GymCalendarPanel({
 
       {/* MONTH VIEW — 7-column intensity calendar + desktop side summary/inspector */}
       {zoom === 'month' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-stretch">
           <div className="space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -575,7 +612,7 @@ export function GymCalendarPanel({
                   >
                     <span>{cell.dayOfMonth}</span>
                     {cell.isRestDay && !trained ? (
-                      <span aria-hidden="true" className="text-[9px] leading-none text-amber">
+                      <span aria-hidden="true" className="text-[11px] leading-none text-amber">
                         R
                       </span>
                     ) : null}
@@ -585,11 +622,11 @@ export function GymCalendarPanel({
             </div>
           </div>
 
-          {renderPeriodSummaryRail(`${MONTH_NAMES[viewMonth]} Summary`, monthSummary)}
+          {renderPeriodSummaryRail(`${MONTH_NAMES[viewMonth]} Summary`, monthSummary, monthSessions)}
         </div>
       ) : zoom === 'quarter' ? (
         /* QUARTER VIEW — Responsive 7×13–14 zero-scroll GitHub contribution matrix + desktop side summary/inspector */
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-stretch">
           <div className="space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -628,7 +665,7 @@ export function GymCalendarPanel({
               {/* Top-left spacer + Mon/Wed/Fri weekday labels stretched to match tile row heights */}
               <div className="flex flex-col gap-1.5">
                 <div className="h-4 shrink-0" aria-hidden="true" />
-                <div className="flex-1 grid grid-rows-7 gap-1 sm:gap-1.5 text-[10px] font-medium text-muted-foreground leading-none">
+                <div className="flex-1 grid grid-rows-7 gap-1 sm:gap-1.5 text-[11px] font-medium text-muted-foreground leading-none">
                   <span className="flex items-center">Mon</span>
                   <span aria-hidden="true" />
                   <span className="flex items-center">Wed</span>
@@ -642,7 +679,7 @@ export function GymCalendarPanel({
               {/* Responsive columns — shrinks smoothly at 360px and caps at 36px with uniform gutters on desktop */}
               <div className="space-y-1.5 min-w-0">
                 <div
-                  className="grid gap-1 sm:gap-1.5 h-4 items-center text-[10px] font-medium text-muted-foreground"
+                  className="grid gap-1 sm:gap-1.5 h-4 items-center text-[11px] font-medium text-muted-foreground"
                   style={{
                     gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 36px))`,
                   }}
@@ -704,12 +741,16 @@ export function GymCalendarPanel({
             </div>
           </div>
 
-          {renderPeriodSummaryRail(`Q${viewQuarter} ${viewYear} Summary`, {
-            activeDays: quarterMatrix.summary.activeDays,
-            totalWorkouts: quarterMatrix.summary.totalWorkouts,
-            totalWorkingSets: quarterMatrix.summary.totalWorkingSets,
-            restDays: quarterRestDays,
-          })}
+          {renderPeriodSummaryRail(
+            `Q${viewQuarter} ${viewYear} Summary`,
+            {
+              activeDays: quarterMatrix.summary.activeDays,
+              totalWorkouts: quarterMatrix.summary.totalWorkouts,
+              totalWorkingSets: quarterMatrix.summary.totalWorkingSets,
+              restDays: quarterRestDays,
+            },
+            quarterSessions,
+          )}
         </div>
       ) : (
         /* YEAR VIEW — Full-width fluid 7×52–53 GitHub contribution heatmap (edge-to-edge on desktop, bounded scroll on mobile) */
@@ -745,7 +786,7 @@ export function GymCalendarPanel({
           <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-2 items-stretch">
             <div className="flex flex-col gap-1.5 pb-1.5">
               <div className="h-4 shrink-0" aria-hidden="true" />
-              <div className="flex-1 grid grid-rows-7 gap-[3px] lg:gap-1 text-[10px] font-medium text-muted-foreground leading-none">
+              <div className="flex-1 grid grid-rows-7 gap-[3px] lg:gap-1 text-[11px] font-medium text-muted-foreground leading-none">
                 <span className="flex items-center">Mon</span>
                 <span aria-hidden="true" />
                 <span className="flex items-center">Wed</span>
@@ -763,7 +804,7 @@ export function GymCalendarPanel({
             >
               <div className="w-full min-w-[760px] space-y-1.5">
                 <div
-                  className="grid gap-[3px] lg:gap-1 h-4 items-center text-[10px] font-medium text-muted-foreground"
+                  className="grid gap-[3px] lg:gap-1 h-4 items-center text-[11px] font-medium text-muted-foreground"
                   style={{
                     gridTemplateColumns: `repeat(${yearMatrix.weeks.length}, minmax(12px, 1fr))`,
                   }}
