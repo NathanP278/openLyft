@@ -5,6 +5,7 @@ import { db } from '@/lib/db/openlyft-db';
 import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
 import ExercisesPage from '@/app/exercises/page';
 import { GYM_EQUIPMENT_PRESETS } from '@/lib/equipment/gym-presets';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import type { CatalogExercise, GymProfile } from '@/types/exercise';
 
 const TEST_CATALOG: CatalogExercise[] = [
@@ -114,31 +115,9 @@ describe('<GymProfileSheet /> & ExercisesPage transparent gym filter', () => {
     };
     await db.gymProfiles.put(dbGym);
     await db.userSettings.put({
-      id: 'active',
-      weightUnit: 'kg',
-      unitSystem: 'metric',
-      goalPreset: 'general',
-      effortScale: 'rir',
-      bodyMapSex: 'male',
+      ...createDefaultUserSettings(1000),
       activeGymId: dbGym.id,
-      weeklyWorkoutGoal: 4,
-      scheduleMode: 'rotation',
-      rotationQueue: [],
-      rotationIndex: 0,
-      weeklySchedule: {},
-      modules: {
-        progression: true,
-        rpeRir: true,
-        supersets: true,
-        dropMyoCluster: false,
-        warmups: true,
-        equipmentMath: true,
-        recoveryHeatmap: true,
-        calisthenics: true,
-        bodyMeasurements: true,
-      },
       onboardingCompleted: true,
-      updatedAt: 1000,
     });
 
     render(<ExercisesPage />);

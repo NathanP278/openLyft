@@ -266,6 +266,7 @@ function CustomExerciseSheetInner({
           {/* Optional Photo Upload / Camera */}
           <div className="rounded-xl border border-border bg-surface-sub p-3.5 flex items-center gap-3.5">
             {photoDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={photoDataUrl}
                 alt="Exercise preview"

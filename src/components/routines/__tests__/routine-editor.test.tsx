@@ -5,7 +5,9 @@ import { RoutineEditorSheet } from '@/components/routines/routine-editor-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { db } from '@/lib/db/openlyft-db';
 import { RoutineSchema } from '@/lib/db/backup';
+import { startWorkoutFromRoutine } from '@/lib/workout/session-starters';
 import type { CatalogExercise } from '@/types/exercise';
+import type { WorkoutSession } from '@/types/workout';
 import * as catalogClient from '@/lib/exercises/catalog-client';
 
 const SAMPLE_CATALOG: CatalogExercise[] = [
@@ -63,25 +65,24 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     const nameInput = screen.getByLabelText(/routine name/i);
     fireEvent.change(nameInput, { target: { value: 'Push A' } });
 
-    // Open exercise picker and add Barbell Bench Press
+    // Open multi-select exercise picker and add Barbell Bench Press
     fireEvent.click(screen.getByRole('button', { name: /add exercise/i }));
-    const benchBtn = await screen.findByRole('button', {
+    const benchCheck = await screen.findByRole('checkbox', {
       name: /^barbell bench press/i,
     });
-    fireEvent.click(benchBtn);
+    fireEvent.click(benchCheck);
+    fireEvent.click(screen.getByRole('button', { name: /add 1 exercise/i }));
 
     // Default 3 working sets should immediately show Chest 3 sets in live heatmap summary
     const heatmap = await screen.findByTestId('routine-live-heatmap');
     expect(heatmap.textContent).toMatch(/chest/i);
     expect(heatmap.textContent).toContain('3');
 
-    // Increment working sets to 4 and verify live heatmap updates immediately
-    const incBtn = screen.getByRole('button', { name: /increase sets for barbell bench press/i });
-    fireEvent.click(incBtn);
+    // Add a 4th working set and verify live heatmap updates immediately
+    fireEvent.click(screen.getByRole('button', { name: /\+ add set/i }));
     expect(screen.getByTestId('routine-live-heatmap').textContent).toContain('4');
 
-    // Open expanded slot options and edit Hold (sec) duration
-    fireEvent.click(screen.getByRole('button', { name: /more options for barbell bench press/i }));
+    // Edit inline Hold (sec) duration directly on the card
     const holdInput = screen.getByLabelText(/hold \(sec\)/i);
     fireEvent.change(holdInput, { target: { value: '45' } });
 
@@ -304,5 +305,85 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     await waitFor(() => {
       expect(execMock).toHaveBeenCalledWith('copy');
     });
+  });
+
+  it('supports multi-select batch add in RoutineEditorSheet, workout-style per-set cards, and history-first startWorkoutFromRoutine precedence', async () => {
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={null}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/routine name/i), { target: { value: 'Upper Mix' } });
+    fireEvent.click(screen.getByRole('button', { name: /add exercise/i }));
+
+    // Multi-select both exercises without picker closing
+    fireEvent.click(await screen.findByRole('checkbox', { name: /barbell bench press/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /pull-up/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add 2 exercises/i }));
+
+    // Both exercises render workout-style cards with visible + Add Set and + Warm-up buttons
+    expect(await screen.findByText('Barbell Bench Press')).toBeInTheDocument();
+    expect(screen.getByText('Pull-up')).toBeInTheDocument();
+
+    const addWarmupBtns = screen.getAllByRole('button', { name: /\+ warm-up/i });
+    fireEvent.click(addWarmupBtns[0]);
+
+    const addSetBtns = screen.getAllByRole('button', { name: /\+ add set/i });
+    fireEvent.click(addSetBtns[0]);
+
+    // Edit set 1 target weight on Barbell Bench Press
+    const weightInputs = screen.getAllByLabelText(/target weight for set 1/i);
+    fireEvent.change(weightInputs[0], { target: { value: '80' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    let savedRoutineId = '';
+    await waitFor(async () => {
+      const stored = await db.routines.toArray();
+      expect(stored).toHaveLength(1);
+      savedRoutineId = stored[0].id;
+      expect(stored[0].slots).toHaveLength(2);
+      expect(stored[0].slots[0].warmupSets).toBe(1);
+      expect(stored[0].slots[0].sets).toBe(4);
+      expect(stored[0].slots[0].setTargets).toHaveLength(5);
+      expect(stored[0].slots[0].targetWeightKg).toBe(80);
+    });
+
+    const saved = (await db.routines.get(savedRoutineId))!;
+    // Without history: uses setTargets targetWeightKg (80)
+    const freshDraft = startWorkoutFromRoutine(saved, { prevHistory: [] });
+    expect(freshDraft.exercises[0].sets.find((s) => s.phase === 'work')?.weightKg).toBe(80);
+
+    // With history (progressed to 95): history still wins over static routine targetWeightKg
+    const history: WorkoutSession[] = [
+      {
+        id: 'wrk-h1',
+        date: '2026-12-10',
+        startedAt: 1000,
+        finishedAt: 2000,
+        durationSec: 1000,
+        pausedSec: 0,
+        name: 'Upper Mix',
+        routineId: saved.id,
+        gymId: null,
+        exercises: [
+          {
+            id: 'wex-h1',
+            exerciseId: 'barbell-bench-press',
+            nameSnapshot: 'Barbell Bench Press',
+            sets: [{ id: 's-h1', phase: 'work', type: 'normal', weightKg: 95, reps: 8, done: true }],
+          },
+        ],
+        createdAt: 2000,
+        updatedAt: 2000,
+      },
+    ];
+    const progressedDraft = startWorkoutFromRoutine(saved, { prevHistory: history });
+    expect(progressedDraft.exercises[0].sets.find((s) => s.phase === 'work')?.weightKg).toBe(95);
   });
 });

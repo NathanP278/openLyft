@@ -3,15 +3,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Clock,
   Copy,
   Download,
-  Minus,
+  Flame,
   Plus,
   Share2,
-  SlidersHorizontal,
+  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,11 +28,68 @@ import { computeRoutineSlotCues } from '@/lib/routines/routine-coach';
 import { computeRoutineMuscleLoad } from '@/lib/routines/routine-muscle-map';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
+import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
-import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
-import type { Routine, RoutineSlot } from '@/types/workout';
+import type { CatalogExercise, CustomExercise, MuscleSlug } from '@/types/exercise';
+import type { Routine, RoutineSetTarget, RoutineSlot } from '@/types/workout';
+
+function ensureSlotSetTargets(slot: RoutineSlot): RoutineSetTarget[] {
+  if (slot.setTargets && slot.setTargets.length > 0) {
+    return slot.setTargets;
+  }
+  const warmups = Math.max(0, slot.warmupSets ?? 0);
+  const works = Math.max(1, slot.sets);
+  const rows: RoutineSetTarget[] = [];
+  for (let i = 0; i < warmups; i++) {
+    rows.push({
+      phase: 'warmup',
+      targetWeightKg: null,
+      repsMin: slot.targetDurationSec ? null : (slot.repsMin ?? 8),
+      repsMax: slot.targetDurationSec ? null : (slot.repsMax ?? 8),
+      targetDurationSec: slot.targetDurationSec ?? null,
+    });
+  }
+  for (let i = 0; i < works; i++) {
+    rows.push({
+      phase: 'work',
+      targetWeightKg: slot.targetWeightKg ?? null,
+      repsMin: slot.targetDurationSec ? null : (slot.repsMin ?? 8),
+      repsMax: slot.targetDurationSec ? null : (slot.repsMax ?? 12),
+      targetDurationSec: slot.targetDurationSec ?? null,
+    });
+  }
+  return rows;
+}
+
+function syncSlotFromTargets(slot: RoutineSlot, nextTargets: RoutineSetTarget[]): RoutineSlot {
+  const warmups = nextTargets.filter((t) => t.phase === 'warmup');
+  const works = nextTargets.filter((t) => t.phase === 'work');
+  const repsMins = works
+    .map((t) => t.repsMin)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const repsMaxes = works
+    .map((t) => t.repsMax ?? t.repsMin)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const weights = works
+    .map((t) => t.targetWeightKg)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const durations = works
+    .map((t) => t.targetDurationSec)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+
+  return {
+    ...slot,
+    sets: Math.max(1, works.length),
+    warmupSets: warmups.length,
+    repsMin: repsMins.length > 0 ? Math.min(...repsMins) : (durations.length > 0 ? null : slot.repsMin ?? null),
+    repsMax: repsMaxes.length > 0 ? Math.max(...repsMaxes) : (durations.length > 0 ? null : slot.repsMax ?? null),
+    targetWeightKg: weights.length > 0 ? Math.max(...weights) : null,
+    targetDurationSec: durations.length > 0 ? durations[0] : (slot.targetDurationSec ?? null),
+    setTargets: nextTargets,
+  };
+}
 
 export interface RoutineEditorSheetProps {
   open: boolean;
@@ -60,7 +120,7 @@ function RoutineEditorSheetInner({
 }: RoutineEditorSheetProps) {
   const [name, setName] = useState(initialRoutine?.name ?? '');
   const [slots, setSlots] = useState<RoutineSlot[]>(initialRoutine?.slots ?? []);
-  const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
+  const [notesOpenIds, setNotesOpenIds] = useState<Record<string, boolean>>({});
   const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
@@ -200,8 +260,15 @@ function RoutineEditorSheetInner({
     [slots],
   );
 
-  const handleAddExercise = (exercise: CatalogExercise) => {
-    const nextSlot: RoutineSlot = {
+  const buildSlotForExercise = (exercise: CatalogExercise): RoutineSlot => {
+    const setTargets: RoutineSetTarget[] = Array.from({ length: 3 }, () => ({
+      phase: 'work' as const,
+      targetWeightKg: null,
+      repsMin: exercise.hold ? null : 8,
+      repsMax: exercise.hold ? null : 12,
+      targetDurationSec: exercise.hold ? 30 : null,
+    }));
+    return {
       id: generateId('slot'),
       exerciseId: exercise.id,
       nameSnapshot: exercise.name,
@@ -209,16 +276,50 @@ function RoutineEditorSheetInner({
       warmupSets: 0,
       repsMin: exercise.hold ? null : 8,
       repsMax: exercise.hold ? null : 12,
+      targetWeightKg: null,
       targetDurationSec: exercise.hold ? 30 : null,
       restSec: 90,
+      setTargets,
     };
-    setSlots((prev) => [...prev, nextSlot]);
+  };
+
+  const handleAddExercise = (exercise: CatalogExercise) => {
+    setSlots((prev) => [...prev, buildSlotForExercise(exercise)]);
+    setPickerOpen(false);
+  };
+
+  const handleAddExercises = (exercises: CatalogExercise[]) => {
+    if (exercises.length === 0) return;
+    setSlots((prev) => [...prev, ...exercises.map(buildSlotForExercise)]);
     setPickerOpen(false);
   };
 
   const updateSlot = (slotId: string, patch: Partial<RoutineSlot>) => {
     setSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, ...patch } : s)));
   };
+
+  const updateSlotTargets = (
+    slotId: string,
+    updater: (targets: RoutineSetTarget[], slot: RoutineSlot) => RoutineSetTarget[],
+  ) => {
+    setSlots((prev) =>
+      prev.map((slot) => {
+        if (slot.id !== slotId) return slot;
+        const current = ensureSlotSetTargets(slot);
+        const next = updater(current, slot);
+        return syncSlotFromTargets(slot, next);
+      }),
+    );
+  };
+
+  const alreadyAddedIds = useMemo(() => new Set(slots.map((s) => s.exerciseId)), [slots]);
+  const customPhotoById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of (customExercises ?? []) as CustomExercise[]) {
+      if (c.photoDataUrl) map.set(c.id, c.photoDataUrl);
+    }
+    return map;
+  }, [customExercises]);
 
   const removeSlot = (slotId: string) => {
     setSlots((prev) => prev.filter((s) => s.id !== slotId));
@@ -453,196 +554,328 @@ function RoutineEditorSheetInner({
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {slots.map((slot, idx) => {
-                    const isExpanded = expandedSlotId === slot.id;
+                    const meta = catalogById.get(slot.exerciseId);
+                    const targets = ensureSlotSetTargets(slot);
+                    const isHold = Boolean(meta?.hold || (slot.targetDurationSec ?? 0) > 0);
+                    const noteVisible = Boolean(notesOpenIds[slot.id] || slot.note);
+                    const workingCount = targets.filter((t) => t.phase === 'work').length;
+                    let workNum = 0;
+
                     return (
-                      <div key={slot.id} className="surface-glass-card rounded-xl p-3.5 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <button
-                              type="button"
-                              onClick={() => setInspectExerciseId(slot.exerciseId)}
-                              aria-label={`Inspect ${slot.nameSnapshot}`}
-                              className="touch-target py-0.5 group inline-flex items-center gap-1 max-w-full text-left text-sm font-semibold text-foreground hover:text-cobalt transition-colors"
-                            >
-                              <span className="truncate">{slot.nameSnapshot}</span>
-                              <ChevronRight
-                                className="w-3.5 h-3.5 text-muted-foreground group-hover:text-cobalt shrink-0 transition-colors"
-                                aria-hidden="true"
-                              />
-                            </button>
-                            <p className="text-xs text-muted-foreground tabular-nums flex flex-wrap items-center gap-1.5">
-                              <span>
-                                {slot.sets} sets
-                                {slot.targetDurationSec && slot.targetDurationSec > 0
-                                  ? ` · ${slot.targetDurationSec}s hold`
-                                  : slot.repsMin
-                                    ? ` · ${slot.repsMin}${slot.repsMax && slot.repsMax !== slot.repsMin ? `–${slot.repsMax}` : ''} reps`
-                                    : ''}
-                                {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
-                              </span>
-                              {coachCueBySlotId.get(slot.id) ? (
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                    coachCueBySlotId.get(slot.id)?.kind === 'up_weight'
-                                      ? 'bg-emerald/15 text-emerald'
-                                      : coachCueBySlotId.get(slot.id)?.kind === 'adjust_reps'
-                                        ? 'bg-cobalt/15 text-cobalt'
-                                        : coachCueBySlotId.get(slot.id)?.kind === 'deload'
-                                          ? 'bg-amber/15 text-amber'
-                                          : 'surface-glass-pill text-muted-foreground'
-                                  }`}
-                                >
-                                  {coachCueBySlotId.get(slot.id)?.label}
+                      <div key={slot.id} className="surface-glass-card rounded-xl p-4 space-y-3">
+                        {/* Workout-Style Card Header */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <ExerciseArt
+                              slug={meta?.artSlug}
+                              photoDataUrl={customPhotoById.get(slot.exerciseId)}
+                              size={40}
+                              animate={false}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() => setInspectExerciseId(slot.exerciseId)}
+                                aria-label={`Inspect ${slot.nameSnapshot}`}
+                                className="touch-target py-0.5 group inline-flex items-center gap-1 max-w-full text-left text-sm font-semibold text-foreground hover:text-cobalt transition-colors"
+                              >
+                                <span className="truncate">{slot.nameSnapshot}</span>
+                                <ChevronRight
+                                  className="w-3.5 h-3.5 text-muted-foreground group-hover:text-cobalt shrink-0 transition-colors"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                                <span>
+                                  {slot.sets} {slot.sets === 1 ? 'set' : 'sets'}
+                                  {slot.warmupSets ? ` · ${slot.warmupSets}W` : ''}
                                 </span>
-                              ) : null}
-                            </p>
+                                {coachCueBySlotId.get(slot.id) ? (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                      coachCueBySlotId.get(slot.id)?.kind === 'up_weight'
+                                        ? 'bg-emerald/15 text-emerald'
+                                        : coachCueBySlotId.get(slot.id)?.kind === 'adjust_reps'
+                                          ? 'bg-cobalt/15 text-cobalt'
+                                          : coachCueBySlotId.get(slot.id)?.kind === 'deload'
+                                            ? 'bg-amber/15 text-amber'
+                                            : 'surface-glass-pill text-muted-foreground'
+                                    }`}
+                                  >
+                                    {coachCueBySlotId.get(slot.id)?.label}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              aria-label={`Decrease sets for ${slot.nameSnapshot}`}
-                              onClick={() => updateSlot(slot.id, { sets: Math.max(1, slot.sets - 1) })}
-                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
+                              aria-label={`Move ${slot.nameSnapshot} up`}
+                              disabled={idx === 0}
+                              onClick={() => moveSlot(idx, -1)}
+                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35"
                             >
-                              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                            <span className="w-6 text-center text-sm font-semibold tabular-nums">
-                              {slot.sets}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Increase sets for ${slot.nameSnapshot}`}
-                              onClick={() => updateSlot(slot.id, { sets: Math.min(12, slot.sets + 1) })}
-                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center"
-                            >
-                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
-                              aria-label={`More options for ${slot.nameSnapshot}`}
-                              aria-expanded={isExpanded}
-                              onClick={() => setExpandedSlotId(isExpanded ? null : slot.id)}
-                              className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+                              aria-label={`Move ${slot.nameSnapshot} down`}
+                              disabled={idx === slots.length - 1}
+                              onClick={() => moveSlot(idx, 1)}
+                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35"
                             >
-                              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${slot.nameSnapshot}`}
+                              onClick={() => removeSlot(slot.id)}
+                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass text-muted-foreground hover:text-coral inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
 
-                        {isExpanded ? (
-                          <div className="pt-2 border-t border-border/50 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                            <label className="space-y-1">
-                              <span className="text-muted-foreground">Warmup</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={6}
-                                value={slot.warmupSets ?? 0}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, { warmupSets: Math.max(0, Number(e.target.value) || 0) })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
-                              />
-                            </label>
-                            <label className="space-y-1">
-                              <span className="text-muted-foreground">Reps min</span>
-                              <input
-                                type="number"
-                                min={1}
-                                value={slot.repsMin ?? ''}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, { repsMin: e.target.value ? Number(e.target.value) : null })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
-                              />
-                            </label>
-                            <label className="space-y-1">
-                              <span className="text-muted-foreground">Reps max</span>
-                              <input
-                                type="number"
-                                min={1}
-                                value={slot.repsMax ?? ''}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, { repsMax: e.target.value ? Number(e.target.value) : null })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
-                              />
-                            </label>
-                            <label className="space-y-1">
-                              <span className="text-muted-foreground">Hold (sec)</span>
-                              <input
-                                type="number"
-                                min={5}
-                                step={5}
-                                value={slot.targetDurationSec ?? ''}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, { targetDurationSec: e.target.value ? Number(e.target.value) : null })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
-                              />
-                            </label>
-                            <label className="space-y-1">
-                              <span className="text-muted-foreground">Rest (sec)</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={15}
-                                placeholder="90"
-                                value={slot.restSec ?? ''}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, {
-                                    restSec: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
-                                  })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg tabular-nums"
-                              />
-                            </label>
-                            <label className="col-span-2 sm:col-span-5 space-y-1">
-                              <span className="text-muted-foreground">Routine slot note</span>
-                              <input
-                                type="text"
-                                aria-label={`Routine note for ${slot.nameSnapshot}`}
-                                placeholder="Cues pinned to this routine slot (e.g. Pause 2s at bottom)…"
-                                value={slot.note ?? ''}
-                                onChange={(e) =>
-                                  updateSlot(slot.id, { note: e.target.value || null })
-                                }
-                                className="liquid-input-well w-full px-2.5 py-1.5 rounded-lg"
-                              />
-                            </label>
-                            <div className="col-span-2 sm:col-span-5 flex items-center justify-between pt-1">
-                              <div className="flex items-center gap-1.5">
+                        {/* Inline Rest, Hold, and Notes Toolbar */}
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <label className="inline-flex items-center gap-1.5 rounded-lg bg-surface-sub border border-border px-2.5 py-1 text-muted-foreground">
+                            <Clock className="w-3 h-3 text-cobalt" aria-hidden="true" />
+                            <span>Rest</span>
+                            <input
+                              type="number"
+                              aria-label={`Rest seconds for ${slot.nameSnapshot}`}
+                              min={0}
+                              step={15}
+                              placeholder="90"
+                              value={slot.restSec ?? ''}
+                              onChange={(e) =>
+                                updateSlot(slot.id, {
+                                  restSec: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
+                                })
+                              }
+                              className="w-12 bg-transparent text-foreground font-mono tabular-nums text-right focus:outline-none"
+                            />
+                            <span>s</span>
+                          </label>
+
+                          <label className="inline-flex items-center gap-1.5 rounded-lg bg-surface-sub border border-border px-2.5 py-1 text-muted-foreground">
+                            <span>Hold (sec)</span>
+                            <input
+                              type="number"
+                              aria-label={`Hold (sec) for ${slot.nameSnapshot}`}
+                              min={0}
+                              step={5}
+                              placeholder="—"
+                              value={slot.targetDurationSec ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value ? Math.max(5, Number(e.target.value)) : null;
+                                updateSlot(slot.id, {
+                                  targetDurationSec: val,
+                                  setTargets: targets.map((t) => ({
+                                    ...t,
+                                    targetDurationSec: val,
+                                  })),
+                                });
+                              }}
+                              className="w-12 bg-transparent text-foreground font-mono tabular-nums text-right focus:outline-none"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNotesOpenIds((prev) => ({ ...prev, [slot.id]: !noteVisible }))
+                            }
+                            className={`touch-target h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition-colors ${
+                              noteVisible
+                                ? 'bg-cobalt/12 border-cobalt/35 text-cobalt'
+                                : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            <StickyNote className="w-3 h-3" aria-hidden="true" />
+                            <span>Notes</span>
+                          </button>
+                        </div>
+
+                        {noteVisible ? (
+                          <input
+                            type="text"
+                            aria-label={`Routine note for ${slot.nameSnapshot}`}
+                            placeholder="Cues pinned to this routine slot (e.g. Pause 2s at bottom)…"
+                            value={slot.note ?? ''}
+                            onChange={(e) =>
+                              updateSlot(slot.id, { note: e.target.value || null })
+                            }
+                            className="liquid-input-well w-full px-3 py-2 rounded-lg text-xs text-foreground"
+                          />
+                        ) : null}
+
+                        {/* Per-Set Target Table (Workout-Style) */}
+                        <div className="space-y-1.5">
+                          <div className="grid grid-cols-[36px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            <span>Set</span>
+                            <span>Target ({unit})</span>
+                            <span>{isHold ? 'Hold (s)' : 'Reps'}</span>
+                            <span className="sr-only">Remove</span>
+                          </div>
+
+                          {targets.map((target, tIdx) => {
+                            const isWarmup = target.phase === 'warmup';
+                            if (!isWarmup) workNum += 1;
+                            const badgeLabel = isWarmup ? 'W' : String(workNum);
+                            const canDeleteRow = isWarmup || workingCount > 1;
+                            const setLabel = isWarmup ? `warmup ${tIdx + 1}` : `set ${workNum}`;
+
+                            return (
+                              <div
+                                key={`${slot.id}-t-${tIdx}`}
+                                className="grid grid-cols-[36px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-2 items-center"
+                              >
+                                <span
+                                  className={`h-8 rounded-lg inline-flex items-center justify-center text-xs font-bold tabular-nums border ${
+                                    isWarmup
+                                      ? 'bg-amber/12 border-amber/35 text-amber'
+                                      : 'bg-surface-sub border-border text-foreground'
+                                  }`}
+                                >
+                                  {badgeLabel}
+                                </span>
+
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step={0.5}
+                                  aria-label={`Target weight for ${setLabel}`}
+                                  placeholder="—"
+                                  value={target.targetWeightKg ?? ''}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value === '' ? null : Math.max(0, Number(e.target.value));
+                                    updateSlotTargets(slot.id, (rows) =>
+                                      rows.map((r, i) => (i === tIdx ? { ...r, targetWeightKg: nextVal } : r)),
+                                    );
+                                  }}
+                                  className="liquid-input-well w-full min-w-0 h-8 px-2.5 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                                />
+
+                                {isHold ? (
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={5}
+                                    step={5}
+                                    aria-label={`Target hold for ${setLabel}`}
+                                    placeholder="30"
+                                    value={target.targetDurationSec ?? ''}
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value === '' ? null : Math.max(5, Number(e.target.value));
+                                      updateSlotTargets(slot.id, (rows) =>
+                                        rows.map((r, i) => (i === tIdx ? { ...r, targetDurationSec: nextVal } : r)),
+                                      );
+                                    }}
+                                    className="liquid-input-well w-full min-w-0 h-8 px-2.5 rounded-lg text-xs font-mono tabular-nums text-foreground"
+                                  />
+                                ) : (
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <input
+                                      type="number"
+                                      inputMode="numeric"
+                                      min={1}
+                                      aria-label={`Min reps for ${setLabel}`}
+                                      placeholder="8"
+                                      value={target.repsMin ?? ''}
+                                      onChange={(e) => {
+                                        const nextVal = e.target.value === '' ? null : Math.max(1, Number(e.target.value));
+                                        updateSlotTargets(slot.id, (rows) =>
+                                          rows.map((r, i) => (i === tIdx ? { ...r, repsMin: nextVal } : r)),
+                                        );
+                                      }}
+                                      className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
+                                    />
+                                    <span className="text-[10px] text-muted-foreground shrink-0">–</span>
+                                    <input
+                                      type="number"
+                                      inputMode="numeric"
+                                      min={1}
+                                      aria-label={`Max reps for ${setLabel}`}
+                                      placeholder="12"
+                                      value={target.repsMax ?? ''}
+                                      onChange={(e) => {
+                                        const nextVal = e.target.value === '' ? null : Math.max(1, Number(e.target.value));
+                                        updateSlotTargets(slot.id, (rows) =>
+                                          rows.map((r, i) => (i === tIdx ? { ...r, repsMax: nextVal } : r)),
+                                        );
+                                      }}
+                                      className="liquid-input-well w-full min-w-0 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
+                                    />
+                                  </div>
+                                )}
+
                                 <button
                                   type="button"
-                                  disabled={idx === 0}
-                                  onClick={() => moveSlot(idx, -1)}
-                                  className="touch-target px-2.5 py-1.5 rounded-md liquid-pill-glass disabled:opacity-40"
+                                  disabled={!canDeleteRow}
+                                  aria-label={`Remove ${setLabel}`}
+                                  onClick={() =>
+                                    updateSlotTargets(slot.id, (rows) => rows.filter((_, i) => i !== tIdx))
+                                  }
+                                  className="touch-target w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-coral disabled:opacity-25"
                                 >
-                                  Move Up
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={idx === slots.length - 1}
-                                  onClick={() => moveSlot(idx, 1)}
-                                  className="touch-target px-2.5 py-1.5 rounded-md liquid-pill-glass disabled:opacity-40"
-                                >
-                                  Move Down
+                                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                                 </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => removeSlot(slot.id)}
-                                className="touch-target px-2.5 py-1.5 rounded-md bg-coral/15 border border-coral/35 text-coral inline-flex items-center gap-1"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Remove</span>
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
+                            );
+                          })}
+                        </div>
+
+                        {/* Workout-Style Card Footer */}
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSlotTargets(slot.id, (rows) => {
+                                const lastWork = [...rows].reverse().find((r) => r.phase === 'work');
+                                return [
+                                  ...rows,
+                                  {
+                                    phase: 'work',
+                                    targetWeightKg: lastWork?.targetWeightKg ?? null,
+                                    repsMin: lastWork?.repsMin ?? (isHold ? null : 8),
+                                    repsMax: lastWork?.repsMax ?? (isHold ? null : 12),
+                                    targetDurationSec: lastWork?.targetDurationSec ?? (isHold ? 30 : null),
+                                  },
+                                ];
+                              })
+                            }
+                            className="touch-target flex-1 h-8 px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center justify-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>+ Add Set</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSlotTargets(slot.id, (rows) => [
+                                {
+                                  phase: 'warmup',
+                                  targetWeightKg: null,
+                                  repsMin: isHold ? null : 8,
+                                  repsMax: isHold ? null : 8,
+                                  targetDurationSec: isHold ? 20 : null,
+                                },
+                                ...rows,
+                              ])
+                            }
+                            className="touch-target h-8 px-3 rounded-lg bg-amber/10 border border-amber/30 text-xs font-medium text-amber inline-flex items-center justify-center gap-1"
+                          >
+                            <Flame className="w-3 h-3" aria-hidden="true" />
+                            <span>+ Warm-up</span>
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -713,9 +946,12 @@ function RoutineEditorSheetInner({
 
       <ExercisePickerSheet
         open={pickerOpen}
-        title="Add Exercise to Routine"
+        title="Add Exercises to Routine"
         catalog={effectiveCatalog}
+        multiSelect
+        alreadyAddedIds={alreadyAddedIds}
         onSelect={handleAddExercise}
+        onSelectMany={handleAddExercises}
         onClose={() => setPickerOpen(false)}
       />
 

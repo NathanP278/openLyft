@@ -97,6 +97,20 @@ export function buildUpdatedRoutineFromDraft(
       ? (workSets[0].sides.L.durationSec ?? workSets[0].sides.R.durationSec ?? null)
       : (workSets[0]?.durationSec ?? null);
 
+    const rebuiltTargets = ex.sets.map((s) => ({
+      phase: s.phase,
+      targetWeightKg: s.sides ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null) : (s.weightKg ?? null),
+      repsMin: isHoldExercise
+        ? null
+        : (s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? fallbackSlot?.repsMin ?? 8) : (s.reps ?? fallbackSlot?.repsMin ?? 8)),
+      repsMax: isHoldExercise
+        ? null
+        : (fallbackSlot?.repsMax ?? (s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? 12) : (s.reps ?? 12))),
+      targetDurationSec: isHoldExercise
+        ? (s.sides ? (s.sides.L.durationSec ?? s.sides.R.durationSec ?? 30) : (s.durationSec ?? 30))
+        : null,
+    }));
+
     return {
       id: fallbackSlot?.id ?? generateId('slot'),
       exerciseId: ex.exerciseId,
@@ -116,6 +130,7 @@ export function buildUpdatedRoutineFromDraft(
       supersetGroupId: ex.supersetGroupId ?? null,
       supersetMode: ex.supersetGroupId ? (ex.supersetMode ?? 'superset') : null,
       note: sameExerciseAsFallback ? (fallbackSlot.note ?? null) : null,
+      setTargets: rebuiltTargets.length > 0 ? rebuiltTargets : undefined,
     };
   });
 

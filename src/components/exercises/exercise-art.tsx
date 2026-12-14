@@ -112,6 +112,7 @@ export function ExerciseArt({
 
   if (photoDataUrl) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={photoDataUrl}
         alt=""

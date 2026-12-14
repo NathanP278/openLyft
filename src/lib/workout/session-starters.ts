@@ -80,44 +80,86 @@ export function startWorkoutFromRoutine(
   const exercises: WorkoutExercise[] = routine.slots.map((slot) => {
     const cfg = configs?.get(slot.exerciseId);
     const prevSets = findLastExerciseSets(slot.exerciseId, prevHistory);
-    const warmupCount = Math.max(0, slot.warmupSets ?? 0);
-    const workCount = Math.max(1, slot.sets);
     const sets: WorkoutSet[] = [];
 
-    for (let i = 0; i < warmupCount; i++) {
-      sets.push({
-        id: generateId('set'),
-        phase: 'warmup',
-        type: 'normal',
-        weightKg: null,
-        reps: slot.repsMin ?? 8,
-        durationSec: slot.targetDurationSec ?? null,
-        done: false,
-        restSecOverride: slot.restSec ?? null,
-        weightOrigin: 'plan',
-      });
-    }
+    if (slot.setTargets && slot.setTargets.length > 0) {
+      let workIdx = 0;
+      for (const target of slot.setTargets) {
+        if (target.phase === 'warmup') {
+          sets.push({
+            id: generateId('set'),
+            phase: 'warmup',
+            type: 'normal',
+            weightKg: target.targetWeightKg ?? null,
+            reps: target.repsMin ?? slot.repsMin ?? 8,
+            durationSec: target.targetDurationSec ?? slot.targetDurationSec ?? null,
+            done: false,
+            restSecOverride: slot.restSec ?? null,
+            weightOrigin: 'plan',
+          });
+        } else {
+          const prev = extractSetPrefill(prevSets[workIdx] ?? prevSets[prevSets.length - 1]);
+          workIdx += 1;
+          const weightKg = prev.weightKg ?? target.targetWeightKg ?? slot.targetWeightKg ?? null;
+          const reps = prev.reps ?? target.repsMin ?? slot.repsMin ?? null;
+          const durationSec =
+            prev.durationSec ?? target.targetDurationSec ?? slot.targetDurationSec ?? null;
+          const origin: 'plan' | 'last' = prev.weightKg != null ? 'last' : 'plan';
 
-    for (let i = 0; i < workCount; i++) {
-      const prev = extractSetPrefill(prevSets[i] ?? prevSets[prevSets.length - 1]);
-      const weightKg = prev.weightKg ?? slot.targetWeightKg ?? null;
-      const reps = prev.reps ?? slot.repsMin ?? null;
-      const durationSec = prev.durationSec ?? slot.targetDurationSec ?? null;
-      const origin: 'plan' | 'last' = prev.weightKg != null ? 'last' : 'plan';
+          sets.push({
+            id: generateId('set'),
+            phase: 'work',
+            type: 'normal',
+            weightKg: cfg?.eachSide ? null : weightKg,
+            reps: cfg?.eachSide ? null : reps,
+            durationSec: cfg?.eachSide ? null : durationSec,
+            done: false,
+            rir: slot.targetRir ?? null,
+            sides: cfg?.eachSide ? buildSideData(weightKg, reps, durationSec, origin) : null,
+            restSecOverride: slot.restSec ?? cfg?.restSec ?? null,
+            weightOrigin: origin,
+          });
+        }
+      }
+    } else {
+      const warmupCount = Math.max(0, slot.warmupSets ?? 0);
+      const workCount = Math.max(1, slot.sets);
 
-      sets.push({
-        id: generateId('set'),
-        phase: 'work',
-        type: 'normal',
-        weightKg: cfg?.eachSide ? null : weightKg,
-        reps: cfg?.eachSide ? null : reps,
-        durationSec: cfg?.eachSide ? null : durationSec,
-        done: false,
-        rir: slot.targetRir ?? null,
-        sides: cfg?.eachSide ? buildSideData(weightKg, reps, durationSec, origin) : null,
-        restSecOverride: slot.restSec ?? cfg?.restSec ?? null,
-        weightOrigin: origin,
-      });
+      for (let i = 0; i < warmupCount; i++) {
+        sets.push({
+          id: generateId('set'),
+          phase: 'warmup',
+          type: 'normal',
+          weightKg: null,
+          reps: slot.repsMin ?? 8,
+          durationSec: slot.targetDurationSec ?? null,
+          done: false,
+          restSecOverride: slot.restSec ?? null,
+          weightOrigin: 'plan',
+        });
+      }
+
+      for (let i = 0; i < workCount; i++) {
+        const prev = extractSetPrefill(prevSets[i] ?? prevSets[prevSets.length - 1]);
+        const weightKg = prev.weightKg ?? slot.targetWeightKg ?? null;
+        const reps = prev.reps ?? slot.repsMin ?? null;
+        const durationSec = prev.durationSec ?? slot.targetDurationSec ?? null;
+        const origin: 'plan' | 'last' = prev.weightKg != null ? 'last' : 'plan';
+
+        sets.push({
+          id: generateId('set'),
+          phase: 'work',
+          type: 'normal',
+          weightKg: cfg?.eachSide ? null : weightKg,
+          reps: cfg?.eachSide ? null : reps,
+          durationSec: cfg?.eachSide ? null : durationSec,
+          done: false,
+          rir: slot.targetRir ?? null,
+          sides: cfg?.eachSide ? buildSideData(weightKg, reps, durationSec, origin) : null,
+          restSecOverride: slot.restSec ?? cfg?.restSec ?? null,
+          weightOrigin: origin,
+        });
+      }
     }
 
     return {

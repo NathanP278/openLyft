@@ -2,8 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Search, Star, X } from 'lucide-react';
+import { Check, Plus, Search, Star, X } from 'lucide-react';
 import { db, generateId } from '@/lib/db/openlyft-db';
+import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
@@ -37,7 +38,10 @@ export interface ExercisePickerSheetProps {
   title?: string;
   catalog?: CatalogExercise[];
   initialMuscleFilter?: MuscleSlug | null;
+  multiSelect?: boolean;
+  alreadyAddedIds?: ReadonlySet<string>;
   onSelect: (exercise: CatalogExercise) => void;
+  onSelectMany?: (exercises: CatalogExercise[]) => void;
   onClose: () => void;
 }
 
@@ -56,7 +60,10 @@ function ExercisePickerSheetInner({
   title = 'Choose Exercise',
   catalog: providedCatalog,
   initialMuscleFilter = null,
+  multiSelect = false,
+  alreadyAddedIds,
   onSelect,
+  onSelectMany,
   onClose,
 }: ExercisePickerSheetProps) {
   const [loadedCatalog, setLoadedCatalog] = useState<CatalogExercise[]>([]);
@@ -65,11 +72,15 @@ function ExercisePickerSheetInner({
   const [equipmentFilter, setEquipmentFilter] = useState<EquipmentKind | ''>('');
   const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [usedOnly, setUsedOnly] = useState(false);
+  const [showAllOutsideGym, setShowAllOutsideGym] = useState(false);
+  const [selectedList, setSelectedList] = useState<CatalogExercise[]>([]);
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customMuscle, setCustomMuscle] = useState<MuscleSlug>('chest');
   const [customEquip, setCustomEquip] = useState<EquipmentKind>('dumbbell');
 
+  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
+  const gymProfiles = useLiveQuery(() => db.gymProfiles.toArray(), [], []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const configs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
   const workouts = useLiveQuery(() => db.workouts.toArray(), [], []);
@@ -103,6 +114,21 @@ function ExercisePickerSheetInner({
     return set;
   }, [workouts]);
 
+  const activeGym = useMemo(
+    () => (gymProfiles ?? []).find((g) => g.id === settings?.activeGymId) ?? null,
+    [gymProfiles, settings?.activeGymId],
+  );
+  const gymFilterEligible = hasConfiguredGymEquipment(activeGym);
+  const applyGymFilter = gymFilterEligible && !showAllOutsideGym;
+
+  const customById = useMemo(() => {
+    const map = new Map<string, CustomExercise>();
+    for (const c of customExercises ?? []) map.set(c.id, c);
+    return map;
+  }, [customExercises]);
+
+  const selectedIds = useMemo(() => new Set(selectedList.map((e) => e.id)), [selectedList]);
+
   const combined = useMemo<CatalogExercise[]>(() => {
     const map = new Map<string, CatalogExercise>();
     for (const ex of providedCatalog ?? loadedCatalog) map.set(ex.id, ex);
@@ -111,7 +137,10 @@ function ExercisePickerSheetInner({
   }, [providedCatalog, loadedCatalog, customExercises]);
 
   const results = useMemo(() => {
-    const ranked = filterAndRankExercises(combined, query, {
+    const pool = applyGymFilter
+      ? combined.filter((ex) => customById.has(ex.id) || isExerciseAvailableInGym(ex, activeGym))
+      : combined;
+    const ranked = filterAndRankExercises(pool, query, {
       muscle: muscleFilter || undefined,
       equipment: equipmentFilter || undefined,
       favouritesOnly,
@@ -120,7 +149,36 @@ function ExercisePickerSheetInner({
     });
     const filtered = usedOnly ? ranked.filter((ex) => usedIds.has(ex.id)) : ranked;
     return filtered.slice(0, 120);
-  }, [combined, query, muscleFilter, equipmentFilter, favouritesOnly, usedOnly, favIds, usedIds]);
+  }, [
+    combined,
+    applyGymFilter,
+    customById,
+    activeGym,
+    query,
+    muscleFilter,
+    equipmentFilter,
+    favouritesOnly,
+    usedOnly,
+    favIds,
+    usedIds,
+  ]);
+
+  const customResults = useMemo(
+    () => results.filter((ex) => customById.has(ex.id)),
+    [results, customById],
+  );
+  const libraryResults = useMemo(
+    () => results.filter((ex) => !customById.has(ex.id)),
+    [results, customById],
+  );
+
+  const toggleMultiSelection = (ex: CatalogExercise) => {
+    setSelectedList((prev) =>
+      prev.some((item) => item.id === ex.id)
+        ? prev.filter((item) => item.id !== ex.id)
+        : [...prev, ex],
+    );
+  };
 
   const toggleFavourite = async (exerciseId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -159,7 +217,11 @@ function ExercisePickerSheetInner({
     await db.customExercises.put(record);
     setCustomName('');
     setShowCustomForm(false);
-    onSelect(record);
+    if (multiSelect) {
+      setSelectedList((prev) => [...prev, record]);
+    } else {
+      onSelect(record);
+    }
   };
 
   if (!open) return null;
@@ -277,6 +339,15 @@ function ExercisePickerSheetInner({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {gymFilterEligible && activeGym ? (
+              <button
+                type="button"
+                onClick={() => setShowAllOutsideGym((v) => !v)}
+                className="touch-target h-8 px-2.5 rounded-lg bg-surface-sub border border-border text-[11px] font-semibold text-cobalt hover:border-border-focus"
+              >
+                {applyGymFilter ? `Gym: ${activeGym.name} · Show all` : `Filter: ${activeGym.name}`}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setFavouritesOnly((v) => !v)}
@@ -326,49 +397,185 @@ function ExercisePickerSheetInner({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-border px-2 py-1">
+        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-2">
           {results.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               No matching exercises. Try clearing filters or create a custom exercise.
             </p>
           ) : (
-            results.map((ex) => {
-              const isFav = favIds.has(ex.id);
-              return (
-                <div
-                  key={ex.id}
-                  className="exercise-search-row flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-surface-elevated transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelect(ex)}
-                    className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
-                  >
-                    <ExerciseArt slug={ex.artSlug} size={40} animate={false} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => void toggleFavourite(ex.id, e)}
-                    aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
-                    aria-pressed={isFav}
-                    className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber"
-                  >
-                    <Star
-                      className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
+            <>
+              {customResults.length > 0 ? (
+                <div className="space-y-0.5">
+                  <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    My Custom Exercises ({customResults.length})
+                  </p>
+                  <div className="divide-y divide-border">
+                    {customResults.map((ex) => {
+                      const isFav = favIds.has(ex.id);
+                      const checked = selectedIds.has(ex.id);
+                      const inRoutine = alreadyAddedIds?.has(ex.id);
+                      const customRec = customById.get(ex.id);
+                      return (
+                        <div
+                          key={ex.id}
+                          className={`exercise-search-row flex items-center gap-2 px-2 py-2 rounded-lg transition-colors ${
+                            multiSelect && checked ? 'bg-cobalt/10' : 'hover:bg-surface-elevated'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            role={multiSelect ? 'checkbox' : undefined}
+                            aria-checked={multiSelect ? checked : undefined}
+                            aria-label={ex.name}
+                            onClick={() => (multiSelect ? toggleMultiSelection(ex) : onSelect(ex))}
+                            className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
+                          >
+                            {multiSelect ? (
+                              <span
+                                className={`w-5 h-5 rounded-md border inline-flex items-center justify-center shrink-0 ${
+                                  checked
+                                    ? 'bg-cobalt border-cobalt text-primary-foreground'
+                                    : 'border-border bg-surface-sub'
+                                }`}
+                              >
+                                {checked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                              </span>
+                            ) : null}
+                            <ExerciseArt
+                              slug={ex.artSlug}
+                              photoDataUrl={customRec?.photoDataUrl}
+                              size={40}
+                              animate={false}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
+                                <span className="px-1.5 py-0.5 rounded bg-cobalt/15 text-[10px] font-semibold text-cobalt shrink-0">
+                                  Custom
+                                </span>
+                                {inRoutine ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-surface-sub border border-border text-[10px] font-medium text-muted-foreground shrink-0">
+                                    In routine
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="text-xs text-muted-foreground truncate">
+                                {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
+                              </p>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void toggleFavourite(ex.id, e)}
+                            aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
+                            aria-pressed={isFav}
+                            className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber"
+                          >
+                            <Star
+                              className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              );
-            })
+              ) : null}
+
+              <div className="divide-y divide-border">
+                {libraryResults.map((ex) => {
+                  const isFav = favIds.has(ex.id);
+                  const checked = selectedIds.has(ex.id);
+                  const inRoutine = alreadyAddedIds?.has(ex.id);
+                  return (
+                    <div
+                      key={ex.id}
+                      className={`exercise-search-row flex items-center gap-2 px-2 py-2 rounded-lg transition-colors ${
+                        multiSelect && checked ? 'bg-cobalt/10' : 'hover:bg-surface-elevated'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        role={multiSelect ? 'checkbox' : undefined}
+                        aria-checked={multiSelect ? checked : undefined}
+                        aria-label={ex.name}
+                        onClick={() => (multiSelect ? toggleMultiSelection(ex) : onSelect(ex))}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-left touch-target"
+                      >
+                        {multiSelect ? (
+                          <span
+                            className={`w-5 h-5 rounded-md border inline-flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-cobalt border-cobalt text-primary-foreground'
+                                : 'border-border bg-surface-sub'
+                            }`}
+                          >
+                            {checked ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+                          </span>
+                        ) : null}
+                        <ExerciseArt slug={ex.artSlug} size={40} animate={false} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-sm font-medium text-foreground truncate">{ex.name}</p>
+                            {inRoutine ? (
+                              <span className="px-1.5 py-0.5 rounded bg-surface-sub border border-border text-[10px] font-medium text-muted-foreground shrink-0">
+                                In routine
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {MUSCLE_METADATA[ex.primaryMuscle].label} · {formatEquipment(ex.equipment)}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => void toggleFavourite(ex.id, e)}
+                        aria-label={`${isFav ? 'Unfavorite' : 'Favorite'} ${ex.name}`}
+                        aria-pressed={isFav}
+                        className="touch-target w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted-foreground hover:text-amber"
+                      >
+                        <Star
+                          className={`w-4 h-4 ${isFav ? 'fill-amber text-amber' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
+
+        {multiSelect ? (
+          <div className="px-4 py-3 border-t border-border bg-background/80 flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={selectedList.length === 0}
+              onClick={() => setSelectedList([])}
+              className="touch-target h-9 px-3 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-40"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={selectedList.length === 0}
+              onClick={() => {
+                if (selectedList.length === 0) return;
+                if (onSelectMany) {
+                  onSelectMany(selectedList);
+                } else {
+                  selectedList.forEach((ex) => onSelect(ex));
+                }
+              }}
+              className="touch-target h-9 px-4 rounded-lg liquid-pill-primary text-xs font-semibold disabled:opacity-40"
+            >
+              Add {selectedList.length} {selectedList.length === 1 ? 'Exercise' : 'Exercises'}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
