@@ -390,4 +390,108 @@ describe('buildWorkoutRecap', () => {
       expect(h.bestSetLabel).not.toMatch(/(^|[^0-9])0 kg/);
     }
   });
+
+  it('handles weighted cluster sets, single-side unilateral sets, drop-set totalReps, and unconfigured-BW assisted ranking', () => {
+    const prior = makeSession('wrk-edge-prior', '2026-12-10', 1_765_300_000_000, [
+      {
+        id: 'wep1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [{ id: 'sep1', phase: 'work', type: 'normal', weightKg: 90, reps: 5, done: true }],
+      },
+      {
+        id: 'wep2',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Push-up',
+        sets: [{ id: 'sep2', phase: 'work', type: 'normal', weightKg: null, reps: 5, done: true }],
+      },
+    ]);
+
+    const current = makeSession('wrk-edge-curr', '2026-12-14', 1_765_700_000_000, [
+      {
+        // Weighted cluster set (reps: null, clusters: 3+3=6 @ 100 kg) must beat 20 kg x 1 and trigger weighted PR
+        id: 'we1',
+        exerciseId: 'barbell-bench-press',
+        nameSnapshot: 'Barbell Bench Press',
+        sets: [
+          { id: 'se0', phase: 'work', type: 'normal', weightKg: 20, reps: 1, done: true },
+          {
+            id: 'se1',
+            phase: 'work',
+            type: 'cluster',
+            weightKg: 100,
+            reps: null,
+            clusters: [
+              { reps: 3, restSec: 15 },
+              { reps: 3, restSec: 15 },
+            ],
+            done: true,
+          },
+        ],
+      },
+      {
+        // Single-side unilateral set (L done 25 kg x 8, R not done) must preserve 25 kg and NOT trigger unweighted rep PR
+        id: 'we2',
+        exerciseId: 'push-up',
+        nameSnapshot: 'Single-Arm DB Press',
+        sets: [
+          {
+            id: 'se2',
+            phase: 'work',
+            type: 'normal',
+            done: true,
+            sides: {
+              L: { weightKg: 25, reps: 8, done: true },
+              R: { weightKg: 25, reps: 8, done: false },
+            },
+          },
+        ],
+      },
+      {
+        // Drop set: 8 primary + 10 drop = 18 totalReps
+        id: 'we3',
+        exerciseId: 'cable-row',
+        nameSnapshot: 'Cable Row',
+        sets: [
+          {
+            id: 'se3',
+            phase: 'work',
+            type: 'drop',
+            weightKg: 80,
+            reps: 8,
+            drops: [{ weightKg: 60, reps: 10 }],
+            done: true,
+          },
+        ],
+      },
+      {
+        // Assisted exercise with NO bodyWeightKgSnapshot: -15 kg (less assist = harder) must beat -25 kg
+        id: 'we4',
+        exerciseId: 'assisted-dip',
+        nameSnapshot: 'Assisted Dip',
+        bodyweightModeSnapshot: 'assisted',
+        bodyweightLoadPctSnapshot: 1.0,
+        sets: [
+          { id: 'se4a', phase: 'work', type: 'normal', weightKg: -25, reps: 8, done: true },
+          { id: 'se4b', phase: 'work', type: 'normal', weightKg: -15, reps: 8, done: true },
+        ],
+      },
+    ]);
+
+    const recap = buildWorkoutRecap(current, [prior, current], [], catalogMap, 4, 'kg', '2026-12-14');
+
+    // Cluster set formatted as 100 kg × 6 and triggers e1RM PR over prior 90 kg × 5
+    expect(recap.exerciseHighlights[0].bestSetLabel).toBe('100 kg × 6');
+    expect(recap.prs.some((p) => p.exerciseId === 'barbell-bench-press' && p.kind === 'e1rm')).toBe(true);
+
+    // Single-side unilateral set formatted as 25 kg × 8 and does NOT misclassify as unweighted rep PR
+    expect(recap.exerciseHighlights[1].bestSetLabel).toBe('25 kg × 8');
+    expect(recap.prs.some((p) => p.exerciseId === 'push-up' && p.kind === 'reps')).toBe(false);
+
+    // Total reps includes drop-set reps: (1 + 6) + 8 + (8 + 10) + (8 + 8) = 49
+    expect(recap.kpis.totalReps).toBe(49);
+
+    // Unconfigured-BW assisted set ranks -15 kg (harder) over -25 kg (more assistance)
+    expect(recap.exerciseHighlights[3].bestSetLabel).toBe('BW -15 kg × 8');
+  });
 });

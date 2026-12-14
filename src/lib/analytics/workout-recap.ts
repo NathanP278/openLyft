@@ -1,5 +1,6 @@
 import { computeWeeklyStreak, getIsoWeekKey } from '@/lib/analytics/streaks';
 import { computeLast7DaysStrip, type SevenDayStripItem } from '@/lib/muscles/distribution';
+import { computeEffectiveLoadKg } from '@/lib/training/bodyweight-load';
 import { effectiveSetWeightAndReps, estimate1RM } from '@/lib/training/effort';
 import { formatWeight, getTodayIsoDate, round2, type WeightUnit } from '@/lib/units';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
@@ -84,14 +85,17 @@ function computeMilestones(workoutNumber: number): {
 
 function getSetReps(set: WorkoutSet): number {
   if (!set.done || set.phase === 'warmup') return 0;
+  const dropReps = set.drops?.reduce((sum, d) => sum + Math.max(0, d.reps), 0) ?? 0;
   if (set.sides) {
     return (
       (set.sides.L.done ? Math.max(0, set.sides.L.reps ?? 0) : 0) +
-      (set.sides.R.done ? Math.max(0, set.sides.R.reps ?? 0) : 0)
+      (set.sides.R.done ? Math.max(0, set.sides.R.reps ?? 0) : 0) +
+      dropReps
     );
   }
-  if (set.reps != null) return Math.max(0, set.reps);
-  return set.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0;
+  if (set.reps != null) return Math.max(0, set.reps) + dropReps;
+  const clusterReps = set.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0;
+  return clusterReps + dropReps;
 }
 
 function getSetDurationSec(set: WorkoutSet): number {
@@ -113,19 +117,70 @@ function getRawLoggedWeightKg(set: WorkoutSet): number | null {
   return set.weightKg ?? null;
 }
 
-function formatBestSetLabel(
+function resolveSetEffectiveMetrics(
   set: WorkoutSet,
   ex: WorkoutExercise,
   sessionBodyweightKg: number | null | undefined,
-  unit: WeightUnit,
-): string {
+): { weightKg: number; reps: number; rir: number | null } {
   const eff = effectiveSetWeightAndReps(set, {
     dbLoad: ex.dbLoadSnapshot,
     bodyweightKg: sessionBodyweightKg,
     loadPct: ex.bodyweightLoadPctSnapshot,
     mode: ex.bodyweightModeSnapshot,
   });
-  const reps = eff?.reps ?? getSetReps(set);
+  if (eff) {
+    return {
+      weightKg: eff.weightKg,
+      reps: eff.reps,
+      rir: eff.rir ?? set.rir ?? null,
+    };
+  }
+
+  // Fallback for single-side-completed unilateral sets
+  if (set.sides) {
+    const activeSide = set.sides.L.done ? set.sides.L : set.sides.R.done ? set.sides.R : null;
+    if (activeSide) {
+      const sideReps = Math.max(0, activeSide.reps ?? 0);
+      const sideRawW = activeSide.weightKg ?? 0;
+      const sideEffW =
+        ex.bodyweightModeSnapshot === 'bodyweight' || ex.bodyweightModeSnapshot === 'assisted'
+          ? computeEffectiveLoadKg({
+              bodyweightKg: sessionBodyweightKg ?? null,
+              loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
+              addedWeightKg: sideRawW,
+              mode: ex.bodyweightModeSnapshot,
+            })
+          : Math.max(0, sideRawW);
+      return { weightKg: sideEffW, reps: sideReps, rir: activeSide.rir ?? set.rir ?? null };
+    }
+  }
+
+  // Fallback for weighted cluster sets (reps == null, clusters: [...])
+  const clusterReps = set.clusters?.reduce((sum, c) => sum + Math.max(0, c.reps), 0) ?? 0;
+  const fallbackReps = set.reps != null ? Math.max(0, set.reps) : clusterReps;
+  const rawW = set.weightKg ?? 0;
+  let fallbackW = 0;
+  if (ex.bodyweightModeSnapshot === 'bodyweight' || ex.bodyweightModeSnapshot === 'assisted') {
+    fallbackW = computeEffectiveLoadKg({
+      bodyweightKg: sessionBodyweightKg ?? null,
+      loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
+      addedWeightKg: rawW,
+      mode: ex.bodyweightModeSnapshot,
+    });
+  } else if (rawW > 0) {
+    fallbackW = ex.dbLoadSnapshot === 'per-hand' ? rawW * 2 : rawW;
+  }
+  return { weightKg: fallbackW, reps: fallbackReps, rir: set.rir ?? null };
+}
+
+function formatBestSetLabel(
+  set: WorkoutSet,
+  ex: WorkoutExercise,
+  sessionBodyweightKg: number | null | undefined,
+  unit: WeightUnit,
+): string {
+  const resolved = resolveSetEffectiveMetrics(set, ex, sessionBodyweightKg);
+  const reps = resolved.reps;
   const dur = getSetDurationSec(set);
   const bwMode = ex.bodyweightModeSnapshot;
   const rawW = getRawLoggedWeightKg(set);
@@ -149,7 +204,7 @@ function formatBestSetLabel(
     return loadStr;
   }
 
-  const w = eff?.weightKg ?? 0;
+  const w = resolved.weightKg;
   if (w > 0 && reps > 0) {
     return `${formatWeight(w, unit)} × ${reps}`;
   }
@@ -240,19 +295,14 @@ export function buildWorkoutRecap(
       }
 
       for (const set of doneWork) {
-        const eff = effectiveSetWeightAndReps(set, {
-          dbLoad: ex.dbLoadSnapshot,
-          bodyweightKg: s.bodyWeightKgSnapshot,
-          loadPct: ex.bodyweightLoadPctSnapshot,
-          mode: ex.bodyweightModeSnapshot,
-        });
-        const reps = eff?.reps ?? getSetReps(set);
-        const w = eff?.weightKg ?? 0;
+        const resolved = resolveSetEffectiveMetrics(set, ex, s.bodyWeightKgSnapshot);
+        const reps = resolved.reps;
+        const w = resolved.weightKg;
         if (w > 0 && reps > 0) {
           if (w > best.maxWeight) best.maxWeight = w;
           const vol = w * reps;
           if (vol > best.maxVolume) best.maxVolume = vol;
-          const e1rm = estimate1RM(w, reps, eff?.rir ?? set.rir ?? null) ?? 0;
+          const e1rm = estimate1RM(w, reps, resolved.rir) ?? 0;
           if (e1rm > best.maxE1rm) best.maxE1rm = e1rm;
           best.weightReps.push({ weightKg: w, reps });
         } else if (reps > 0) {
@@ -289,23 +339,25 @@ export function buildWorkoutRecap(
     const exerciseName = meta?.name ?? ex.nameSnapshot;
 
     let bestSet: WorkoutSet = doneWork[0];
-    let bestWeightScore = -1;
+    let bestWeightScore = -Infinity;
     let bestRepsScore = -1;
     let bestDurScore = -1;
 
     for (const set of doneWork) {
       totalReps += getSetReps(set);
 
-      const effForRank = effectiveSetWeightAndReps(set, {
-        dbLoad: ex.dbLoadSnapshot,
-        bodyweightKg: session.bodyWeightKgSnapshot,
-        loadPct: ex.bodyweightLoadPctSnapshot,
-        mode: ex.bodyweightModeSnapshot,
-      });
-      const rankW = effForRank?.weightKg ?? 0;
-      const rankReps = effForRank?.reps ?? getSetReps(set);
+      const resolved = resolveSetEffectiveMetrics(set, ex, session.bodyWeightKgSnapshot);
+      const rankW = resolved.weightKg;
+      const rankReps = resolved.reps;
       const rankDur = getSetDurationSec(set);
-      const normalizedW = rankW > 0 ? rankW : -1;
+      // For assisted sets with unconfigured bodyweight (rankW === 0), rank less assistance (e.g. -15 kg) above more assistance (-25 kg)
+      const rawW = getRawLoggedWeightKg(set) ?? 0;
+      const normalizedW =
+        rankW > 0
+          ? rankW
+          : ex.bodyweightModeSnapshot === 'assisted'
+            ? -Math.abs(rawW) - 0.001
+            : -1e9;
       if (
         normalizedW > bestWeightScore ||
         (normalizedW === bestWeightScore && rankReps > bestRepsScore) ||
@@ -319,9 +371,8 @@ export function buildWorkoutRecap(
 
       if (!prior || prior.sessions === 0) continue;
 
-      const eff = effForRank;
-      const reps = eff?.reps ?? getSetReps(set);
-      const w = eff?.weightKg ?? 0;
+      const reps = resolved.reps;
+      const w = resolved.weightKg;
 
       const consider = (candidate: WorkoutPrHighlight, score: number) => {
         const existing = bestPrByExercise.get(ex.exerciseId);
@@ -335,7 +386,7 @@ export function buildWorkoutRecap(
       };
 
       if (w > 0 && reps > 0) {
-        const e1rm = estimate1RM(w, reps, eff?.rir ?? set.rir ?? null);
+        const e1rm = estimate1RM(w, reps, resolved.rir);
         if (e1rm != null && prior.maxE1rm > 0 && e1rm > prior.maxE1rm + 0.05) {
           consider(
             {
