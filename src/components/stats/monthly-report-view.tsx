@@ -71,6 +71,21 @@ function buildRadarGroupsFromLoad(
   return out;
 }
 
+function formatCompactBarValue(metric: BarMetric, val: number, unit: WeightUnit): string {
+  if (val <= 0) return '';
+  if (metric === 'volumeKg') {
+    const displayed = unit === 'lb' ? val * 2.20462 : val;
+    if (displayed >= 1000) return `${(displayed / 1000).toFixed(displayed >= 10000 ? 0 : 1)}k`;
+    return String(Math.round(displayed));
+  }
+  if (metric === 'durationSec') {
+    const mins = Math.round(val / 60);
+    if (mins >= 60) return `${(mins / 60).toFixed(1)}h`;
+    return `${mins}m`;
+  }
+  return String(Math.round(val));
+}
+
 export function MonthlyReportView({
   sessions,
   catalogById,
@@ -264,9 +279,9 @@ export function MonthlyReportView({
         </div>
       </section>
 
-      {/* Primary Analytics Grid: 6-Month Trend (7 cols) + Personal Records (5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <section className="xl:col-span-7 surface-glass-card rounded-xl p-5 space-y-4">
+      {/* Primary Analytics Grid: 6-Month Trend (7 cols) + Personal Records (5 cols) — stretched flush */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <section className="xl:col-span-7 surface-glass-card rounded-xl p-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-foreground">6-Month Comparison</h3>
@@ -302,56 +317,90 @@ export function MonthlyReportView({
             </div>
           </div>
 
-          <div className="relative">
+          <div className="relative flex-1 flex flex-col justify-center min-h-[196px]">
             <svg
-              viewBox="0 0 360 120"
+              viewBox="0 0 560 190"
               role="img"
               aria-label="6-month training comparison chart"
-              className="w-full h-36"
+              className="w-full h-48 xl:h-full xl:min-h-[210px]"
             >
-              {[22, 56, 90].map((yPos) => (
-                <line
-                  key={yPos}
-                  x1="10"
-                  y1={yPos}
-                  x2="350"
-                  y2={yPos}
-                  stroke="currentColor"
-                  className="text-border"
-                  strokeWidth="1"
-                  strokeDasharray={yPos < 90 ? '3 3' : undefined}
-                />
+              {[
+                { y: 28, label: formatCompactBarValue(metric, maxBarValue, unit) },
+                { y: 92, label: formatCompactBarValue(metric, maxBarValue / 2, unit) },
+                { y: 156, label: '0' },
+              ].map((tick) => (
+                <g key={tick.y}>
+                  <line
+                    x1="40"
+                    y1={tick.y}
+                    x2="548"
+                    y2={tick.y}
+                    stroke="currentColor"
+                    className="text-border"
+                    strokeWidth="1"
+                    strokeDasharray={tick.y < 156 ? '3 3' : undefined}
+                  />
+                  {report.sixMonthBars.some((b) => b[metric] > 0) && tick.label ? (
+                    <text
+                      x="34"
+                      y={tick.y + 4}
+                      textAnchor="end"
+                      fill="currentColor"
+                      className="text-[11px] fill-muted-foreground tabular-nums"
+                    >
+                      {tick.label}
+                    </text>
+                  ) : null}
+                </g>
               ))}
               {report.sixMonthBars.map((bar, idx) => {
                 const val = bar[metric];
-                const h = val > 0 ? Math.max(8, Math.round((val / maxBarValue) * 72)) : 3;
-                const x = 16 + idx * 58;
-                const y = 90 - h;
+                const h = val > 0 ? Math.max(10, Math.round((val / maxBarValue) * 124)) : 4;
+                const slotW = (548 - 44) / Math.max(1, report.sixMonthBars.length);
+                const barW = Math.min(52, Math.max(30, Math.round(slotW * 0.56)));
+                const x = Math.round(44 + idx * slotW + (slotW - barW) / 2);
+                const y = 156 - h;
                 const isSelected =
                   range === 'month'
                     ? bar.yearMonth === activeKey
                     : idx === report.sixMonthBars.length - 1;
+                const valLabel = formatCompactBarValue(metric, val, unit);
                 return (
                   <g key={bar.yearMonth} data-selected-bar={isSelected ? 'true' : 'false'}>
                     <title>{`${bar.label}: ${val}`}</title>
                     <rect
                       x={x}
                       y={y}
-                      width={32}
+                      width={barW}
                       height={h}
-                      rx={4}
+                      rx={6}
                       fill={
                         isSelected
                           ? 'var(--accent-cobalt, #6c8eff)'
                           : 'color-mix(in srgb, var(--muted-foreground) 32%, transparent)'
                       }
                     />
+                    {val > 0 && valLabel ? (
+                      <text
+                        x={x + barW / 2}
+                        y={Math.max(16, y - 6)}
+                        textAnchor="middle"
+                        fill="currentColor"
+                        className={`text-[11px] font-medium tabular-nums ${
+                          isSelected ? 'fill-foreground' : 'fill-muted-foreground'
+                        }`}
+                      >
+                        {valLabel}
+                      </text>
+                    ) : null}
                     <text
-                      x={x + 16}
-                      y={110}
+                      x={x + barW / 2}
+                      y={178}
                       textAnchor="middle"
                       fill="currentColor"
-                      className="text-[11px] fill-muted-foreground"
+                      className={`text-[11px] ${
+                        isSelected ? 'fill-foreground font-semibold' : 'fill-muted-foreground'
+                      }`}
                     >
                       {bar.label}
                     </text>
@@ -360,7 +409,7 @@ export function MonthlyReportView({
               })}
             </svg>
             {report.sixMonthBars.every((b) => b[metric] === 0) ? (
-              <p className="absolute inset-x-0 top-8 text-center text-xs text-muted-foreground pointer-events-none">
+              <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-xs text-muted-foreground pointer-events-none">
                 Complete a workout to chart your 6-month trend
               </p>
             ) : null}
@@ -368,7 +417,7 @@ export function MonthlyReportView({
         </section>
 
         {/* Personal Records Card */}
-        <section className="xl:col-span-5 surface-glass-card rounded-xl overflow-hidden">
+        <section className="xl:col-span-5 surface-glass-card rounded-xl overflow-hidden flex flex-col">
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
               <Trophy className="w-4 h-4 text-amber" aria-hidden="true" />
@@ -381,11 +430,13 @@ export function MonthlyReportView({
           </div>
 
           {report.prs.length === 0 ? (
-            <p className="text-xs text-muted-foreground px-5 py-6">
-              Log workouts in this period to track new estimated 1RM and session volume PRs.
-            </p>
+            <div className="flex-1 flex items-center justify-center px-5 py-8 text-center">
+              <p className="text-xs text-muted-foreground max-w-[260px]">
+                Log workouts in this period to track new estimated 1RM and session volume PRs.
+              </p>
+            </div>
           ) : (
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-border flex-1">
               {report.prs.slice(0, 6).map((pr) => (
                 <button
                   key={`${pr.exerciseId}-${pr.kind}-${pr.workoutId}`}
@@ -407,17 +458,18 @@ export function MonthlyReportView({
         </section>
       </div>
 
-      {/* Muscle Balance + Main Exercises Side Slot */}
-      <div className={sidePanel ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-start' : ''}>
+      {/* Muscle Balance + Main Exercises Side Slot — stretched flush */}
+      <div className={sidePanel ? 'grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch' : ''}>
         <section
-          className={`${sidePanel ? 'xl:col-span-7 ' : ''}surface-glass-card rounded-xl p-5 space-y-5`}
+          className={`${sidePanel ? 'xl:col-span-7 ' : ''}surface-glass-card rounded-xl p-5 flex flex-col justify-between gap-5`}
         >
-          <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
-            <Award className="w-4 h-4 text-cobalt" aria-hidden="true" />
-            <span>Muscle Focus</span>
-          </h3>
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-cobalt" aria-hidden="true" />
+              <span>Muscle Focus</span>
+            </h3>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-center">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
             <div className="flex justify-center">
               <BodyMap
                 mode="volume"
@@ -440,6 +492,7 @@ export function MonthlyReportView({
               currentLabel="Current Period"
               previousLabel="Previous Period"
             />
+          </div>
           </div>
 
           <div className="border-t border-border pt-4">

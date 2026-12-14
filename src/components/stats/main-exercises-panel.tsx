@@ -86,7 +86,7 @@ export function MainExercisesPanel({
   );
 
   return (
-    <section className="surface-glass-card rounded-xl overflow-hidden">
+    <section className="surface-glass-card rounded-xl overflow-hidden h-full flex flex-col">
       <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h2 className="text-sm font-semibold text-foreground inline-flex items-center gap-1.5">
@@ -122,11 +122,13 @@ export function MainExercisesPanel({
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground px-5 py-6">
-          Complete working sets in this timeframe to see your most frequent exercises and trends.
-        </p>
+        <div className="flex-1 flex items-center justify-center px-5 py-8 text-center">
+          <p className="text-xs text-muted-foreground max-w-[260px]">
+            Complete working sets in this timeframe to see your most frequent exercises and trends.
+          </p>
+        </div>
       ) : (
-        <div className="divide-y divide-border">
+        <div className="divide-y divide-border flex-1">
           {rows.slice(0, 10).map((row) => (
             <button
               key={row.exerciseId}

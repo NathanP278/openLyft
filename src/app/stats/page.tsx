@@ -278,7 +278,7 @@ function StatsPageContent() {
       <div
         role="tablist"
         aria-label="Stats sections"
-        className="inline-flex flex-wrap rounded-lg p-1 bg-surface-sub border border-border gap-1"
+        className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-lg p-1 bg-surface-sub border border-border gap-1"
       >
         {(
           [
@@ -299,7 +299,7 @@ function StatsPageContent() {
                 triggerHaptic(6);
                 setTab(id);
               }}
-              className={`relative touch-target px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+              className={`relative touch-target px-2 sm:px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
                 active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
