@@ -122,6 +122,7 @@ export interface ExerciseConfig {
   eachSide?: boolean | null;
   assisted?: boolean | null;
   hold?: boolean | null;
+  bodyweightLoadPctOverride?: number | null;
   progression?: ProgressionRule | null;
   trainingMaxKg?: number | null;
   restSec?: number | null;

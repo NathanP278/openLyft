@@ -1,4 +1,4 @@
-import type { DumbbellLoadMode, MuscleSlug } from './exercise';
+import type { BodyweightMode, DumbbellLoadMode, MuscleSlug } from './exercise';
 
 export type SetPhase = 'warmup' | 'work';
 export type SetType = 'normal' | 'drop' | 'failure' | 'restPause' | 'cluster';
@@ -46,6 +46,8 @@ export interface WorkoutExercise {
   dbLoadSnapshot?: DumbbellLoadMode;
   unitSnapshot?: 'kg' | 'lb';
   gymIdSnapshot?: string | null;
+  bodyweightLoadPctSnapshot?: number | null;
+  bodyweightModeSnapshot?: BodyweightMode;
   note?: string | null;
   sets: WorkoutSet[];
 }

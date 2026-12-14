@@ -56,9 +56,12 @@ export const WorkoutSetSchema = z.object({
   weightOrigin: WeightOriginSchema.optional(),
 });
 
+export const BodyweightModeSchema = z.enum(['bodyweight', 'assisted', 'none']);
+
 export const WorkoutExerciseSchema = z.object({
   id: z.string(),
   exerciseId: z.string(),
+  routineSlotId: optStr,
   nameSnapshot: z.string(),
   supersetGroupId: optStr,
   supersetMode: z.enum(['superset', 'jump']).nullable().optional(),
@@ -66,6 +69,8 @@ export const WorkoutExerciseSchema = z.object({
   dbLoadSnapshot: DumbbellLoadModeSchema.optional(),
   unitSnapshot: z.enum(['kg', 'lb']).optional(),
   gymIdSnapshot: optStr,
+  bodyweightLoadPctSnapshot: z.number().min(0).max(1).nullable().optional(),
+  bodyweightModeSnapshot: BodyweightModeSchema.optional(),
   note: optStr,
   sets: z.array(WorkoutSetSchema),
 });
@@ -142,8 +147,6 @@ const PhotoDataUrlSchema = z
   .nullable()
   .optional();
 
-export const BodyweightModeSchema = z.enum(['bodyweight', 'assisted', 'none']);
-
 export const CustomExerciseSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -211,6 +214,7 @@ export const ExerciseConfigSchema = z.object({
   eachSide: optBool,
   assisted: optBool,
   hold: optBool,
+  bodyweightLoadPctOverride: z.number().min(0).max(1).nullable().optional(),
   progression: ProgressionRuleSchema.nullable().optional(),
   trainingMaxKg: optNum,
   restSec: optNum,
