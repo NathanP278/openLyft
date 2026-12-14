@@ -175,4 +175,76 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /2026-12-11/i }));
     expect(screen.getByRole('button', { name: /remove rest day/i })).toBeInTheDocument();
   });
+
+  it('maintains WCAG contrast on level-3/rest Month cells, aligned non-clipping Quarter geometry, and preserves Year scroll across rest-day mutations', () => {
+    const highVolSession: WorkoutSession = {
+      ...PR_SESSION,
+      id: 'w_lvl3',
+      date: '2026-12-08',
+      exercises: [
+        {
+          id: 'ex_lvl3',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: Array.from({ length: 16 }, (_, idx) => ({
+            id: `s_l3_${idx}`,
+            phase: 'work' as const,
+            type: 'normal' as const,
+            weightKg: 80,
+            reps: 8,
+            done: true,
+          })),
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <GymCalendarPanel
+        sessions={[highVolSession]}
+        restDays={[{ date: '2026-12-09', updatedAt: 1 }]}
+        referenceDateIso="2026-12-12"
+        onSelectSession={vi.fn()}
+        onStartBacklogWorkout={vi.fn()}
+        onToggleRestDay={vi.fn()}
+      />,
+    );
+
+    // Level 3 Month tile uses text-foreground (not text-primary-foreground) for Light/Dark AA contrast
+    const lvl3Btn = screen.getByRole('button', { name: /2026-12-08/i });
+    expect(lvl3Btn.className).toContain('bg-cobalt/75');
+    expect(lvl3Btn.className).toContain('text-foreground');
+    expect(lvl3Btn.className).not.toContain('text-primary-foreground');
+
+    // Rest day Month tile uses text-foreground on the day number for AA contrast
+    const restBtn = screen.getByRole('button', { name: /2026-12-09/i });
+    expect(restBtn.className).toContain('text-foreground');
+
+    // Quarter grid stretches weekday column, avoids month-label truncation, and caps column track at 20px
+    fireEvent.click(screen.getByRole('button', { name: /^Quarter$/i }));
+    const qGrid = screen.getByTestId('quarter-heatmap-grid');
+    expect(qGrid.className).not.toContain('items-start');
+    const octLabel = screen.getByText('Oct');
+    expect(octLabel.className).toContain('overflow-visible');
+    expect(octLabel.className).not.toContain('truncate');
+    expect(octLabel.parentElement?.style.gridTemplateColumns).toMatch(/minmax\(0(px)?,\s*20px\)/);
+
+    // Year view preserves user scrollLeft when restDays mutates in the same year
+    fireEvent.click(screen.getByRole('button', { name: /^Year$/i }));
+    const yearScroll = screen.getByTestId('year-heatmap-scroll');
+    yearScroll.scrollLeft = 42;
+    rerender(
+      <GymCalendarPanel
+        sessions={[highVolSession]}
+        restDays={[
+          { date: '2026-12-09', updatedAt: 1 },
+          { date: '2026-02-10', updatedAt: 2 },
+        ]}
+        referenceDateIso="2026-12-12"
+        onSelectSession={vi.fn()}
+        onStartBacklogWorkout={vi.fn()}
+        onToggleRestDay={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('year-heatmap-scroll').scrollLeft).toBe(42);
+  });
 });

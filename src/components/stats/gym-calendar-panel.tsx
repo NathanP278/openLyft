@@ -173,7 +173,12 @@ export function GymCalendarPanel({
     [viewYear, sessions, effectiveRestDays, referenceDateIso],
   );
 
-  // Auto-scroll Year contribution matrix to the current week when viewing the current year
+  const todayYearWeekIdx = useMemo(
+    () => yearMatrix.weeks.findIndex((col) => col.some((c) => c.inRange && c.isToday)),
+    [yearMatrix.weeks],
+  );
+
+  // Auto-scroll Year contribution matrix to the current week only on entering Year view or switching years
   useEffect(() => {
     if (zoom !== 'year') return;
     const container = yearScrollRef.current;
@@ -182,12 +187,11 @@ export function GymCalendarPanel({
       container.scrollLeft = 0;
       return;
     }
-    const todayWeekIdx = yearMatrix.weeks.findIndex((col) => col.some((c) => c.isToday));
-    if (todayWeekIdx < 0) return;
+    if (todayYearWeekIdx < 0) return;
     const approxWeekPx = 15; // 12px tile + 3px gap
-    const targetLeft = Math.max(0, todayWeekIdx * approxWeekPx - container.clientWidth / 2);
+    const targetLeft = Math.max(0, todayYearWeekIdx * approxWeekPx - container.clientWidth / 2);
     container.scrollLeft = targetLeft;
-  }, [zoom, viewYear, safeRefYear, yearMatrix]);
+  }, [zoom, viewYear, safeRefYear, todayYearWeekIdx]);
 
   const sessionsByDate = useMemo(() => {
     const map = new Map<string, WorkoutSession[]>();
@@ -360,10 +364,10 @@ export function GymCalendarPanel({
                 ? 'opacity-30 text-muted-foreground bg-surface-sub/50 border border-transparent'
                 : trained
                   ? `${HEATMAP_TILE_CLASS[cell.intensity]} ${
-                      cell.intensity >= 3 ? 'text-primary-foreground' : 'text-foreground'
+                      cell.intensity === 4 ? 'text-primary-foreground' : 'text-foreground'
                     }`
                   : cell.isRestDay
-                    ? `${REST_TILE_CLASS} text-amber`
+                    ? `${REST_TILE_CLASS} text-foreground`
                     : 'bg-surface-sub border border-border/50 text-foreground hover:bg-surface-elevated';
 
               return (
@@ -389,7 +393,7 @@ export function GymCalendarPanel({
                 >
                   <span>{cell.dayOfMonth}</span>
                   {cell.isRestDay && !trained ? (
-                    <span aria-hidden="true" className="text-[9px] leading-none">
+                    <span aria-hidden="true" className="text-[9px] leading-none text-amber">
                       R
                     </span>
                   ) : null}
@@ -432,32 +436,32 @@ export function GymCalendarPanel({
 
           <div
             data-testid="quarter-heatmap-grid"
-            className="grid grid-cols-[26px_minmax(0,1fr)] gap-1.5 items-start"
+            className="grid grid-cols-[26px_minmax(0,1fr)] gap-1.5 items-stretch"
           >
-            {/* Top-left spacer + Mon/Wed/Fri weekday labels */}
-            <div className="space-y-1">
-              <div className="h-4" aria-hidden="true" />
-              <div className="grid grid-rows-7 gap-1 text-[10px] font-medium text-muted-foreground leading-none">
-                <span className="flex items-center h-full">Mon</span>
+            {/* Top-left spacer + Mon/Wed/Fri weekday labels stretched to match tile row heights */}
+            <div className="flex flex-col gap-1">
+              <div className="h-4 shrink-0" aria-hidden="true" />
+              <div className="flex-1 grid grid-rows-7 gap-1 text-[10px] font-medium text-muted-foreground leading-none">
+                <span className="flex items-center">Mon</span>
                 <span aria-hidden="true" />
-                <span className="flex items-center h-full">Wed</span>
+                <span className="flex items-center">Wed</span>
                 <span aria-hidden="true" />
-                <span className="flex items-center h-full">Fri</span>
+                <span className="flex items-center">Fri</span>
                 <span aria-hidden="true" />
                 <span aria-hidden="true" />
               </div>
             </div>
 
-            {/* Responsive columns — fits 100% inside 360px with zero horizontal scroll */}
+            {/* Responsive columns — shrinks smoothly at 360px and caps at 20px with uniform gutters on desktop */}
             <div className="space-y-1 min-w-0">
               <div
                 className="grid gap-1 h-4 items-center text-[10px] font-medium text-muted-foreground"
                 style={{
-                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 20px))`,
                 }}
               >
                 {quarterMatrix.weeks.map((_, wIdx) => (
-                  <span key={wIdx} className="truncate leading-none">
+                  <span key={wIdx} className="overflow-visible whitespace-nowrap leading-none">
                     {quarterMonthByWeek.get(wIdx) ?? ''}
                   </span>
                 ))}
@@ -465,7 +469,7 @@ export function GymCalendarPanel({
               <div
                 className="grid gap-1"
                 style={{
-                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 1fr))`,
+                  gridTemplateColumns: `repeat(${quarterMatrix.weeks.length}, minmax(0, 20px))`,
                 }}
               >
                 {quarterMatrix.weeks.map((week, wIdx) => (
