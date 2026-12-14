@@ -2,7 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, Plus, Search, Star, X } from 'lucide-react';
+import {
+  OVERLAY_BACKDROP_VARIANTS,
+  SHEET_PANEL_VARIANTS,
+  isTestEnvironment,
+} from '@/lib/motion';
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
@@ -48,12 +54,15 @@ export interface ExercisePickerSheetProps {
 }
 
 export function ExercisePickerSheet(props: ExercisePickerSheetProps) {
-  if (!props.open) return null;
   return (
-    <ExercisePickerSheetInner
-      key={`${props.title ?? ''}-${props.initialMuscleFilter ?? ''}`}
-      {...props}
-    />
+    <AnimatePresence>
+      {props.open ? (
+        <ExercisePickerSheetInner
+          key={`${props.title ?? ''}-${props.initialMuscleFilter ?? ''}`}
+          {...props}
+        />
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -229,19 +238,27 @@ function ExercisePickerSheetInner({
     }
   };
 
-  if (!open) return null;
+  const skipMotion = isTestEnvironment();
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      variants={OVERLAY_BACKDROP_VARIANTS}
+      initial={skipMotion ? false : 'hidden'}
+      animate="visible"
+      exit={skipMotion ? undefined : 'hidden'}
       className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
       onClick={onClose}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        variants={SHEET_PANEL_VARIANTS}
+        initial={skipMotion ? false : 'hidden'}
+        animate="visible"
+        exit={skipMotion ? undefined : 'hidden'}
         className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -581,7 +598,7 @@ function ExercisePickerSheetInner({
             </button>
           </div>
         ) : null}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

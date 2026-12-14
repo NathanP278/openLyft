@@ -2,7 +2,9 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { motion } from 'motion/react';
 import { Building2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 import { db } from '@/lib/db/openlyft-db';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
@@ -51,6 +53,7 @@ async function toggleExerciseFavourite(exerciseId: string): Promise<void> {
 }
 
 export default function ExercisesPage() {
+  const viewTabPillId = usePillLayoutId('exercises-view-tab-pill');
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<MuscleSlug | ''>('');
@@ -180,7 +183,7 @@ export default function ExercisesPage() {
   }, [combined, selected]);
   const effectiveSettings = settings ?? createDefaultUserSettings(0);
 
-  const hasActiveFilters = Boolean(query || muscle || equipment || favouritesOnly || usedOnly);
+  const hasActiveFilters = Boolean(query || muscle || equipment || usedOnly);
   const clearFilters = () => {
     setQuery('');
     setMuscle('');
@@ -270,24 +273,37 @@ export default function ExercisesPage() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setView(tab.id)}
-              className={`touch-target h-8 px-2 sm:px-3.5 rounded-md text-xs font-medium transition-colors truncate ${
+              onClick={() => {
+                triggerHaptic(6);
+                setView(tab.id);
+              }}
+              className={`relative touch-target h-8 px-2 sm:px-3.5 rounded-md text-xs font-medium transition-colors ${
                 active
-                  ? 'segmented-pill-active'
+                  ? 'text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              {tab.label}
-              {tab.id === 'custom' && (customExercises?.length ?? 0) > 0 ? (
-                <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
-                  {customExercises?.length}
-                </span>
+              {active ? (
+                <motion.span
+                  layoutId={viewTabPillId}
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-md segmented-pill-active"
+                />
               ) : null}
-              {tab.id === 'favorites' && favIds.size > 0 ? (
-                <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
-                  {favIds.size}
-                </span>
-              ) : null}
+              <span className="relative z-10 block truncate">
+                {tab.label}
+                {tab.id === 'custom' && (customExercises?.length ?? 0) > 0 ? (
+                  <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
+                    {customExercises?.length}
+                  </span>
+                ) : null}
+                {tab.id === 'favorites' && favIds.size > 0 ? (
+                  <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">
+                    {favIds.size}
+                  </span>
+                ) : null}
+              </span>
             </button>
           );
         })}
