@@ -83,15 +83,21 @@ function CustomExerciseSheetInner({
   const [hold, setHold] = useState(Boolean(initialExercise?.hold));
   const [assisted, setAssisted] = useState(Boolean(initialExercise?.assisted));
   const [eachSide, setEachSide] = useState(Boolean(initialExercise?.eachSideDefault));
+  const hasExplicitBwConfig = Boolean(
+    initialExercise &&
+      initialExercise.bodyweightLoadPct != null &&
+      (initialExercise.equipment === 'bodyweight' ||
+        initialExercise.assisted ||
+        (initialExercise.bodyweightMode && initialExercise.bodyweightMode !== 'none')),
+  );
   const [bwPctInput, setBwPctInput] = useState<string>(() => {
-    if (initialExercise?.bodyweightLoadPct != null) {
+    if (hasExplicitBwConfig && initialExercise?.bodyweightLoadPct != null) {
       return String(Math.round(initialExercise.bodyweightLoadPct * 100));
     }
     if (initialExercise?.assisted) return '95';
-    if (initialExercise?.equipment === 'bodyweight') return '65';
     return '65';
   });
-  const [bwPctTouched, setBwPctTouched] = useState(initialExercise?.bodyweightLoadPct != null);
+  const [bwPctTouched, setBwPctTouched] = useState(hasExplicitBwConfig);
   const [instructionsText, setInstructionsText] = useState(
     (initialExercise?.instructions ?? []).join('\n'),
   );
@@ -240,7 +246,7 @@ function CustomExerciseSheetInner({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 pt-4 pb-3 border-b border-border flex items-center justify-between gap-2 shrink-0">
@@ -320,7 +326,10 @@ function CustomExerciseSheetInner({
                   <button
                     type="button"
                     aria-label="Remove photo"
-                    onClick={() => setPhotoDataUrl(null)}
+                    onClick={() => {
+                      setPhotoDataUrl(null);
+                      setPhotoError(null);
+                    }}
                     className="touch-target h-8 px-2 rounded-lg liquid-pill-glass text-xs font-medium text-coral inline-flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />

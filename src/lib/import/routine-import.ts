@@ -1,7 +1,7 @@
 import { db, generateId } from '@/lib/db/openlyft-db';
 import { lbToKg } from '@/lib/units';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
-import type { Routine, RoutineFolder, RoutineSlot } from '@/types/workout';
+import type { Routine, RoutineFolder, RoutineSetTarget, RoutineSlot } from '@/types/workout';
 import {
   buildExerciseMatches,
   buildSourceKey,
@@ -103,6 +103,20 @@ export function parseOpenLyftRoutinesJson(text: string): {
             ? s.exerciseId.trim()
             : '';
       if (!sourceName) continue;
+      const rawTargets = Array.isArray(s.setTargets) ? s.setTargets : [];
+      const setTargets: RoutineSetTarget[] = [];
+      for (const rawT of rawTargets) {
+        if (!rawT || typeof rawT !== 'object') continue;
+        const t = rawT as Record<string, unknown>;
+        const phase = t.phase === 'warmup' ? 'warmup' : 'work';
+        setTargets.push({
+          phase,
+          targetWeightKg: typeof t.targetWeightKg === 'number' ? round2(t.targetWeightKg) : null,
+          repsMin: typeof t.repsMin === 'number' ? Math.round(t.repsMin) : null,
+          repsMax: typeof t.repsMax === 'number' ? Math.round(t.repsMax) : null,
+          targetDurationSec: typeof t.targetDurationSec === 'number' ? Math.round(t.targetDurationSec) : null,
+        });
+      }
       slots.push({
         sourceName,
         sourceId: typeof s.exerciseId === 'string' ? s.exerciseId : undefined,
@@ -120,6 +134,7 @@ export function parseOpenLyftRoutinesJson(text: string): {
             ? s.supersetMode
             : null,
         note: typeof s.note === 'string' ? s.note : null,
+        ...(setTargets.length > 0 ? { setTargets } : {}),
       });
     }
 
@@ -528,6 +543,9 @@ export async function commitRoutineImport(
         supersetGroupId: slot.supersetGroupId ?? null,
         supersetMode: slot.supersetMode ?? null,
         note: slot.note ?? null,
+        ...(slot.setTargets && slot.setTargets.length > 0
+          ? { setTargets: slot.setTargets.map((t) => ({ ...t })) }
+          : {}),
       };
     });
 

@@ -1,4 +1,5 @@
 import type { MuscleSlug } from '@/types/exercise';
+import type { RoutineSetTarget } from '@/types/workout';
 import type { SetPhase, SetType } from '@/types/workout';
 
 export type ImportFormat =
@@ -149,6 +150,7 @@ export interface ImportedRoutineSlot {
   supersetGroupId?: string | null;
   supersetMode?: 'superset' | 'jump' | null;
   note?: string | null;
+  setTargets?: RoutineSetTarget[];
 }
 
 export interface ImportedRoutine {

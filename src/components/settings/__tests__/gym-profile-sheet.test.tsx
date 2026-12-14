@@ -130,4 +130,19 @@ describe('<GymProfileSheet /> & ExercisesPage transparent gym filter', () => {
     fireEvent.click(screen.getByRole('button', { name: /show all/i }));
     expect(await screen.findByText('Barbell Bench Press')).toBeInTheDocument();
   });
+
+  it('resets stale form state when GymProfileSheet closes mid-edit and reopens', async () => {
+    const { rerender } = render(<GymProfileSheet open onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: /gym profiles/i });
+    fireEvent.change(within(dialog).getByLabelText(/gym profile name/i), {
+      target: { value: 'Unsaved Draft Gym' },
+    });
+
+    rerender(<GymProfileSheet open={false} onClose={vi.fn()} />);
+    rerender(<GymProfileSheet open onClose={vi.fn()} />);
+
+    const reopened = screen.getByRole('dialog', { name: /gym profiles/i });
+    const nameInput = within(reopened).getByLabelText(/gym profile name/i) as HTMLInputElement;
+    expect(nameInput.value).toBe('');
+  });
 });

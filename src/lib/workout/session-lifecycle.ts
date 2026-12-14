@@ -139,6 +139,9 @@ export function computeRoutineDiff(
         supersetGroupId: ex.supersetGroupId ?? null,
         supersetMode: ex.supersetMode ?? null,
         note: ex.note ?? existing?.note ?? null,
+        ...(existing?.setTargets && existing.setTargets.length > 0
+          ? { setTargets: existing.setTargets }
+          : {}),
       };
     },
   );

@@ -26,10 +26,13 @@ export function countEnabledGymEquipment(gym: GymProfile): number {
 }
 
 export function summarizeGymEquipment(gym: GymProfile): string {
-  const count = countEnabledGymEquipment(gym);
   const unitLabel = gym.plateUnit.toUpperCase();
-  if (count === 0) {
+  if (!hasConfiguredGymEquipment(gym)) {
     return `All equipment · ${unitLabel}`;
+  }
+  const count = countEnabledGymEquipment(gym);
+  if (count === 0) {
+    return `No equipment · ${unitLabel}`;
   }
   return `${count} equipment ${count === 1 ? 'type' : 'types'} · ${unitLabel}`;
 }

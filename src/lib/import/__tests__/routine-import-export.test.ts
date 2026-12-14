@@ -68,6 +68,10 @@ const SAMPLE_ROUTINE: Routine = {
       supersetGroupId: 'ss_1',
       supersetMode: 'superset',
       note: 'Pause on chest',
+      setTargets: [
+        { phase: 'warmup', targetWeightKg: 40, repsMin: 8, repsMax: 8, targetDurationSec: null },
+        { phase: 'work', targetWeightKg: 85, repsMin: 6, repsMax: 8, targetDurationSec: null },
+      ],
     },
     {
       id: 'slot_2',
@@ -118,6 +122,10 @@ describe('routine export & import (JSON & Hevy-style shareable text)', () => {
       restSec: 150,
       supersetGroupId: 'ss_1',
     });
+    expect(r.slots[0].setTargets).toEqual([
+      { phase: 'warmup', targetWeightKg: 40, repsMin: 8, repsMax: 8, targetDurationSec: null },
+      { phase: 'work', targetWeightKg: 85, repsMin: 6, repsMax: 8, targetDurationSec: null },
+    ]);
   });
 
   it('round-trips Hevy-style shareable routine text and does NOT match dated logged Hevy workouts', () => {

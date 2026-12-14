@@ -30,6 +30,8 @@ const EQUIPMENT_OPTIONS: readonly EquipmentKind[] = [
   'ez-bar',
   'trap-bar',
   'band',
+  'sled',
+  'cardio',
   'other',
 ];
 
@@ -240,7 +242,7 @@ function ExercisePickerSheetInner({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-xl max-h-[88dvh] rounded-t-2xl sm:rounded-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border">

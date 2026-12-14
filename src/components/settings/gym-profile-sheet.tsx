@@ -54,6 +54,11 @@ export interface GymProfileSheetProps {
 }
 
 export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
+  if (!open) return null;
+  return <GymProfileSheetInner onClose={onClose} />;
+}
+
+function GymProfileSheetInner({ onClose }: { onClose: () => void }) {
   const profiles = useLiveQuery(() => db.gymProfiles.toArray(), [], []);
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
 
@@ -71,9 +76,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
   const [barbellInput, setBarbellInput] = useState(20);
   const [platePairs, setPlatePairs] = useState<Record<string, number>>(DEFAULT_KG_PLATE_PAIRS);
 
-  const dialogRef = useDialogA11y(open, onClose);
-
-  if (!open) return null;
+  const dialogRef = useDialogA11y(true, onClose);
 
   const resetForm = () => {
     setEditingId(null);
@@ -178,7 +181,7 @@ export function GymProfileSheet({ open, onClose }: GymProfileSheetProps) {
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="surface-elevated-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">

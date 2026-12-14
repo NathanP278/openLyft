@@ -42,6 +42,11 @@ describe('gym-presets, gym-filter & Track 3 schemas', () => {
     });
     expect(isExerciseAvailableInGym({ equipment: 'barbell' }, noPlatesBarbell)).toBe(true);
     expect(summarizeGymEquipment(dbGym)).toMatch(/3 equipment/i);
+
+    const noneEnabled = makeGym({
+      availableEquipment: { barbell: false, dumbbell: false, bodyweight: false },
+    });
+    expect(summarizeGymEquipment(noneEnabled)).toMatch(/no equipment/i);
   });
 
   it('validates CustomExercise photoDataUrl strictly (accepts <=45KB webp/jpeg, rejects >45KB or svg)', () => {

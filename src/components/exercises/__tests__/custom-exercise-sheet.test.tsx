@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
 import { CustomExerciseSheet } from '@/components/exercises/custom-exercise-sheet';
+import { compressExercisePhoto } from '@/lib/exercises/photo-compress';
 import ExercisesPage from '@/app/exercises/page';
 import type { CatalogExercise, CustomExercise } from '@/types/exercise';
 
@@ -177,5 +178,124 @@ describe('<CustomExerciseSheet /> & ExercisesPage Custom Tab', () => {
     });
     const keptWorkout = await db.workouts.get('wrk-keep-1');
     expect(keptWorkout?.exercises[0].nameSnapshot).toBe('Landmine Press');
+  });
+
+  it('resets BW% to 65% when editing a weighted custom exercise (0%/none) into a bodyweight exercise, and preserves Custom tab recency + Escape on delete confirm', async () => {
+    const weighted: CustomExercise = {
+      id: 'custom-weighted-1',
+      name: 'Alpha Weighted Press',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'chest',
+      secondaryMuscles: [],
+      equipment: 'barbell',
+      bodyweightLoadPct: 0,
+      bodyweightMode: 'none',
+      isCustom: true,
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    const newerCustom: CustomExercise = {
+      id: 'custom-z-newer',
+      name: 'Zeta Newer Move',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'lats',
+      secondaryMuscles: [],
+      equipment: 'bodyweight',
+      bodyweightLoadPct: 0.95,
+      bodyweightMode: 'bodyweight',
+      isCustom: true,
+      createdAt: 2000,
+      updatedAt: 5000,
+    };
+    await db.customExercises.bulkPut([weighted, newerCustom]);
+
+    const onSaved = vi.fn();
+    const { unmount } = render(
+      <CustomExerciseSheet open initialExercise={weighted} onSaved={onSaved} onClose={vi.fn()} />,
+    );
+    const dialog = screen.getByRole('dialog', { name: /edit custom exercise/i });
+    fireEvent.change(within(dialog).getByLabelText(/^equipment/i), {
+      target: { value: 'bodyweight' },
+    });
+    const bwInput = within(dialog).getByLabelText(/bodyweight load %/i) as HTMLInputElement;
+    expect(bwInput.value).toBe('65');
+    fireEvent.click(within(dialog).getByRole('button', { name: /save changes/i }));
+
+    await waitFor(async () => {
+      const updated = await db.customExercises.get('custom-weighted-1');
+      expect(updated?.bodyweightLoadPct).toBe(0.65);
+      expect(updated?.bodyweightMode).toBe('bodyweight');
+    });
+    unmount();
+
+    await db.customExercises.update('custom-z-newer', { updatedAt: Date.now() + 5000 });
+
+    render(<ExercisesPage />);
+    const equipSelect = await screen.findByLabelText(/equipment filter/i);
+    expect(within(equipSelect).getByRole('option', { name: /sled/i })).toBeInTheDocument();
+    expect(within(equipSelect).getByRole('option', { name: /cardio/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /custom/i }));
+    const zeta = await screen.findByText('Zeta Newer Move');
+    const alpha = screen.getByText('Alpha Weighted Press');
+    expect(zeta.compareDocumentPosition(alpha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /delete alpha weighted press/i }));
+    expect(await screen.findByRole('dialog', { name: /delete custom exercise/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /delete custom exercise/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('rejects SVG uploads and invalid canvas data URLs in compressExercisePhoto', async () => {
+    const svgFile = new File(['<svg></svg>'], 'bad.svg', { type: 'image/svg+xml' });
+    await expect(compressExercisePhoto(svgFile)).rejects.toThrow(/jpg|png|webp|image/i);
+
+    const origFR = globalThis.FileReader;
+    const origImg = globalThis.Image;
+    const origCreate = document.createElement.bind(document);
+    class MockFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.result = 'data:image/png;base64,AAAA';
+        setTimeout(() => this.onload?.(), 0);
+      }
+    }
+    class MockImage {
+      naturalWidth = 100;
+      naturalHeight = 100;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        setTimeout(() => this.onload?.(), 0);
+      }
+    }
+    globalThis.FileReader = MockFileReader as unknown as typeof FileReader;
+    globalThis.Image = MockImage as unknown as typeof Image;
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({ clearRect: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: '' }),
+          toDataURL: () => 'data:,',
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreate(tag);
+    }) as typeof document.createElement);
+
+    try {
+      const pngFile = new File(['fake'], 'photo.png', { type: 'image/png' });
+      await expect(compressExercisePhoto(pngFile)).rejects.toThrow(/encode|compress|supported/i);
+    } finally {
+      createSpy.mockRestore();
+      globalThis.FileReader = origFR;
+      globalThis.Image = origImg;
+    }
   });
 });

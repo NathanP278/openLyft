@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Building2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
+import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { hasConfiguredGymEquipment, isExerciseAvailableInGym } from '@/lib/equipment/gym-filter';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { filterAndRankExercises } from '@/lib/exercises/catalog-search';
@@ -34,6 +35,8 @@ const EQUIPMENT_LIST: readonly EquipmentKind[] = [
   'ez-bar',
   'trap-bar',
   'band',
+  'sled',
+  'cardio',
   'other',
 ];
 
@@ -58,6 +61,9 @@ export default function ExercisesPage() {
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
   const [editingCustom, setEditingCustom] = useState<CustomExercise | null>(null);
   const [confirmDeleteCustom, setConfirmDeleteCustom] = useState<CustomExercise | null>(null);
+  const confirmDeleteRef = useDialogA11y(Boolean(confirmDeleteCustom), () =>
+    setConfirmDeleteCustom(null),
+  );
   const [gymSheetOpen, setGymSheetOpen] = useState(false);
   const [showAllOutsideGym, setShowAllOutsideGym] = useState(false);
 
@@ -69,9 +75,11 @@ export default function ExercisesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadExerciseCatalog().then((items) => {
-      if (!cancelled) setCatalog(items);
-    });
+    void loadExerciseCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -131,6 +139,17 @@ export default function ExercisesPage() {
   }, [gymFilterEligible, catalog, activeGym]);
 
   const filtered = useMemo(() => {
+    if (activeView === 'custom' && !query.trim()) {
+      const customMatches = sourceList.filter((ex) => {
+        if (muscle && ex.primaryMuscle !== muscle && !ex.secondaryMuscles.includes(muscle)) {
+          return false;
+        }
+        if (equipment && ex.equipment !== equipment) return false;
+        if (usedOnly && !usedIds.has(ex.id)) return false;
+        return true;
+      });
+      return customMatches.slice(0, 150);
+    }
     const ranked = filterAndRankExercises(sourceList, query, {
       muscle: muscle || undefined,
       equipment: equipment || undefined,
@@ -139,7 +158,7 @@ export default function ExercisesPage() {
       usedIds,
     });
     return (usedOnly ? ranked.filter((ex) => usedIds.has(ex.id)) : ranked).slice(0, 150);
-  }, [sourceList, query, muscle, equipment, favouritesOnly, usedOnly, favIds, usedIds]);
+  }, [activeView, sourceList, query, muscle, equipment, favouritesOnly, usedOnly, favIds, usedIds]);
 
   const toggleFav = async (exerciseId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -480,7 +499,9 @@ export default function ExercisesPage() {
           onClick={() => setConfirmDeleteCustom(null)}
         >
           <div
-            className="surface-elevated-sheet w-full sm:max-w-sm rounded-xl p-5 space-y-4"
+            ref={confirmDeleteRef}
+            tabIndex={-1}
+            className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-sm rounded-xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
