@@ -215,7 +215,7 @@ export function WorkoutRecapSheet({
       recap.prs.length > 0
         ? `\nPRs:\n${recap.prs.map((p) => `- ${p.exerciseName}: ${p.valueLabel} (${p.deltaLabel})`).join('\n')}`
         : '';
-    const text = `${session.name} (${session.date})\nWorkout #${recap.workoutNumber} · ${durationMin}m · ${recap.kpis.workingSets} sets · ${formatWeight(recap.kpis.volumeKg, unit)}${prLines}`;
+    const text = `${session.name} (${session.date})\nWorkout #${recap.workoutNumber} · ${durationMin}m · ${recap.kpis.workingSets} ${recap.kpis.workingSets === 1 ? 'set' : 'sets'} · ${formatWeight(recap.kpis.volumeKg, unit)}${prLines}`;
     try {
       await navigator.clipboard?.writeText(text);
       setCopied(true);
@@ -469,7 +469,8 @@ export function WorkoutRecapSheet({
                 </div>
                 <p className="text-sm font-bold truncate">{session.name}</p>
                 <p className="text-xs opacity-80 tabular-nums">
-                  Workout #{recap.workoutNumber} · {durationMin}m · {recap.kpis.workingSets} sets ·{' '}
+                  Workout #{recap.workoutNumber} · {durationMin}m · {recap.kpis.workingSets}{' '}
+                  {recap.kpis.workingSets === 1 ? 'set' : 'sets'} ·{' '}
                   {formatWeight(recap.kpis.volumeKg, unit)}
                 </p>
                 {recap.prs.length > 0 ? (

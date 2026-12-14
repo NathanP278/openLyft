@@ -87,7 +87,7 @@ export function SyncPanel() {
             Cloud Sync &amp; Local-Only Mode
           </h2>
         </div>
-        <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-medium text-foreground">
+        <span className="surface-glass-pill rounded-md px-2 py-0.5 text-[11px] font-medium text-foreground whitespace-nowrap shrink-0">
           {isLocalOnly ? 'Local-Only' : syncAuthLocked ? 'Locked' : 'Sync Ready'}
         </span>
       </div>

@@ -313,7 +313,7 @@ export function GymCalendarPanel({
               }}
               className={`touch-target h-8 px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors ${
                 zoom === id
-                  ? 'bg-surface-elevated text-foreground font-semibold'
+                  ? 'segmented-pill-active'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -425,7 +425,8 @@ export function GymCalendarPanel({
               <p className="text-[11px] text-muted-foreground tabular-nums">
                 {quarterMatrix.summary.activeDays} active{' '}
                 {quarterMatrix.summary.activeDays === 1 ? 'day' : 'days'} ·{' '}
-                {quarterMatrix.summary.totalWorkingSets} sets
+                {quarterMatrix.summary.totalWorkingSets}{' '}
+                {quarterMatrix.summary.totalWorkingSets === 1 ? 'set' : 'sets'}
               </p>
             </div>
             <button
