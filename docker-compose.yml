@@ -14,10 +14,5 @@ services:
       # Persists the local SQLite database inside the mounted ./data volume.
       # Override with a Turso libsql:// URL in .env to sync via Turso Cloud instead.
       TURSO_DATABASE_URL: ${TURSO_DATABASE_URL:-file:/app/data/openlyft.db}
-      # Optional rotating metadata-only server diagnostics log (disabled when empty/unset).
-      # Set in .env, e.g. OPENLYFT_LOG_FILE=/app/data/diagnostics.jsonl
-      OPENLYFT_LOG_FILE: ${OPENLYFT_LOG_FILE:-}
     volumes:
       - ./data:/app/data
-      # Optional dedicated log mount if storing OPENLYFT_LOG_FILE outside /app/data:
-      # - ./logs:/app/logs

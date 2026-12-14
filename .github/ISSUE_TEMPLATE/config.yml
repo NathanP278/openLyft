@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/NathanP278/openLyft/security/advisories/new
+    about: Please report security vulnerabilities privately via GitHub Security Advisories instead of public issues.
+  - name: Deployment & Self-Hosting Guide
+    url: https://github.com/NathanP278/openLyft/blob/main/docs/DEPLOYMENT.md
+    about: Check the deployment guide for Docker, Vercel, Render, Railway, Turso, Web Push, and openSuite setup.

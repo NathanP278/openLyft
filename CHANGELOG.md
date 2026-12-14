@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to **openLyft** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.6.11] — 2026-12-14
+
+Open-source release polish on top of `v0.6.1`, adding a flagship README with live product photography, one-click cloud deployments, self-hosting documentation, and GitHub CI/community workflows.
+
+### Added
+
+- **Flagship Open-Source README & Live Product Photography (`README.md`, `docs/images/`):**
+  - Rebuilt `README.md` with logo, CI/license/stack badges, complete feature breakdown, one-click deploy table, local/Docker/PWA instructions, environment variable reference, and openSuite guide.
+  - Added 12 high-DPI (`2×`) product screenshots captured from the live production app across dark mode, light mode, desktop (`1440×900`), and mobile (`390×844`) viewports (Home Cockpit, Active Workout Stage, 21-Muscle Recovery Map, Quarter Calendar Heatmap, Monthly Reports, 6-Slide Share Card Deck, Routines, and Exercise Library).
+- **One-Click Cloud Deployments & Self-Hosting Guide (`docs/DEPLOYMENT.md`):**
+  - Added ready-to-use deployment blueprints for **Vercel** (`vercel.json`), **Render** (`render.yaml`), and **Railway** (`railway.json`), plus `.dockerignore` for leaner container builds.
+  - Added comprehensive `docs/DEPLOYMENT.md` covering platform hosting matrix, Caddy HTTPS reverse proxy, Turso Cloud, VAPID Web Push keys, `SYNC_ACCESS_KEY`, `LOCAL_ONLY`, and 3-tier openSuite (`openCalory`) setup.
+- **GitHub CI/CD & Community Templates (`.github/`):**
+  - Added GitHub Actions workflows for continuous lint, test, and build verification (`.github/workflows/ci.yml`) and Docker image builds / GHCR tag publishing (`.github/workflows/docker.yml`).
+  - Added structured YAML issue templates (`bug_report.yml`, `feature_request.yml`, `exercise_catalog.yml`, `config.yml`) and a pull request checklist (`PULL_REQUEST_TEMPLATE.md`).
+- **Release & Package Metadata:**
+  - Added `CHANGELOG.md` and populated open-source metadata (`description`, `repository`, `homepage`, `bugs`, `keywords`) in `package.json`.
+
+### Changed
+
+- Updated `PRODUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `.env.example`, `docker-compose.yml`, and `.gitignore` to match the full `v0.6.x` feature set, remove unused `OPENLYFT_LOG_FILE` references, document `DATABASE_URL` / `DATABASE_AUTH_TOKEN` aliases, and ignore `.openidea/`.
+
+## [0.6.1] — 2026-12-14
+
+- **Swipeable Share Card Decks:** Redesigned post-workout recap (`WorkoutRecapSheet`) and Stats period/year-in-review (`ShareCardCarousel`) into 6-slide swipeable decks backed by a unified offline `1080×1350` HTML Canvas PNG exporter with anatomical `BodyMap` compositing and Dark/Light/Clear themes.
+- **Mobile Sheet Scrolling & Large-Screen Calendar Polish:** Fixed `.modal-viewport-sheet` Tailwind v4 cascade overflow bug, paired Quarter/Month/Year GitHub intensity calendars with desktop summary rails and arrow-key keyboard navigation, and aligned `DesktopTopBar` on ultrawide monitors.
+
+## [0.6.0] — 2026-12-14
+
+- Scientifically audited 256-exercise bodyweight biomechanics engine with transparent `+kg` / `-kg` load math, multi-select routine builder, Gym Profiles, workout launcher & muscle picker, finish date/time editing, and Month/Quarter/Year GitHub intensity calendar heatmaps.
+
+## [0.5.0] — 2026-12-13
+
+- Obsidian Precision / Two-Tier Liquid Glass UI architecture redesign with dual Dark/Light theme parity.
+
+## [0.4.0] – [0.4.7] — 2026-12-11 – 2026-12-13
+
+- Multi-app importers (Hevy, Strong, FitNotes offline pure-TS SQLite3 reader, openGym, GymMane), formula-safe CSV, Garmin `.fit`, JSON backup/restore, WebDAV backups, 3-tier openSuite bridge with openCalory, shared Turso boot gate, 4-step onboarding, unified 3-tab Exercise Detail Sheet, and 21-muscle body heatmap.
+
+## [0.1.0] – [0.3.0] — 2026-12-11
+
+- Initial foundation: offline-first IndexedDB storage (`openLyftDB` / `openLyftCacheDB`), 900-exercise offline catalog, 473 CC BY-SA 4.0 vector pose packs, active workout engine, routines & schedulers, progression engine, DP plate math, ACWR recovery, and PWA gym-floor ergonomics.

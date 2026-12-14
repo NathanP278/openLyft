@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a bug, crash, offline/PWA issue, or calculation error in openLyft.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **openLyft**! Please fill out the details below so we can reproduce and fix the issue quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected to happen instead.
+      placeholder: Describe the unexpected behavior...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Exact steps to reproduce the issue.
+      value: |
+        1. Go to '...'
+        2. Tap/click '...'
+        3. Observe '...'
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Hosting / Sync Mode
+      options:
+        - Local-Only (Browser / PWA)
+        - Self-Hosted Docker (Local SQLite)
+        - Vercel / Cloud + Turso Sync
+        - Self-Hosted Node.js
+        - Local Development (npm run dev)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device, OS & Browser
+      description: Please note if running as an installed PWA (iOS Add to Home Screen / Android TWA / Desktop PWA).
+      placeholder: e.g. iPhone 15 Pro, iOS 18.2, Safari PWA
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console Errors or Screenshots
+      description: Paste any browser console errors, failed sync responses, or drag-and-drop screenshots here.

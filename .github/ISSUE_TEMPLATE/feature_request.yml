@@ -1,0 +1,44 @@
+name: Feature Request
+description: Propose a new training workflow, importer/exporter, or improvement to openLyft.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        openLyft stays **calm by default and deep on demand** — core gym-floor logging remains fast and offline-first, while specialized mechanics live in opt-in modules.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Training Problem or Workflow
+      description: What lifting or tracking problem are you trying to solve?
+      placeholder: When I'm logging...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should this work in the UI or math engine?
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Area / Feature Module
+      options:
+        - Core Workout Logging
+        - Routines & Scheduling
+        - Exercise Library & Calisthenics Ladders
+        - Progression & Equipment Math
+        - 21-Muscle Recovery & Analytics
+        - Import / Export / Backup
+        - Self-Hosted Sync / openSuite Bridge
+        - Accessibility & UI Polish
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context
+      description: Any mockups, references, or compatibility notes (e.g. Hevy/Strong/Garmin formats).

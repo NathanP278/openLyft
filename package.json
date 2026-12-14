@@ -1,7 +1,30 @@
 {
   "name": "openlyft",
-  "version": "0.1.0",
+  "version": "0.6.11",
+  "description": "100% free, open-source, offline-first strength and hypertrophy training PWA with 900+ exercises, 21-muscle recovery maps, plate math, and optional self-hosted sync.",
   "license": "AGPL-3.0-or-later",
+  "homepage": "https://github.com/NathanP278/openLyft#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NathanP278/openLyft.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NathanP278/openLyft/issues"
+  },
+  "keywords": [
+    "workout-tracker",
+    "strength-training",
+    "hypertrophy",
+    "fitness",
+    "pwa",
+    "offline-first",
+    "self-hosted",
+    "local-first",
+    "nextjs",
+    "dexie",
+    "turso",
+    "open-source"
+  ],
   "private": true,
   "type": "module",
   "scripts": {

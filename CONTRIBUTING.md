@@ -45,9 +45,10 @@ npm run lint
 npm run build
 ```
 
-- **Unit & Integration Tests**: Add or update Vitest tests (`*.test.ts` / `*.test.tsx`) alongside your changes, especially for pure training math, importers/exporters, sync logic, and UI workflows.
+- **Unit & Integration Tests**: Add or update Vitest tests (`*.test.ts` / `*.test.tsx`) alongside your changes, especially for pure training math, bodyweight biomechanics, importers/exporters, sync logic, and UI workflows.
 - **Offline-First Design**: Keep core workout logging, routines, and analytics functional without network access. Network features (cloud sync, WebDAV, Web Push, openSuite bridge) must remain strictly optional.
-- **Accessibility**: Follow the commitments in [ACCESSIBILITY.md](ACCESSIBILITY.md) (keyboard support, semantic HTML/ARIA, touch target sizing, and `prefers-reduced-motion` support).
+- **Design System & Accessibility**: Follow the Two-Tier Liquid Glass architecture in [DESIGN.md](DESIGN.md) and the WCAG 2.1 AA commitments in [ACCESSIBILITY.md](ACCESSIBILITY.md) (keyboard support, semantic HTML/ARIA, touch target sizing, and `prefers-reduced-motion` support).
+- **Exercise Catalog & Vector Art Scripts**: If you update exercise metadata, biomechanics load percentages, or pose art sources, rebuild and verify the compressed bundles with `npm run exercise-db:build` and `npm run exercise-art:build`.
 
 ### Commit Messages
 
@@ -69,8 +70,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) for clear, scan
 
 ## Reporting Bugs & Requesting Features
 
-- **Bugs**: Open a GitHub issue with clear reproduction steps, expected vs. actual behavior, browser/OS details (especially for PWA, iOS/Android Safari, or Wake Lock issues), and any relevant console errors.
-- **Feature Requests**: Open an issue describing the training workflow or problem you want to solve before investing in large changes.
+Please use the structured GitHub issue templates when opening an issue:
+
+- **Bugs**: Use the **Bug Report** template with reproduction steps, expected vs. actual behavior, hosting/sync mode, browser/OS/PWA details, and any console errors.
+- **Feature Requests**: Use the **Feature Request** template describing the training workflow or problem you want to solve before investing in large changes.
+- **Exercise Catalog / Biomechanics / Art**: Use the **Exercise Catalog Update** template for new exercises, muscle mappings, bodyweight load percentages, or CC BY-SA 4.0 vector pose art.
 - **Security Issues**: Do **not** report security vulnerabilities in public issues. Follow [SECURITY.md](SECURITY.md) instead.
 
 ## Licensing & Asset Hygiene

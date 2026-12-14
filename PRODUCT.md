@@ -33,7 +33,7 @@ Unlike commercial workout trackers that gate analytics, routines, or history beh
 - **Core routes:** Home cockpit (`/`), active workout stage (`/workout`), routines & schedule (`/routines`), progress/stats/recovery/body metrics (`/stats`), exercise library & calisthenics ladders (`/exercises`), and settings (`/settings`).
 - **Offline-first storage & zero network boot gate:** All primary data lives in local IndexedDB (`openLyftDB` and `openLyftCacheDB` via Dexie v4) with an installable PWA service worker. Sync, Web Push, and openSuite bridge calls are strictly optional and must never block boot or workout logging.
 - **Modular progressive disclosure:** 7 opt-in feature modules (`progression`, `effort`, `equipmentMath`, `unilateral`, `intensifiers`, `recovery`, `calisthenics`) configured via goal presets (`general`, `hypertrophy`, `strength`, `calisthenics`, `power`) or toggled individually in Settings.
-- **Domain engines:** Guilt-free rotation queue & weekly calendar scheduler; stateless progression engine (%TM waves, double progression, RPE/RIR autoregulation, stall deloads); bounded-knapsack DP plate solver with per-gym plate inventories and pin-stack snapping; 21-muscle ACWR recovery & weekly hard-set landmarks; unlimited Monthly/Quarterly/Yearly reports & Rep-Max ladders; Garmin `.fit`, formula-safe CSV, JSON, and WebDAV export/backup; Hevy, Strong, FitNotes, openGym, and GymMane importers.
+- **Domain engines:** Guilt-free rotation queue & weekly calendar scheduler with multi-select exercise picker and per-set routine cards; scientifically audited 256-exercise bodyweight biomechanics engine with transparent `+kg`/`-kg` load tracking; stateless progression engine (%TM waves, double progression, RPE/RIR autoregulation, stall deloads); bounded-knapsack DP plate solver with equipment-first Gym Profiles and pin-stack snapping; 21-muscle ACWR recovery & weekly hard-set landmarks; GitHub-style Month/Quarter/Year training calendar heatmaps; unlimited Monthly/Quarterly/Yearly reports, Rep-Max ladders, and 6-slide 1080×1350 offline Canvas PNG Share Card deck; Garmin `.fit`, formula-safe CSV, JSON, and WebDAV export/backup; Hevy, Strong, FitNotes, openGym, and GymMane importers.
 - **Binding scope boundaries (non-goals):**
   - **Web PWA primary:** No separate native iOS/Android rewrite planned.
   - **No nutrition tracking:** Food and macro logging stay strictly in sibling **openCalory**; openLyft only exchanges bodyweight and training-day summaries through the openSuite bridge/handoff.
@@ -48,12 +48,13 @@ Unlike commercial workout trackers that gate analytics, routines, or history beh
 
 ## Evidence on Hand
 
-- **Live runnable web application:** Next.js 16 App Router (`src/app/`), verified by 28 Vitest test suites (`npm test`) and production build (`npm run build`).
+- **Live runnable web application:** Next.js 16 App Router (`src/app/`), verified by 68 Vitest test suites (395 tests via `npm test`), ESLint (`npm run lint`), and production build (`npm run build`).
 - **Bundled offline datasets & assets:**
-  - Exercise catalog (`public/data/`, 900+ exercises built via `scripts/build-exercise-catalog.ts`)
+  - Exercise catalog (`public/data/`, 900 exercises built via `scripts/build-exercise-catalog.ts`)
   - Vector exercise pose art (`public/art/`, 473 CC BY-SA 4.0 pose packs built via `scripts/build-exercise-art.ts`)
   - PWA icons (`public/icons/icon-192.png`, `public/icons/icon-512.png`) and service worker (`public/sw.js`)
-- **Project documentation:** [README.md](README.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [CREDITS.md](CREDITS.md), [NOTICE.md](NOTICE.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
+  - Product screenshots (`docs/images/`, captured from the live production app in dark, light, and mobile viewports)
+- **Project documentation:** [README.md](README.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [CHANGELOG.md](CHANGELOG.md), [DESIGN.md](DESIGN.md), [ACCESSIBILITY.md](ACCESSIBILITY.md), [CREDITS.md](CREDITS.md), [NOTICE.md](NOTICE.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Explicit absences (do not fabricate):** No customer testimonials, user counts, third-party press quotes, App Store/Play Store listings, or pricing tiers exist.
 
 ## Product Principles

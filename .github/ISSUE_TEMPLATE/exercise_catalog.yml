@@ -1,0 +1,38 @@
+name: Exercise Catalog or Biomechanics Update
+description: Suggest a new exercise, fix muscle mappings, update bodyweight load %, or contribute CC BY-SA 4.0 vector art.
+title: "[Catalog]: "
+labels: ["catalog"]
+body:
+  - type: input
+    id: exercise_name
+    attributes:
+      label: Exercise Name (and slug, if existing)
+      placeholder: e.g. Chest-Supported T-Bar Row (t-bar-row)
+    validations:
+      required: true
+  - type: dropdown
+    id: change_type
+    attributes:
+      label: Type of Update
+      options:
+        - Add new exercise
+        - Fix primary/secondary muscles
+        - Fix bodyweight load % or assisted mode
+        - Fix equipment or unilateral defaults
+        - Add/improve CC BY-SA 4.0 vector pose art
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details & Rationale
+      description: Include target primary/secondary muscles, equipment, and any biomechanical references.
+    validations:
+      required: true
+  - type: checkboxes
+    id: license_check
+    attributes:
+      label: Asset License Confirmation
+      options:
+        - label: I confirm this request does NOT include proprietary media (such as Gym Visual photos/GIFs).
+          required: true

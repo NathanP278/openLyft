@@ -27,7 +27,8 @@ next-env.d.ts
 *.db-wal
 /data/*.db
 
-# superpowers / worktrees
+# superpowers / worktrees / IDE
 /.worktrees/
 /worktrees/
 /.superpowers/
+/.openidea/

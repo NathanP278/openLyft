@@ -9,7 +9,7 @@ We aim to conform to the **Web Content Accessibility Guidelines (WCAG) 2.1, Leve
 ## Accessibility Practices in openLyft
 
 - **Semantic UI Primitives**: Interactive controls, dialogs, sheets, tabs, and menus are built on accessible `@base-ui/react` primitives with proper ARIA roles, states, and keyboard focus management.
-- **Keyboard Navigation**: Core flows support keyboard operation (`Tab`, `Shift+Tab`, `Enter`, `Space`, `Escape`, and arrow keys within composite widgets) with visible focus indicators.
+- **Keyboard Navigation**: Core flows support keyboard operation (`Tab`, `Shift+Tab`, `Enter`, `Space`, `Escape`, `⌘K`/`Ctrl+K` Command Palette, `Ctrl/⌘+Z` UndoToast, and arrow-key navigation across composite widgets including Month/Quarter/Year training calendar heatmaps) with focus trapping in modals/sheets (`useDialogA11y`) and visible focus indicators.
 - **Color Contrast & Themes**: Both dark and light Liquid Glass themes are designed to preserve readable text and control contrast, and status cues (such as ACWR recovery states, PR badges, and completed sets) pair color with text labels or icons rather than relying on color alone.
 - **Motion Sensitivity**: Animations and transitions respect the user's `prefers-reduced-motion` operating system preference.
 - **Touch & One-Handed Ergonomics**: Active workout controls—including set checkboxes, the thumb keypad, and rest timer actions—use generous touch targets for reliable use during training.
@@ -18,7 +18,7 @@ We aim to conform to the **Web Content Accessibility Guidelines (WCAG) 2.1, Leve
 
 ## Known Limitations & Ongoing Work
 
-- Exported PNG share cards rendered via HTML Canvas are static images; the underlying statistics remain accessible as structured text in the Monthly Reports view.
+- Exported PNG share cards rendered via the 6-slide HTML Canvas deck are static images; the underlying statistics remain accessible as structured text in the Workout Recap and Stats & Reports views.
 - Complex interactive SVG muscle diagrams and high-density analytics views are continuously tested and refined for smoother screen-reader announcements.
 
 ## Feedback & Reporting Accessibility Issues
