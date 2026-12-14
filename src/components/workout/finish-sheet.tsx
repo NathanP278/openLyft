@@ -289,7 +289,7 @@ function FinishSheetInner({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
         transition={SPRING_SHEET}
-        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
+        className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[88dvh] rounded-t-2xl sm:rounded-xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">

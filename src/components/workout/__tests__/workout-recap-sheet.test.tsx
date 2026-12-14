@@ -168,4 +168,39 @@ describe('<WorkoutRecapSheet />', () => {
       createSpy.mockRestore();
     }
   });
+
+  it('keeps WorkoutRecapSheet scrollable on mobile and scrolls the Share Card into view when toggled open', () => {
+    const scrollIntoViewMock = vi.fn();
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+
+    try {
+      render(
+        <WorkoutRecapSheet
+          open
+          session={sampleSession}
+          recap={recapWithPrs}
+          unit="kg"
+          bodyMapSex="male"
+          onDone={vi.fn()}
+        />,
+      );
+
+      const dialog = screen.getByRole('dialog', { name: /workout complete/i });
+      const sheet = dialog.querySelector('.modal-viewport-sheet');
+      expect(sheet).not.toBeNull();
+      expect(sheet?.className).toContain('overflow-y-auto');
+      expect(sheet?.className).toContain('overscroll-contain');
+
+      fireEvent.click(screen.getByRole('button', { name: /share card/i }));
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+      rafSpy.mockRestore();
+    }
+  });
 });

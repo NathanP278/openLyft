@@ -204,7 +204,7 @@
   .tabular-nums { font-variant-numeric: tabular-nums; }
   .touch-target { position: relative; }
   .modal-viewport-overlay { position: fixed; left: 0; right: 0; top: var(--vv-offset-top, 0px); height: var(--vvh, 100dvh); overflow: hidden; overscroll-behavior: contain; }
-  .modal-viewport-sheet { overflow: hidden; max-height: min(90dvh, calc(var(--vvh, 100dvh) - max(0.75rem, env(safe-area-inset-top, 0px)))); }
+  .modal-viewport-sheet { max-height: min(90dvh, calc(var(--vvh, 100dvh) - max(0.75rem, env(safe-area-inset-top, 0px)))); }
   @media (max-width: 639px) {
     html.keyboard-open .modal-viewport-overlay { justify-content: flex-start; padding-top: max(0.5rem, env(safe-area-inset-top, 0px)); }
     html.keyboard-open .modal-viewport-sheet { height: 100%; max-height: 100%; padding-bottom: 0.75rem; }

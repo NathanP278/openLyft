@@ -168,6 +168,7 @@ export function WorkoutRecapSheet({
   const [shareTheme, setShareTheme] = useState<'dark' | 'light'>('dark');
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
+  const shareCardRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useDialogA11y(open && Boolean(session && recap), onDone);
 
   useEffect(() => {
@@ -177,6 +178,14 @@ export function WorkoutRecapSheet({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!showShare) return;
+    const rafId = window.requestAnimationFrame(() => {
+      shareCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [showShare]);
 
   const normalizedMuscleMap = useMemo(() => {
     if (!recap) return {};
@@ -265,7 +274,7 @@ export function WorkoutRecapSheet({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
           transition={SPRING_SHEET}
-          className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 overflow-y-auto space-y-4"
+          className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-4"
         >
           {/* Celebration / Updated Header */}
           <div className="flex items-start justify-between gap-2">
@@ -299,7 +308,7 @@ export function WorkoutRecapSheet({
             <button
               type="button"
               aria-label="Close recap"
-              onClick={onDone}
+              onClick={handleClose}
               className="touch-target w-9 h-9 rounded-lg liquid-pill-glass inline-flex items-center justify-center shrink-0"
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -428,7 +437,10 @@ export function WorkoutRecapSheet({
 
           {/* Expandable Share Card Panel */}
           {showShare ? (
-            <div className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-3">
+            <div
+              ref={shareCardRef}
+              className="rounded-xl border border-border bg-surface-sub p-3.5 space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">Workout Share Card</span>
                 <div className="inline-flex rounded-lg p-0.5 bg-surface-elevated border border-border gap-0.5">

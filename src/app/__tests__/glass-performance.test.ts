@@ -96,6 +96,10 @@ describe('Obsidian Precision 2-tier performance contract', () => {
     expect(css).toContain('.surface-floating-bar');
     expect(css).toContain('html.keyboard-open');
 
+    const sheetBlock = extractRuleBlock(css, '.modal-viewport-sheet');
+    expect(sheetBlock).not.toBe('');
+    expect(sheetBlock).not.toMatch(/overflow\s*:\s*hidden/i);
+
     const cardBlock = css.match(/\.surface-glass-card\s*\{[^}]*\}/)?.[0] ?? '';
     expect(cardBlock).not.toBe('');
     expect(cardBlock).not.toContain('backdrop-filter');

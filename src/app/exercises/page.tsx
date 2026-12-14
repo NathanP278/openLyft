@@ -501,7 +501,7 @@ export default function ExercisesPage() {
           <div
             ref={confirmDeleteRef}
             tabIndex={-1}
-            className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-sm rounded-xl p-5 space-y-4"
+            className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-sm rounded-xl p-5 overflow-y-auto overscroll-contain space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">

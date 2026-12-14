@@ -373,7 +373,7 @@ function ImportWizardSheetInner({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="import-wizard-title"
         onClick={(e) => e.stopPropagation()}
-        className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-xl p-5 space-y-4"
+        className="modal-viewport-sheet surface-elevated-sheet w-full max-w-xl max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
