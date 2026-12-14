@@ -65,7 +65,7 @@ const PR_SESSION: WorkoutSession = {
 };
 
 describe('GymCalendarPanel & WorkoutDetailSheet', () => {
-  it('switches Month/Year/Multi-Year zooms, displays Active Weekly Streak, selects trained day, and offers backlog/rest actions on empty day', () => {
+  it('switches Month/Quarter/Year zooms with GitHub intensity heatmaps, displays Active Weekly Streak, selects trained day across all views, and prioritizes workout over rest styling', () => {
     const onSelectSession = vi.fn();
     const onStartBacklogWorkout = vi.fn();
     const onToggleRestDay = vi.fn();
@@ -73,7 +73,10 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     render(
       <GymCalendarPanel
         sessions={[PRIOR_SESSION, PR_SESSION]}
-        restDays={[{ date: '2026-12-11', updatedAt: 1 }]}
+        restDays={[
+          { date: '2026-12-10', updatedAt: 1 }, // Same day as PR_SESSION -> workout intensity must win
+          { date: '2026-12-11', updatedAt: 2 },
+        ]}
         referenceDateIso="2026-12-12"
         onSelectSession={onSelectSession}
         onStartBacklogWorkout={onStartBacklogWorkout}
@@ -82,9 +85,17 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     );
 
     expect(screen.getByText(/2-week streak/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Multi-Year/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Less')).toBeInTheDocument();
+    expect(screen.getByText('More')).toBeInTheDocument();
+
+    // Dec 10 has both workout and rest day -> workout cobalt intensity wins (not amber rest styling)
+    const dec10Btn = screen.getByRole('button', { name: /2026-12-10/i });
+    expect(dec10Btn.className).toContain('bg-cobalt');
+    expect(dec10Btn.className).not.toContain('bg-amber');
 
     // Tap trained day Dec 10 -> opens day detail with session button -> clicking invokes onSelectSession
-    fireEvent.click(screen.getByRole('button', { name: /2026-12-10/i }));
+    fireEvent.click(dec10Btn);
     fireEvent.click(screen.getByRole('button', { name: /Push PR Day/i }));
     expect(onSelectSession).toHaveBeenCalledWith(PR_SESSION);
 
@@ -95,13 +106,25 @@ describe('GymCalendarPanel & WorkoutDetailSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /mark rest day/i }));
     expect(onToggleRestDay).toHaveBeenCalledWith('2026-12-09');
 
-    // Switch to Year and Multi-Year zooms
-    fireEvent.click(screen.getByRole('button', { name: /^Year$/i }));
-    expect(screen.getByText('January')).toBeInTheDocument();
-    expect(screen.getByText('December')).toBeInTheDocument();
+    // Switch to Quarter zoom -> renders Q4 2026 GitHub matrix with Mon/Wed/Fri labels & clickable day squares
+    fireEvent.click(screen.getByRole('button', { name: /^Quarter$/i }));
+    expect(screen.getByText('Q4 2026 (Oct – Dec)')).toBeInTheDocument();
+    expect(screen.getByText('Mon')).toBeInTheDocument();
+    expect(screen.getByText('Wed')).toBeInTheDocument();
+    expect(screen.getByText('Fri')).toBeInTheDocument();
+    const qDec10 = screen.getByRole('button', { name: /Dec 10, 2026: 1 workout, 2 working sets/i });
+    expect(qDec10.className).toContain('bg-cobalt');
+    fireEvent.click(qDec10);
+    expect(screen.getByRole('button', { name: /Push PR Day/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Multi-Year$/i }));
+    // Switch to Year zoom -> renders continuous 7x53 GitHub heatmap inside bounded overflow-x-auto container
+    fireEvent.click(screen.getByRole('button', { name: /^Year$/i }));
     expect(screen.getByText('2026')).toBeInTheDocument();
+    const yearScroll = screen.getByTestId('year-heatmap-scroll');
+    expect(yearScroll.className).toContain('overflow-x-auto');
+    const yDec03 = screen.getByRole('button', { name: /Dec 3, 2026: 1 workout, 1 working set/i });
+    fireEvent.click(yDec03);
+    expect(screen.getByRole('button', { name: /Push Prior/i })).toBeInTheDocument();
   });
 
   it('renders WorkoutDetailSheet with Muscle Split %, zebra set rows, inline gold PR medals, and Edit/Repeat/Save as Routine actions', () => {
