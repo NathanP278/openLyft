@@ -1,7 +1,10 @@
 import { db, generateId } from '@/lib/db/openlyft-db';
+import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { advanceRotation } from '@/lib/routines/schedule';
+import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
 import { materializeTrainingDay } from '@/lib/workout/training-days';
 import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
+import type { CatalogExercise, ExerciseConfig } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,
   Routine,
@@ -370,10 +373,36 @@ export async function finishActiveWorkout(
 export async function reopenFinishedWorkout(
   workoutId: string,
   now: number = Date.now(),
+  opts?: {
+    catalogMap?: Map<string, CatalogExercise>;
+    configs?: Map<string, ExerciseConfig>;
+  },
 ): Promise<ActiveWorkoutDraft> {
   const workout = await db.workouts.get(workoutId);
   if (!workout) {
     throw new Error(`Workout not found: ${workoutId}`);
+  }
+
+  // Backfill missing (undefined) bodyweight snapshots on legacy sessions while preserving explicit 0% opt-outs
+  const needsBwBackfill = workout.exercises.some(
+    (ex) => ex.bodyweightModeSnapshot === undefined && ex.bodyweightLoadPctSnapshot === undefined,
+  );
+  let catalogMap = opts?.catalogMap;
+  let configMap = opts?.configs;
+  if (needsBwBackfill) {
+    const [catalogRows, customRows, configRows] = await Promise.all([
+      catalogMap ? Promise.resolve([]) : loadExerciseCatalog().catch(() => []),
+      catalogMap ? Promise.resolve([]) : db.customExercises.toArray(),
+      configMap ? Promise.resolve([]) : db.exerciseConfigs.toArray(),
+    ]);
+    if (!catalogMap) {
+      catalogMap = new Map<string, CatalogExercise>();
+      for (const c of catalogRows) catalogMap.set(c.id, c);
+      for (const c of customRows) catalogMap.set(c.id, c);
+    }
+    if (!configMap) {
+      configMap = new Map<string, ExerciseConfig>(configRows.map((c) => [c.id, c]));
+    }
   }
 
   const draft: ActiveWorkoutDraft = {
@@ -388,13 +417,29 @@ export async function reopenFinishedWorkout(
     bodyWeightKgSnapshot: workout.bodyWeightKgSnapshot ?? null,
     isDeload: workout.isDeload,
     note: workout.note ?? null,
-    exercises: workout.exercises.map((ex) => ({
-      ...ex,
-      sets: ex.sets.map((s) => ({
-        ...s,
-        sides: s.sides ? { L: { ...s.sides.L }, R: { ...s.sides.R } } : null,
-      })),
-    })),
+    exercises: workout.exercises.map((ex) => {
+      const missingBw =
+        ex.bodyweightModeSnapshot === undefined && ex.bodyweightLoadPctSnapshot === undefined;
+      const bwMeta = missingBw
+        ? resolveExerciseBodyweightMeta(
+            catalogMap?.get(ex.exerciseId),
+            configMap?.get(ex.exerciseId) ?? null,
+          )
+        : null;
+      return {
+        ...ex,
+        ...(bwMeta
+          ? {
+              bodyweightLoadPctSnapshot: bwMeta.loadPct,
+              bodyweightModeSnapshot: bwMeta.mode,
+            }
+          : {}),
+        sets: ex.sets.map((s) => ({
+          ...s,
+          sides: s.sides ? { L: { ...s.sides.L }, R: { ...s.sides.R } } : null,
+        })),
+      };
+    }),
     reopenedFromWorkoutId: workout.id,
     originalFinishedAt: workout.finishedAt,
     originalDurationSec: workout.durationSec,

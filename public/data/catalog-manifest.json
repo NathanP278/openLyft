@@ -1,9 +1,9 @@
 {
   "version": 1,
   "exerciseCount": 900,
-  "catalogGzipBytes": 99636,
-  "catalogRawBytes": 615798,
-  "catalogSha256": "412e50dc9d9b3f670a4209dd9d29193e41a313391ac5980422a25e87365fb588",
+  "catalogGzipBytes": 99621,
+  "catalogRawBytes": 615772,
+  "catalogSha256": "f741f178298be7d5bd83d798890646e32e39be7b51bc6479b3baca604d7b76e3",
   "artCount": 473,
   "artPackGzipBytes": 6606923,
   "artPackRawBytes": 22535973,

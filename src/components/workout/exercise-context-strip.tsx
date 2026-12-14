@@ -156,7 +156,13 @@ export function ExerciseContextStrip({
           />
           <span className="font-semibold text-foreground tabular-nums whitespace-nowrap">
             {prescription.weightKg != null
-              ? `${formatWeight(prescription.weightKg, unit)} × ${prescription.reps}`
+              ? `${
+                  config?.assisted || assisted
+                    ? `-${formatWeight(prescription.weightKg, unit)}`
+                    : equipment === 'bodyweight'
+                      ? `+${formatWeight(prescription.weightKg, unit)}`
+                      : formatWeight(prescription.weightKg, unit)
+                } × ${prescription.reps}`
               : `${prescription.reps} reps`}
           </span>
           <span className="text-muted-foreground">· {prescription.why}</span>

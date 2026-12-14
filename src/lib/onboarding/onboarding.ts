@@ -147,6 +147,7 @@ export async function getLatestWeightLog(
   if (logs.length === 0) return null;
   logs.sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date);
+    if (a.recordedAt !== b.recordedAt) return (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '');
     return (b.createdAt ?? 0) - (a.createdAt ?? 0);
   });
   return logs[0] ?? null;

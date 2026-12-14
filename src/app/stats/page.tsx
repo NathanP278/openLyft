@@ -76,9 +76,11 @@ function StatsPageContent() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadExerciseCatalog().then((items) => {
-      if (!cancelled) setCatalog(items);
-    });
+    void loadExerciseCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };

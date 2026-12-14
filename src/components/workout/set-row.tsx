@@ -180,7 +180,7 @@ export function SetRow({
                 type="button"
                 onClick={() => onEditField('weightKg', side)}
                 aria-label={`Set ${index + 1} ${side} weight`}
-                className="touch-target liquid-input-well h-8 rounded-lg text-xs font-semibold tabular-nums text-foreground"
+                className="touch-target liquid-input-well h-8 px-1 rounded-lg text-xs font-semibold tabular-nums text-foreground truncate"
               >
                 {side}:{formatWeightNumber(set.sides?.[side].weightKg, unit, bodyweightMode)}
               </button>

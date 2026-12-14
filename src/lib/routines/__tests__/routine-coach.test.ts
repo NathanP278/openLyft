@@ -276,4 +276,74 @@ describe('computeRoutineSlotCues (Smart Routine Coach)', () => {
     expect(deloadCues[0].kind).toBe('deload');
     expect(deloadCues[0].label).toContain('↘ Deload');
   });
+
+  it('classifies reduced assistance on assisted lifts as progression (not deload) in computeRoutineSlotCues', () => {
+    const assistCatalog = new Map<string, CatalogExercise>([
+      [
+        'assisted-pull-up',
+        {
+          id: 'assisted-pull-up',
+          name: 'Assisted Pull-up',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'lats',
+          secondaryMuscles: ['biceps'],
+          equipment: 'machine',
+          assisted: true,
+          bodyweightLoadPct: 0.95,
+          bodyweightMode: 'assisted',
+        },
+      ],
+    ]);
+    const assistRoutine: Routine = {
+      id: 'rtn_assist',
+      name: 'Pull',
+      folderId: null,
+      order: 0,
+      slots: [
+        {
+          id: 'slot_apu',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          sets: 3,
+          repsMin: 6,
+          repsMax: 8,
+          restSec: 120,
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const assistHistory: WorkoutSession[] = [
+      {
+        id: 'w_apu_1',
+        date: '2026-12-10',
+        startedAt: 1000,
+        finishedAt: 2000,
+        durationSec: 1000,
+        pausedSec: 0,
+        name: 'Pull',
+        exercises: [
+          {
+            id: 'e_apu',
+            exerciseId: 'assisted-pull-up',
+            nameSnapshot: 'Assisted Pull-up',
+            bodyweightLoadPctSnapshot: 0.95,
+            bodyweightModeSnapshot: 'assisted',
+            sets: [
+              { id: 'sa1', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true },
+              { id: 'sa2', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true },
+              { id: 'sa3', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true },
+            ],
+          },
+        ],
+        createdAt: 2000,
+        updatedAt: 2000,
+      },
+    ];
+    const cues = computeRoutineSlotCues(assistRoutine, assistHistory, new Map(), assistCatalog, 'kg');
+    expect(cues[0].kind).toBe('up_weight');
+    expect(cues[0].label).not.toContain('Deload');
+    expect(cues[0].label).toContain('-17.5 kg');
+  });
 });

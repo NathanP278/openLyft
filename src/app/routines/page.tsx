@@ -29,9 +29,11 @@ export default function RoutinesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadExerciseCatalog().then((items) => {
-      if (!cancelled) setCatalog(items);
-    });
+    void loadExerciseCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -83,7 +85,9 @@ export default function RoutinesPage() {
       prevHistory: workouts ?? [],
       exerciseConfigs: cfgMap,
     });
-    const draft = await attachLatestBodyweightSnapshots(base, { configs: cfgMap });
+    const draft = await attachLatestBodyweightSnapshots(base, {
+      configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
+    });
     await db.activeWorkout.put(draft);
     router.push('/workout');
   };

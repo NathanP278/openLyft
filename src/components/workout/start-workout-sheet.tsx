@@ -132,7 +132,9 @@ export function WorkoutLauncherContent({
         prevHistory: workouts ?? [],
         exerciseConfigs: configMap,
       });
-      return attachLatestBodyweightSnapshots(base, { configs: configMap });
+      return attachLatestBodyweightSnapshots(base, {
+        configs: (configs ?? []).length > 0 ? configMap : undefined,
+      });
     });
   };
 
@@ -140,7 +142,9 @@ export function WorkoutLauncherContent({
     await launchOrConfirm(session.name, async () => {
       const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
       const base = copyWorkoutToDraft(session, { gymId: settings?.activeGymId ?? null });
-      return attachLatestBodyweightSnapshots(base, { configs: configMap });
+      return attachLatestBodyweightSnapshots(base, {
+        configs: (configs ?? []).length > 0 ? configMap : undefined,
+      });
     });
   };
 

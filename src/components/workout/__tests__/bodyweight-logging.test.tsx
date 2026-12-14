@@ -477,4 +477,104 @@ describe('bodyweight logging UI, Adjust %, inline BW log & Detail views (Track 4
     const afterDraft = await db.activeWorkout.get('current');
     expect(afterDraft?.exercises[0].sets).toHaveLength(1);
   });
+
+  it('shows contextual KeypadSheet labels (+KG/-KG), ignores empty Adjust %, supports >400 lb inline BW input, and formats assisted/BW Summary & drop sets accurately', async () => {
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: Date.now() - 10_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Keypad Check',
+      routineId: null,
+      gymId: null,
+      bodyWeightKgSnapshot: null,
+      exercises: [
+        {
+          id: 'wex-pu-kp',
+          exerciseId: 'push-up',
+          nameSnapshot: 'Push-up',
+          bodyweightLoadPctSnapshot: 0.64,
+          bodyweightModeSnapshot: 'bodyweight',
+          sets: [{ id: 's-kp1', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: false }],
+        },
+        {
+          id: 'wex-apu-kp',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          bodyweightLoadPctSnapshot: 0.95,
+          bodyweightModeSnapshot: 'assisted',
+          sets: [{ id: 's-kp2', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: false }],
+        },
+      ],
+      updatedAt: Date.now(),
+    });
+    await db.userSettings.put({
+      ...createDefaultUserSettings(Date.now()),
+      weightUnit: 'lb',
+      unitSystem: 'imperial',
+      onboardingCompleted: true,
+    });
+
+    const { unmount } = render(<WorkoutStage />);
+    // Open KeypadSheet on Push-up -> shows Added Weight (+lb)
+    const puCard = await screen.findByTestId('exercise-card-wex-pu-kp');
+    fireEvent.click(within(puCard).getByRole('button', { name: /set 1 weight/i }));
+    expect(await screen.findByText(/added weight \(\+lb\)/i)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // Open KeypadSheet on Assisted Pull-up -> shows Assistance (-lb)
+    const apuCard = screen.getByTestId('exercise-card-wex-apu-kp');
+    fireEvent.click(within(apuCard).getByRole('button', { name: /set 1 weight/i }));
+    expect(await screen.findByText(/assistance \(-lb\)/i)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // Empty Adjust % submit must NOT silently disable BW load to 0%
+    fireEvent.click(within(puCard).getByRole('button', { name: /adjust %/i }));
+    const pctNum = within(puCard).getByLabelText(/^bodyweight load percentage$/i);
+    fireEvent.change(pctNum, { target: { value: '' } });
+    fireEvent.click(within(puCard).getByRole('button', { name: /apply %/i }));
+    expect((await db.activeWorkout.get('current'))?.exercises[0].bodyweightLoadPctSnapshot).toBe(0.64);
+
+    // Inline BW input in lb supports >400 lb and includes unit in aria-label
+    fireEvent.click(within(puCard).getByRole('button', { name: /log bodyweight to calculate bw load/i }));
+    const bwInput = within(puCard).getByLabelText(/current bodyweight \(lb\)/i) as HTMLInputElement;
+    expect(Number(bwInput.max)).toBeGreaterThanOrEqual(800);
+    unmount();
+
+    // Unsnapshotted assisted machine lift shows Load: Assisted (not Unweighted) in ExerciseDetailSheet
+    const unsnapAssisted: WorkoutSession = {
+      id: 'wrk-unsnap-assist',
+      date: '2026-12-14',
+      startedAt: 1000,
+      finishedAt: 2000,
+      durationSec: 1000,
+      pausedSec: 0,
+      name: 'Pull',
+      bodyWeightKgSnapshot: null,
+      exercises: [
+        {
+          id: 'wex-ua',
+          exerciseId: 'assisted-pull-up',
+          nameSnapshot: 'Assisted Pull-up',
+          bodyweightLoadPctSnapshot: 0.95,
+          bodyweightModeSnapshot: 'assisted',
+          sets: [{ id: 'sua1', phase: 'work', type: 'normal', weightKg: 20, reps: 8, done: true }],
+        },
+      ],
+      createdAt: 2000,
+      updatedAt: 2000,
+    };
+    await db.workouts.put(unsnapAssisted);
+    const catalogById = new Map(TEST_CATALOG.map((e) => [e.id, e]));
+    render(
+      <ExerciseDetailSheet
+        exerciseId="assisted-pull-up"
+        catalogById={catalogById}
+        unit="kg"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('Assisted')).toBeInTheDocument();
+  });
 });

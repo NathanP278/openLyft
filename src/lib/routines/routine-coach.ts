@@ -66,11 +66,16 @@ export function computeRoutineSlotCues(
     const repsMin = Math.max(1, slot.repsMin ?? 8);
     const repsMax = Math.max(repsMin, slot.repsMax ?? Math.max(repsMin, 12));
 
+    const meta = catalogById.get(slot.exerciseId);
+    const isAssisted = Boolean(
+      savedConfig?.assisted ?? (meta?.assisted || meta?.bodyweightMode === 'assisted'),
+    );
     const effectiveConfig: ExerciseConfig = savedConfig?.progression
-      ? savedConfig
+      ? { ...savedConfig, assisted: isAssisted }
       : {
           ...(savedConfig ?? { id: slot.exerciseId, updatedAt: 0 }),
           id: slot.exerciseId,
+          assisted: isAssisted,
           progression: {
             policy: 'double',
             stepKg: 2.5,
@@ -80,7 +85,6 @@ export function computeRoutineSlotCues(
           updatedAt: savedConfig?.updatedAt ?? 0,
         };
 
-    const meta = catalogById.get(slot.exerciseId);
     const prescription = nextPrescription(sessions, effectiveConfig, slot, gym, {
       equipment: meta?.equipment,
       unit,
@@ -92,25 +96,34 @@ export function computeRoutineSlotCues(
     let label = 'Hold';
     let repDirection: 'up' | 'down' | undefined;
 
+    const formatTargetWeight = (kg: number) =>
+      isAssisted ? `-${formatWeight(kg, unit)}` : formatWeight(kg, unit);
+
     if (effectiveConfig.progression?.policy !== 'off') {
-      if (
-        prescription.isDeload ||
-        (prescription.weightKg != null &&
-          prev.weightKg != null &&
-          prescription.weightKg < prev.weightKg - 0.01)
-      ) {
+      const weightMovedHarder =
+        prescription.weightKg != null &&
+        prev.weightKg != null &&
+        (isAssisted
+          ? prescription.weightKg < prev.weightKg - 0.01
+          : prescription.weightKg > prev.weightKg + 0.01);
+      const weightMovedEasier =
+        prescription.weightKg != null &&
+        prev.weightKg != null &&
+        (isAssisted
+          ? prescription.weightKg > prev.weightKg + 0.01
+          : prescription.weightKg < prev.weightKg - 0.01);
+
+      if (prescription.isDeload || weightMovedEasier) {
         kind = 'deload';
         label =
           prescription.weightKg != null
-            ? `↘ Deload · ${formatWeight(prescription.weightKg, unit)}`
+            ? `↘ Deload · ${formatTargetWeight(prescription.weightKg)}`
             : '↘ Deload';
-      } else if (
-        prescription.weightKg != null &&
-        prev.weightKg != null &&
-        prescription.weightKg > prev.weightKg + 0.01
-      ) {
+      } else if (weightMovedHarder) {
         kind = 'up_weight';
-        label = `↗ Weight · ${formatWeight(prescription.weightKg, unit)}`;
+        label = isAssisted
+          ? `↗ Less Assist · ${formatTargetWeight(prescription.weightKg!)}`
+          : `↗ Weight · ${formatTargetWeight(prescription.weightKg!)}`;
       } else if (prev.minReps != null && prescription.reps !== prev.minReps) {
         kind = 'adjust_reps';
         repDirection = prescription.reps < prev.minReps ? 'down' : 'up';

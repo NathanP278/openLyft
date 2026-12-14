@@ -24,6 +24,7 @@ import { useTimerStore } from '@/lib/pwa/timer-store';
 import { unlockAudio } from '@/lib/pwa/sound';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
+import { maybeAutoSyncSuite } from '@/lib/suite/auto-sync';
 import { formatWeight, getTodayIsoDate, type WeightUnit } from '@/lib/units';
 import { useUiStore } from '@/stores/ui-store';
 import { ExerciseCard } from '@/components/workout/exercise-card';
@@ -158,9 +159,11 @@ export function WorkoutStage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadExerciseCatalog().then((items) => {
-      if (!cancelled) setCatalog(items);
-    });
+    void loadExerciseCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -662,7 +665,7 @@ export function WorkoutStage() {
   const liveVolumeKg = computeWorkingVolumeKg(draft);
 
   return (
-    <div className="w-full flex flex-col min-h-dvh">
+    <div className="w-full flex flex-col flex-1">
       <WorkoutStageHeader
         name={draft.name}
         paused={Boolean(draft.pausedAt)}
@@ -802,7 +805,10 @@ export function WorkoutStage() {
               const nextMode =
                 clamped <= 0
                   ? 'none'
-                  : exConfig?.assisted || exMeta?.assisted || ex.bodyweightModeSnapshot === 'assisted'
+                  : exConfig?.assisted ||
+                      exMeta?.assisted ||
+                      exMeta?.bodyweightMode === 'assisted' ||
+                      ex.bodyweightModeSnapshot === 'assisted'
                     ? 'assisted'
                     : 'bodyweight';
               void db.exerciseConfigs.put({
@@ -827,15 +833,19 @@ export function WorkoutStage() {
             }}
             onLogBodyweight={(weightKg) => {
               const now = getNowMs();
-              void db.weightLogs.put({
-                id: generateId('wt'),
-                date: getTodayIsoDate(new Date(now)),
-                weightKg,
-                source: 'openlyft',
-                recordedAt: new Date(now).toISOString(),
-                createdAt: now,
-                updatedAt: now,
-              });
+              void db.weightLogs
+                .put({
+                  id: generateId('wt'),
+                  date: getTodayIsoDate(new Date(now)),
+                  weightKg,
+                  source: 'openlyft',
+                  recordedAt: new Date(now).toISOString(),
+                  createdAt: now,
+                  updatedAt: now,
+                })
+                .then(() => {
+                  void maybeAutoSyncSuite('weight').catch(() => {});
+                });
               void mutateDraft((cur) => ({
                 ...cur,
                 bodyWeightKgSnapshot: weightKg,
@@ -865,12 +875,12 @@ export function WorkoutStage() {
                 exerciseId={ex.exerciseId}
                 exerciseName={ex.nameSnapshot}
                 equipment={exMeta?.equipment}
-                assisted={exMeta?.assisted}
+                assisted={Boolean(exMeta?.assisted || exMeta?.bodyweightMode === 'assisted')}
                 setCount={ex.sets.filter((s) => s.phase !== 'warmup').length}
                 currentWeightKg={activeWorkWeight}
                 prevWeightKg={prevCompletedWeight}
                 unit={ex.unitSnapshot ?? unit}
-                history={workouts ?? []}
+                history={priorWorkouts}
                 config={exConfig}
                 gym={activeGym ?? null}
                 showProgression={effectiveSettings.modules.progression}
@@ -977,7 +987,19 @@ export function WorkoutStage() {
 
       <KeypadSheet
         open={Boolean(keypadTarget)}
-        label={keypadTarget?.field === 'weightKg' ? 'Weight' : keypadTarget?.field === 'reps' ? 'Reps' : effortScale.toUpperCase()}
+        label={
+          keypadTarget?.field === 'weightKg'
+            ? activeKeypadExercise?.bodyweightModeSnapshot === 'assisted' &&
+              (activeKeypadExercise?.bodyweightLoadPctSnapshot ?? 0) > 0
+              ? `Assistance (-${activeKeypadExercise.unitSnapshot ?? unit})`
+              : activeKeypadExercise?.bodyweightModeSnapshot === 'bodyweight' &&
+                  (activeKeypadExercise?.bodyweightLoadPctSnapshot ?? 0) > 0
+                ? `Added Weight (+${activeKeypadExercise.unitSnapshot ?? unit})`
+                : 'Weight'
+            : keypadTarget?.field === 'reps'
+              ? 'Reps'
+              : effortScale.toUpperCase()
+        }
         mode={keypadTarget?.field === 'weightKg' ? 'weight' : keypadTarget?.field === 'reps' ? 'reps' : 'rir'}
         initialValue={displayKeypadValue}
         unit={activeKeypadExercise?.unitSnapshot ?? unit}

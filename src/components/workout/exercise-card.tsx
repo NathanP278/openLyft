@@ -85,7 +85,11 @@ function buildCollapsedSummary(
             mode: bwMode,
           })
         : Math.max(0, raw ?? 0);
-      if (eff > bestEffective) {
+      const isBetterAssistedUnloaded =
+        bwMode === 'assisted' &&
+        !hasBw &&
+        (bestExternal === null || (raw ?? Infinity) < (bestExternal ?? Infinity));
+      if (eff > bestEffective || isBetterAssistedUnloaded) {
         bestEffective = eff;
         bestExternal = raw;
       }
@@ -312,6 +316,7 @@ export function ExerciseCard({
 
   const applyPctOverride = () => {
     if (!onChangeLoadPct) return;
+    if (pctDraft.trim() === '') return;
     const parsed = Number(pctDraft);
     if (!Number.isFinite(parsed)) return;
     const clampedPct = Math.min(100, Math.max(0, Math.round(parsed))) / 100;
@@ -469,9 +474,9 @@ export function ExerciseCard({
                   type="number"
                   inputMode="decimal"
                   min={20}
-                  max={400}
+                  max={unit === 'lb' ? 900 : 400}
                   step={0.1}
-                  aria-label="Current bodyweight"
+                  aria-label={`Current bodyweight (${unit})`}
                   placeholder={unit === 'lb' ? '175' : '80'}
                   value={bwInput}
                   onChange={(e) => setBwInput(e.target.value)}
@@ -522,6 +527,12 @@ export function ExerciseCard({
                   aria-label="Bodyweight load percentage"
                   value={pctDraft}
                   onChange={(e) => setPctDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyPctOverride();
+                    }
+                  }}
                   className="liquid-input-well w-16 h-8 px-2 rounded-lg text-xs font-mono tabular-nums text-foreground text-center"
                 />
                 <button

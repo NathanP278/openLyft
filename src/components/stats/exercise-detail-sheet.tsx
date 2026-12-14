@@ -259,7 +259,19 @@ function formatSetMainText(
 
   if (set.drops && set.drops.length > 0) {
     const dropStr = set.drops
-      .map((d) => `${formatWeight(d.weightKg, unit)}${eachSuffix} × ${d.reps}`)
+      .map((d) => {
+        if (isBw) {
+          const dropLabel = formatBodyweightSetLabel({
+            externalWeightKg: d.weightKg,
+            effectiveWeightKg: computeEffectiveLoadKg(d.weightKg, bwOpts),
+            mode: bwMode,
+            hasBodyweightSnapshot: Boolean(entry.bodyWeightKgSnapshot && entry.bodyWeightKgSnapshot > 0),
+            unit,
+          });
+          return `${dropLabel} × ${d.reps}`;
+        }
+        return `${formatWeight(d.weightKg, unit)}${eachSuffix} × ${d.reps}`;
+      })
       .join(' → ');
     primarySegment = primarySegment ? `${primarySegment} → ${dropStr}` : dropStr;
   }
@@ -514,14 +526,27 @@ function ExerciseDetailSheetBody({
 
   // Prepare filtered trend chart points
   const allHistoryPoints = summary?.historyPoints ?? [];
+  const hasPositiveWeightHistory = allHistoryPoints.some((pt) => pt.topWeightKg > 0);
   const filteredPoints = (() => {
     const withValue = allHistoryPoints
-      .map((pt, idx) => ({
-        point: pt,
-        value: getMetricValue(pt, activeMetric),
-        key: `${pt.workoutId}-${idx}`,
-        dateMs: parseLocalDateMs(pt.date, pt.finishedAt),
-      }))
+      .map((pt, idx) => {
+        let value = getMetricValue(pt, activeMetric);
+        // Avoid plotting 0 kg spikes from unsnapshotted legacy sessions on weighted/BW load charts
+        if (
+          hasPositiveWeightHistory &&
+          (activeMetric === 'topWeight' || activeMetric === 'volume') &&
+          value !== null &&
+          value <= 0
+        ) {
+          value = null;
+        }
+        return {
+          point: pt,
+          value,
+          key: `${pt.workoutId}-${idx}`,
+          dateMs: parseLocalDateMs(pt.date, pt.finishedAt),
+        };
+      })
       .filter((item): item is { point: ExerciseHistoryPoint; value: number; key: string; dateMs: number } => item.value !== null);
 
     if (currentUi.timeframe === 'all' || withValue.length === 0) return withValue;
@@ -669,7 +694,12 @@ function ExerciseDetailSheetBody({
     return [
       {
         label: 'Load',
-        value: isWeightedEquipment(exercise?.equipment) ? 'Unweighted' : 'Bodyweight',
+        value:
+          exercise?.assisted || exercise?.bodyweightMode === 'assisted'
+            ? 'Assisted'
+            : isWeightedEquipment(exercise?.equipment)
+              ? 'Unweighted'
+              : 'Bodyweight',
         delta: null,
       },
       {

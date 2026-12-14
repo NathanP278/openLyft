@@ -352,10 +352,16 @@ export const CATALOG_BIOMECHANICS_MAP: Record<string, BodyweightBiomechanics> = 
     '~75% BW — single-leg hip hinge balancing torso and cantilevered free leg over stance hip.',
   ),
   ...group(
-    ['nordic-curl', 'ring-hamstring-curl', 'banded-nordic-curl', 'banded-nordic-curl-negative'],
+    ['nordic-curl', 'ring-hamstring-curl'],
     0.75,
     'bodyweight',
     '~75% BW — knee-pivoted hamstring lever moving ~88% upper-body segments with effective moment factor (de Leva, 1996).',
+  ),
+  ...group(
+    ['banded-nordic-curl', 'banded-nordic-curl-negative'],
+    0.75,
+    'assisted',
+    '~75% BW minus band assistance — overhead band offsets knee-pivoted hamstring moment load (de Leva, 1996).',
   ),
   ...group(
     ['lying-hamstring-walkout', 'stability-ball-hamstring-curl'],

@@ -444,6 +444,7 @@ export async function attachLatestBodyweightSnapshots(
   if (weightLogs.length > 0) {
     weightLogs.sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
+      if (a.recordedAt !== b.recordedAt) return (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '');
       return (b.createdAt ?? 0) - (a.createdAt ?? 0);
     });
     const top = weightLogs[0];

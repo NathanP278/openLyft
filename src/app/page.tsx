@@ -71,18 +71,26 @@ export default function HomePage() {
   const restDays = useLiveQuery(() => db.restDays.toArray(), [], []);
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const trainingDays = useLiveQuery(() => db.trainingDays.toArray(), [], []);
-  const latestWeight = useLiveQuery(
-    () => db.weightLogs.orderBy('date').reverse().first(),
-    [],
-  );
+  const latestWeight = useLiveQuery(async () => {
+    const logs = await db.weightLogs.toArray();
+    if (logs.length === 0) return undefined;
+    logs.sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      if (a.recordedAt !== b.recordedAt) return (b.recordedAt ?? '').localeCompare(a.recordedAt ?? '');
+      return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+    });
+    return logs[0];
+  }, []);
   const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
   const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
 
   useEffect(() => {
     let cancelled = false;
-    void loadExerciseCatalog().then((items) => {
-      if (!cancelled) setCatalog(items);
-    });
+    void loadExerciseCatalog()
+      .then((items) => {
+        if (!cancelled) setCatalog(items);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -185,7 +193,7 @@ export default function HomePage() {
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
         catalogMap: catalog.length > 0 ? catalogById : undefined,
-        configs: cfgMap,
+        configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
       });
       await db.activeWorkout.put(draft);
       router.push('/workout');
@@ -239,7 +247,7 @@ export default function HomePage() {
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
         catalogMap: catalog.length > 0 ? catalogById : undefined,
-        configs: cfgMap,
+        configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
       });
       await db.activeWorkout.put(draft);
       router.push('/workout');

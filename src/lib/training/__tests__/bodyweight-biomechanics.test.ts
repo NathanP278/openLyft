@@ -129,14 +129,18 @@ describe('bodyweight biomechanics engine (Track 4 Task 1)', () => {
     }
   });
 
-  it('classifies all 14 allowlisted unpowered bodyweight-apparatus exercises as bodyweight (0.50–0.75)', () => {
+  it('classifies all 14 allowlisted unpowered bodyweight-apparatus exercises (12 bodyweight + 2 band-assisted Nordic curls, 0.50–0.75)', () => {
     const byId = new Map(catalog.map((e) => [e.id, e]));
     expect(BODYWEIGHT_APPARATUS_ALLOWLIST.size).toBe(14);
     for (const id of BODYWEIGHT_APPARATUS_ALLOWLIST) {
       const ex = byId.get(id);
       expect(ex, `Allowlisted exercise ${id} missing from catalog`).toBeDefined();
       const res = classifyCatalogBodyweight(ex!);
-      expect(res.bodyweightMode, `${id} mode`).toBe('bodyweight');
+      const expectedMode =
+        id === 'banded-nordic-curl' || id === 'banded-nordic-curl-negative'
+          ? 'assisted'
+          : 'bodyweight';
+      expect(res.bodyweightMode, `${id} mode`).toBe(expectedMode);
       expect(res.bodyweightLoadPct, `${id} pct`).toBeGreaterThanOrEqual(0.5);
       expect(res.bodyweightLoadPct, `${id} pct`).toBeLessThanOrEqual(0.75);
     }
