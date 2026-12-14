@@ -112,12 +112,14 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
     expect(screen.getByText('weeks')).toBeInTheDocument();
     // Screen-reader accessible streak count must exist outside aria-hidden SVG
     const srCount = container.querySelector('.sr-only');
-    expect(srCount?.textContent).toBe('30');
+    expect(srCount?.textContent).toBe('30 ');
+    expect(screen.getByText('weeks').textContent).toBe('30 weeks');
 
     rerender(<StreakFlameBadge weeks={1} theme="light" />);
     expect(screen.getByText('1', { selector: 'text' })).toBeInTheDocument();
     expect(screen.getByText('week')).toBeInTheDocument();
-    expect(container.querySelector('.sr-only')?.textContent).toBe('1');
+    expect(container.querySelector('.sr-only')?.textContent).toBe('1 ');
+    expect(screen.getByText('week').textContent).toBe('1 week');
   });
 
   it('sets aria-hidden on inactive slides, omits CSS scroll-smooth for reduced-motion, supports tablist Arrow keys, and uses WCAG-AA text-slate-600 on light month calendar', () => {
@@ -153,5 +155,56 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
     );
     const inactiveDay = container.querySelector('[data-cal-day="1"]');
     expect(inactiveDay?.className).toContain('text-slate-600');
+  });
+
+  it('preserves smooth scroll on internal dot/button nav, resyncs scrollLeft on resize, and applies roving tabIndex + padded dot targets', () => {
+    const scrollToMock = vi.fn();
+    function Harness() {
+      const [idx, setIdx] = React.useState(0);
+      return (
+        <ShareDeckShell
+          slides={SLIDES}
+          activeIndex={idx}
+          onActiveIndexChange={setIdx}
+          theme="dark"
+          onCycleTheme={vi.fn()}
+          onShare={vi.fn()}
+          onDownloadPng={vi.fn()}
+          onCopyText={vi.fn()}
+          copied={false}
+        />
+      );
+    }
+
+    render(<Harness />);
+    const track = screen.getByTestId('share-deck-track') as HTMLDivElement;
+    let width = 320;
+    Object.defineProperty(track, 'clientWidth', { get: () => width, configurable: true });
+    let scrollLeftVal = 0;
+    const scrollLeftSetter = vi.fn((v: number) => {
+      scrollLeftVal = v;
+    });
+    Object.defineProperty(track, 'scrollLeft', {
+      get: () => scrollLeftVal,
+      set: scrollLeftSetter,
+      configurable: true,
+    });
+    track.scrollTo = scrollToMock;
+
+    const tabs = screen.getAllByRole('tab');
+    // Roving tabIndex + padded touch-target on pagination dots
+    expect(tabs[0]).toHaveAttribute('tabindex', '0');
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1');
+    expect(tabs[0].className).toContain('touch-target');
+
+    // Internal click to slide 2 must invoke smooth scrollTo and NOT immediately clobber scrollLeft = 640
+    fireEvent.click(tabs[2]);
+    expect(scrollToMock).toHaveBeenCalledWith({ left: 640, behavior: 'smooth' });
+    expect(scrollLeftSetter).not.toHaveBeenCalled();
+
+    // Resizing viewport updates track width and resyncs scrollLeft to safeIndex * newWidth
+    width = 340;
+    fireEvent(window, new Event('resize'));
+    expect(scrollLeftVal).toBe(680);
   });
 });

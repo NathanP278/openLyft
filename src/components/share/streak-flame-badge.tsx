@@ -59,7 +59,7 @@ export function StreakFlameBadge({ weeks, theme }: StreakFlameBadgeProps) {
           isLight ? 'text-[#09090B]' : 'text-[#FAFAFA]'
         }`}
       >
-        <span className="sr-only">{weeks}</span>
+        <span className="sr-only">{weeks} </span>
         {labelText}
       </span>
     </div>

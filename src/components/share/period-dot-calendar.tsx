@@ -173,15 +173,15 @@ export function PeriodDotCalendar({
     );
   }
 
-  // Year: 3×4 crisp 12-month mini dot-calendar matrix
+  // Year: compact 3×4 12-month mini dot-calendar matrix sized cleanly for 4:5 mobile & desktop cards
   return (
-    <div className="w-full grid grid-cols-3 gap-x-3 gap-y-2 tabular-nums">
+    <div className="w-full grid grid-cols-3 gap-x-2.5 gap-y-1.5 tabular-nums">
       {parsed.months.map((m) => (
-        <div key={m.monthIndex} data-cal-month={m.label} className="space-y-1">
-          <p className={`text-[9px] font-semibold leading-none ${labelClass}`}>{m.label}</p>
-          <div className="grid grid-cols-7 gap-[2.5px]">
+        <div key={m.monthIndex} data-cal-month={m.label} className="space-y-0.5">
+          <p className={`text-[8.5px] font-semibold leading-none ${labelClass}`}>{m.label}</p>
+          <div className="grid grid-cols-7 gap-[2px]">
             {Array.from({ length: m.startOffset }, (_, i) => (
-              <span key={`p-${i}`} aria-hidden="true" className="w-1.5 h-1.5" />
+              <span key={`p-${i}`} aria-hidden="true" className="w-[5px] h-[5px]" />
             ))}
             {Array.from({ length: m.daysInMonth }, (_, i) => i + 1).map((day) => {
               const active = m.activeDays.has(day);
@@ -190,7 +190,7 @@ export function PeriodDotCalendar({
                   key={day}
                   data-cal-day={`${m.monthIndex + 1}-${day}`}
                   data-active={active ? 'true' : 'false'}
-                  className={`w-1.5 h-1.5 rounded-full ${
+                  className={`w-[5px] h-[5px] rounded-full ${
                     active ? activeDotClass : inactiveDotClass
                   }`}
                 />

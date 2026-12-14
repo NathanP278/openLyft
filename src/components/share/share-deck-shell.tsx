@@ -130,9 +130,15 @@ export function ShareDeckShell({
   primaryAction,
 }: ShareDeckShellProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const scrollTimerRef = useRef<number | null>(null);
   const programmaticUntilRef = useRef<number>(0);
+  const internalNavIndexRef = useRef<number | null>(null);
   const safeIndex = Math.max(0, Math.min(slides.length - 1, activeIndex));
+  const safeIndexRef = useRef(safeIndex);
+  useEffect(() => {
+    safeIndexRef.current = safeIndex;
+  }, [safeIndex]);
   const palette = getShareCardPalette(theme);
 
   useEffect(() => {
@@ -141,8 +147,14 @@ export function ShareDeckShell({
     };
   }, []);
 
-  // Keep scrollLeft synced when activeIndex or slide count changes externally (e.g. reopen/session switch)
+  // Keep scrollLeft synced only when activeIndex or slide count changes EXTERNALLY (e.g. reopen/session switch)
+  // so internal scrollToSlide() smooth-scroll animations are never aborted on frame 0.
   useEffect(() => {
+    if (internalNavIndexRef.current === safeIndex) {
+      internalNavIndexRef.current = null;
+      return;
+    }
+    internalNavIndexRef.current = null;
     const track = trackRef.current;
     if (!track || track.clientWidth <= 0) return;
     const expectedLeft = safeIndex * track.clientWidth;
@@ -152,9 +164,35 @@ export function ShareDeckShell({
     }
   }, [safeIndex, slides.length]);
 
-  const scrollToSlide = (targetIndex: number) => {
+  // Keep current slide aligned on viewport resize or mobile orientation change
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || typeof window === 'undefined') return;
+    const alignToCurrent = () => {
+      const el = trackRef.current;
+      if (!el || el.clientWidth <= 0) return;
+      programmaticUntilRef.current = Date.now() + 120;
+      el.scrollLeft = safeIndexRef.current * el.clientWidth;
+    };
+    window.addEventListener('resize', alignToCurrent, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(alignToCurrent);
+      observer.observe(track);
+    }
+    return () => {
+      window.removeEventListener('resize', alignToCurrent);
+      observer?.disconnect();
+    };
+  }, []);
+
+  const scrollToSlide = (targetIndex: number, focusTab = false) => {
     const clamped = Math.max(0, Math.min(slides.length - 1, targetIndex));
+    internalNavIndexRef.current = clamped;
     onActiveIndexChange(clamped);
+    if (focusTab) {
+      tabRefs.current[clamped]?.focus();
+    }
     const track = trackRef.current;
     if (!track || typeof track.scrollTo !== 'function') return;
     const prefersReduced =
@@ -184,13 +222,13 @@ export function ShareDeckShell({
     }, 80);
   };
 
-  const handleNavKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+  const handleNavKeyDown = (e: React.KeyboardEvent<HTMLElement>, focusTab = false) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      if (safeIndex < slides.length - 1) scrollToSlide(safeIndex + 1);
+      if (safeIndex < slides.length - 1) scrollToSlide(safeIndex + 1, focusTab);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      if (safeIndex > 0) scrollToSlide(safeIndex - 1);
+      if (safeIndex > 0) scrollToSlide(safeIndex - 1, focusTab);
     }
   };
 
@@ -254,25 +292,34 @@ export function ShareDeckShell({
           <div
             role="tablist"
             aria-label="Select share card"
-            onKeyDown={handleNavKeyDown}
-            className="flex items-center justify-center gap-1.5"
+            onKeyDown={(e) => handleNavKeyDown(e, true)}
+            className="flex items-center justify-center gap-0.5"
           >
             {slides.map((slide, idx) => {
               const active = idx === safeIndex;
               return (
                 <button
                   key={slide.id}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
                   type="button"
                   role="tab"
+                  tabIndex={active ? 0 : -1}
                   aria-selected={active}
                   aria-label={slide.label}
                   onClick={() => scrollToSlide(idx)}
-                  className={`h-2 rounded-full transition-all ${
-                    active
-                      ? 'w-5 bg-cobalt'
-                      : 'w-2 bg-muted-foreground/35 hover:bg-muted-foreground/60'
-                  }`}
-                />
+                  className="touch-target p-1.5 rounded-full inline-flex items-center justify-center"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 rounded-full transition-all block ${
+                      active
+                        ? 'w-5 bg-cobalt'
+                        : 'w-2 bg-muted-foreground/35 hover:bg-muted-foreground/60'
+                    }`}
+                  />
+                </button>
               );
             })}
           </div>
