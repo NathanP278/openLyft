@@ -49,12 +49,14 @@ type LauncherView = 'launcher' | 'muscle-select' | 'muscle-exercises';
 export interface WorkoutLauncherContentProps {
   onOpenMusclePicker?: () => void;
   onLaunched?: () => void;
+  onRequestConflict?: (conflict: { label: string; action: () => Promise<void> }) => void;
   embedded?: boolean;
 }
 
 export function WorkoutLauncherContent({
   onOpenMusclePicker,
   onLaunched,
+  onRequestConflict,
   embedded = false,
 }: WorkoutLauncherContentProps) {
   const router = useRouter();
@@ -92,7 +94,11 @@ export function WorkoutLauncherContent({
       router.push('/workout');
     };
     if (existing) {
-      setConflict({ label, action: commitDraft });
+      if (onRequestConflict) {
+        onRequestConflict({ label, action: commitDraft });
+      } else {
+        setConflict({ label, action: commitDraft });
+      }
       return;
     }
     await commitDraft();
@@ -240,7 +246,7 @@ export function WorkoutLauncherContent({
             <button
               type="button"
               onClick={() => setShowAllRecent(true)}
-              className="text-[11px] font-medium text-cobalt hover:underline"
+              className="touch-target px-2 py-1 text-[11px] font-medium text-cobalt hover:underline"
             >
               Show more
             </button>
@@ -283,20 +289,22 @@ export function WorkoutLauncherContent({
         )}
       </section>
 
-      <ActiveSessionConflictDialog
-        open={Boolean(conflict)}
-        targetLabel={conflict?.label ?? ''}
-        onResume={() => {
-          setConflict(null);
-          handleResume();
-        }}
-        onReplace={() => {
-          const action = conflict?.action;
-          setConflict(null);
-          if (action) void action();
-        }}
-        onClose={() => setConflict(null)}
-      />
+      {!onRequestConflict ? (
+        <ActiveSessionConflictDialog
+          open={Boolean(conflict)}
+          targetLabel={conflict?.label ?? ''}
+          onResume={() => {
+            setConflict(null);
+            handleResume();
+          }}
+          onReplace={() => {
+            const action = conflict?.action;
+            setConflict(null);
+            if (action) void action();
+          }}
+          onClose={() => setConflict(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -328,7 +336,8 @@ function StartWorkoutSheetInner({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const dialogRef = useDialogA11y(true, onClose);
+  const [conflict, setConflict] = useState<{ label: string; action: () => Promise<void> } | null>(null);
+  const dialogRef = useDialogA11y(true, onClose, { suspended: Boolean(conflict) });
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const workouts = useLiveQuery(
@@ -346,7 +355,6 @@ function StartWorkoutSheetInner({
   const [query, setQuery] = useState('');
   const [includeSecondary, setIncludeSecondary] = useState(false);
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
-  const [conflict, setConflict] = useState<{ label: string; action: () => Promise<void> } | null>(null);
 
   useEffect(() => {
     if (view === 'launcher') return;
@@ -467,17 +475,18 @@ function StartWorkoutSheetInner({
     safeMuscleIdx < selectedMuscles.length - 1 ? selectedMuscles[safeMuscleIdx + 1] : null;
 
   return (
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-label={dialogLabel}
-      initial={isTestEnvironment() ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={isTestEnvironment() ? undefined : { opacity: 0 }}
-      transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
-      onClick={onClose}
-    >
+    <>
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={dialogLabel}
+        initial={isTestEnvironment() ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={isTestEnvironment() ? undefined : { opacity: 0 }}
+        transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
+        className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+        onClick={onClose}
+      >
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
@@ -530,6 +539,7 @@ function StartWorkoutSheetInner({
           <div className="flex-1 overflow-y-auto p-5">
             <WorkoutLauncherContent
               onOpenMusclePicker={() => setView('muscle-select')}
+              onRequestConflict={setConflict}
               onLaunched={onClose}
             />
           </div>
@@ -559,7 +569,7 @@ function StartWorkoutSheetInner({
                       <button
                         type="button"
                         onClick={() => setSelectedMuscles([])}
-                        className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                        className="touch-target px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
                         Clear all
                       </button>
@@ -666,7 +676,7 @@ function StartWorkoutSheetInner({
                   type="button"
                   aria-pressed={includeSecondary}
                   onClick={() => setIncludeSecondary((v) => !v)}
-                  className={`h-7 px-2.5 rounded-md text-[11px] font-medium border transition-colors ${
+                  className={`touch-target h-9 px-3 rounded-lg text-xs font-medium border transition-colors ${
                     includeSecondary
                       ? 'bg-cobalt/15 border-cobalt/40 text-cobalt font-semibold'
                       : 'bg-surface-sub border-border text-muted-foreground hover:text-foreground'
@@ -678,9 +688,9 @@ function StartWorkoutSheetInner({
                 <button
                   type="button"
                   onClick={handleAutoPick}
-                  className="h-7 px-2.5 rounded-md text-[11px] font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors"
+                  className="touch-target h-9 px-3 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors"
                 >
-                  <Sparkles className="w-3 h-3 text-cobalt" aria-hidden="true" />
+                  <Sparkles className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
                   <span>Auto-pick</span>
                 </button>
               </div>
@@ -763,22 +773,24 @@ function StartWorkoutSheetInner({
           </>
         )}
 
-        <ActiveSessionConflictDialog
-          open={Boolean(conflict)}
-          targetLabel={conflict?.label ?? ''}
-          onResume={() => {
-            setConflict(null);
-            onClose();
-            router.push('/workout');
-          }}
-          onReplace={() => {
-            const action = conflict?.action;
-            setConflict(null);
-            if (action) void action();
-          }}
-          onClose={() => setConflict(null)}
-        />
       </motion.div>
     </motion.div>
+
+      <ActiveSessionConflictDialog
+        open={Boolean(conflict)}
+        targetLabel={conflict?.label ?? ''}
+        onResume={() => {
+          setConflict(null);
+          onClose();
+          router.push('/workout');
+        }}
+        onReplace={() => {
+          const action = conflict?.action;
+          setConflict(null);
+          if (action) void action();
+        }}
+        onClose={() => setConflict(null)}
+      />
+    </>
   );
 }

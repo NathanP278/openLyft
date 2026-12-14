@@ -166,7 +166,18 @@ describe('<StartWorkoutSheet />', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: /start full body a/i }));
 
-    expect(await screen.findByRole('dialog', { name: /workout in progress/i })).toBeInTheDocument();
+    const conflictDialog = await screen.findByRole('dialog', { name: /workout in progress/i });
+    expect(conflictDialog).toBeInTheDocument();
+    // Conflict dialog must NOT be nested inside StartWorkoutSheet's transformed panel
+    expect(dialog.contains(conflictDialog)).toBe(false);
+
+    // Pressing Escape dismisses ONLY the conflict dialog, keeping StartWorkoutSheet open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /workout in progress/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog', { name: /start workout/i })).toBeInTheDocument();
+
     const stillLive = await db.activeWorkout.get('current');
     expect(stillLive?.name).toBe('Live Session');
   });
@@ -187,11 +198,14 @@ describe('<StartWorkoutSheet />', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Glutes' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Chest' }));
 
+    expect(within(dialog).getByRole('button', { name: /clear all/i }).className).toContain('touch-target');
     expect(within(dialog).getByRole('button', { name: /choose exercises \(4\)/i })).toBeEnabled();
     fireEvent.click(within(dialog).getByRole('button', { name: /choose exercises \(4\)/i }));
 
     // Step 2: starts on Quads; pick 2 exercises
     expect(await within(dialog).findByText('Barbell Full Squat')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /include secondary/i }).className).toContain('touch-target');
+    expect(within(dialog).getByRole('button', { name: /auto-pick/i }).className).toContain('touch-target');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /barbell full squat/i }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /leg press/i }));
 
