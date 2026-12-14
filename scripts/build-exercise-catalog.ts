@@ -4,6 +4,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { MUSCLES_21 } from '../src/lib/muscles/muscles';
+import {
+  CATALOG_BIOMECHANICS_MAP,
+  classifyCatalogBodyweight,
+} from '../src/lib/training/bodyweight-biomechanics';
 import type { CatalogExercise, MuscleSlug } from '../src/types/exercise';
 import {
   parseDartAliasMap,
@@ -316,6 +320,16 @@ function main(): void {
   }
 
   catalog.sort((a, b) => a.id.localeCompare(b.id));
+  for (let i = 0; i < catalog.length; i++) {
+    const ex = catalog[i];
+    const bio = classifyCatalogBodyweight(ex);
+    catalog[i] = {
+      ...ex,
+      bodyweightLoadPct: bio.bodyweightLoadPct,
+      bodyweightMode: bio.bodyweightMode,
+      ...(ex.id in CATALOG_BIOMECHANICS_MAP ? { biomechanicsNote: bio.biomechanicsNote } : {}),
+    };
+  }
 
   const outPath = path.resolve('public', 'data', 'exercises-v1.json.gz');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

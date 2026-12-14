@@ -251,4 +251,23 @@ describe('bodyweight biomechanics engine (Track 4 Task 1)', () => {
       }),
     ).toBe('+10 kg');
   });
+
+  it('public/data/exercises-v1.json.gz ships baked bodyweightLoadPct, bodyweightMode, and biomechanicsNote on all bodyweight lifts', () => {
+    const pushup = catalog.find((e) => e.id === 'push-up');
+    expect(pushup?.bodyweightLoadPct).toBe(0.64);
+    expect(pushup?.bodyweightMode).toBe('bodyweight');
+    expect(pushup?.biomechanicsNote).toMatch(/Suprak/i);
+
+    const assistedPullup = catalog.find((e) => e.id === 'assisted-pull-up');
+    expect(assistedPullup?.bodyweightLoadPct).toBe(0.95);
+    expect(assistedPullup?.bodyweightMode).toBe('assisted');
+
+    const backExt = catalog.find((e) => e.id === 'back-extension');
+    expect(backExt?.bodyweightLoadPct).toBe(0.6);
+    expect(backExt?.bodyweightMode).toBe('bodyweight');
+
+    const plateRaise = catalog.find((e) => e.id === 'plate-front-raise');
+    expect(plateRaise?.bodyweightLoadPct).toBe(0);
+    expect(plateRaise?.bodyweightMode).toBe('none');
+  });
 });
