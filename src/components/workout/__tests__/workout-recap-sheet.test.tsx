@@ -251,18 +251,37 @@ describe('<WorkoutRecapSheet /> (Hevy-style swipeable deck)', () => {
       const extraNote = screen.getByText(/\+1 more exercise/i);
       expect(extraNote.parentElement?.className).not.toContain('overflow-hidden');
 
-      // Switching session.id resets activeIndex back to 0 (C1)
+      // Backdrop click dismisses WorkoutRecapSheet (Bug #7)
+      fireEvent.click(screen.getByRole('dialog'));
+      expect(onDone).toHaveBeenCalledTimes(1);
+
+      // +1 more PR sits outside overflow-hidden list container (Bug #5) and singularizes 1 total rep (Bug #9)
+      const manyPrs = Array.from({ length: 6 }, (_, i) => ({
+        exerciseId: `ex-${i}`,
+        exerciseName: `Lift ${i + 1}`,
+        kind: 'e1rm' as const,
+        valueLabel: '100 kg × 5',
+        deltaLabel: '+2.5 kg e1RM',
+      }));
       rerender(
         <WorkoutRecapSheet
           open
           session={{ ...sampleSession, id: 'wrk-43' }}
-          recap={{ ...recapWithPrs, exerciseHighlights: manyHighlights }}
+          recap={{
+            ...recapWithPrs,
+            kpis: { ...recapWithPrs.kpis, totalReps: 1, workingSets: 1 },
+            prs: manyPrs,
+            exerciseHighlights: manyHighlights,
+          }}
           unit="kg"
           bodyMapSex="male"
           onDone={onDone}
         />,
       );
       expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
+      const extraPrNote = screen.getByText(/\+1 more PR$/i);
+      expect(extraPrNote.parentElement?.className).not.toContain('overflow-hidden');
+      expect(screen.getByText(/1 working set · 1 total rep$/i)).toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, 'clipboard', { value: origClipboard, configurable: true });
     }

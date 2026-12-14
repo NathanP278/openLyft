@@ -199,7 +199,8 @@ function ShareCardCarouselInner({
                 </div>
 
                 <p className={`text-[11px] font-semibold text-center ${pal.emeraldText}`}>
-                  {report.totalWorkingSets.toLocaleString('en-US')} sets · {report.activeDates.length}{' '}
+                  {report.totalWorkingSets.toLocaleString('en-US')}{' '}
+                  {report.totalWorkingSets === 1 ? 'set' : 'sets'} · {report.activeDates.length}{' '}
                   active {report.activeDates.length === 1 ? 'day' : 'days'}
                   {report.volumeDeltaPct != null && Number.isFinite(report.volumeDeltaPct)
                     ? ` · ${report.volumeDeltaPct >= 0 ? '+' : ''}${report.volumeDeltaPct}% vol`
@@ -218,7 +219,7 @@ function ShareCardCarouselInner({
           const pal = getShareCardPalette(cardTheme);
           return (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="text-center space-y-0.5 pb-2 tabular-nums">
+              <div className="text-center space-y-0.5 pb-1.5 tabular-nums">
                 <p className={`text-[10px] font-semibold uppercase tracking-wider ${pal.mutedText}`}>
                   {reviewHeading}
                 </p>
@@ -231,7 +232,7 @@ function ShareCardCarouselInner({
                   {report.activeDates.length === 1 ? 'day' : 'days'}
                 </p>
               </div>
-              <div className="flex-1 min-h-0 flex items-center justify-center pt-1 pb-2">
+              <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden pt-0.5 pb-1.5">
                 <PeriodDotCalendar
                   periodKey={report.periodKey}
                   activeDates={report.activeDates}
@@ -259,12 +260,14 @@ function ShareCardCarouselInner({
               <div className="flex-1 flex flex-col items-center justify-center gap-3 py-2 text-center">
                 <StreakFlameBadge weeks={report.longestWeeklyStreak} theme={cardTheme} />
                 <p className={`text-xs max-w-[240px] ${pal.mutedText}`}>
-                  consistent weeks of training {periodNoun}
+                  consistent {report.longestWeeklyStreak === 1 ? 'week' : 'weeks'} of training{' '}
+                  {periodNoun}
                 </p>
                 <p className={`text-[11px] font-semibold tabular-nums ${pal.primaryText}`}>
                   {report.activeDates.length} active{' '}
                   {report.activeDates.length === 1 ? 'day' : 'days'} ·{' '}
-                  {report.totalWorkingSets.toLocaleString('en-US')} working sets
+                  {report.totalWorkingSets.toLocaleString('en-US')} working{' '}
+                  {report.totalWorkingSets === 1 ? 'set' : 'sets'}
                 </p>
               </div>
               <ShareCardFooter rightLabel={report.periodLabel} theme={cardTheme} />
@@ -286,17 +289,17 @@ function ShareCardCarouselInner({
                 </p>
                 <h3 className={`text-sm font-bold ${pal.primaryText}`}>Muscles Trained</h3>
               </div>
-              <div className="flex-1 min-h-0 flex items-center justify-center py-1">
+              <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden py-1">
                 <BodyMap
                   mode="volume"
                   size="compact"
                   sex={bodyMapSex}
                   surfaceTheme={cardTheme}
                   values={normalizedMuscleMap}
-                  className="max-w-[175px]"
+                  className="max-w-[165px] [&>div]:h-36 sm:[&>div]:h-40"
                 />
               </div>
-              <div className="space-y-1.5 pb-2 tabular-nums">
+              <div className="space-y-1 pb-1.5 tabular-nums shrink-0">
                 {report.topMuscles.slice(0, 4).map((m) => (
                   <div key={m.slug} className="space-y-0.5">
                     <div className="flex items-center justify-between text-[11px]">
@@ -360,7 +363,7 @@ function ShareCardCarouselInner({
                         </p>
                         <p className={`text-[10px] ${pal.mutedText}`}>
                           {ex.sessions} {ex.sessions === 1 ? 'session' : 'sessions'} · {ex.sets}{' '}
-                          sets
+                          {ex.sets === 1 ? 'set' : 'sets'}
                         </p>
                       </div>
                       <span className={`text-[11px] font-bold shrink-0 ${pal.primaryText}`}>
@@ -507,7 +510,7 @@ function ShareCardCarouselInner({
     if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
       return;
     }
-    const text = `${reviewHeading} — openLyft\n${report.workoutCount} ${report.workoutCount === 1 ? 'workout' : 'workouts'} · ${formatDurationHuman(report.totalDurationSec, false)} · ${formatWeight(report.totalVolumeKg, unit)} · ${report.totalWorkingSets} sets · ${report.longestWeeklyStreak}w longest streak`;
+    const text = `${reviewHeading} — openLyft\n${report.workoutCount} ${report.workoutCount === 1 ? 'workout' : 'workouts'} · ${formatDurationHuman(report.totalDurationSec, false)} · ${formatWeight(report.totalVolumeKg, unit)} · ${report.totalWorkingSets} ${report.totalWorkingSets === 1 ? 'set' : 'sets'} · ${report.longestWeeklyStreak}w longest streak`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);

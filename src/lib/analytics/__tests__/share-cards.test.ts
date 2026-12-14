@@ -322,4 +322,79 @@ describe('share-cards formatters & unified 1080x1350 Canvas renderer', () => {
       spy.mockRestore();
     }
   });
+
+  it('prevents text column overlap on exercise-highlights/personal-records, singularizes 1-item labels, and draws Quarter active-day badges', async () => {
+    const { spy, fillTextCalls } = createCanvasMock();
+    try {
+      const singularRecap: WorkoutRecapData = {
+        ...SAMPLE_RECAP,
+        kpis: { ...SAMPLE_RECAP.kpis, workingSets: 1, totalReps: 1 },
+        exerciseHighlights: Array.from({ length: 7 }, (_, i) => ({
+          exerciseId: `ex-${i}`,
+          exerciseName: `Very Long Exercise Name Number ${i + 1}`,
+          workingSets: 1,
+          bestSetLabel: 'BW +100 kg × 12',
+          hasPr: i === 0,
+        })),
+        prs: Array.from({ length: 6 }, (_, i) => ({
+          exerciseId: `pr-${i}`,
+          exerciseName: `Very Long PR Lift Name ${i + 1}`,
+          kind: 'e1rm',
+          valueLabel: '225.5 lb × 12',
+          deltaLabel: '+5 lb e1RM',
+        })),
+      };
+
+      const startIdx = fillTextCalls.length;
+      await renderWorkoutRecapCardPng('workout-breakdown', SAMPLE_SESSION, singularRecap, 'kg');
+      await renderWorkoutRecapCardPng('exercise-highlights', SAMPLE_SESSION, singularRecap, 'kg');
+      await renderWorkoutRecapCardPng('personal-records', SAMPLE_SESSION, singularRecap, 'kg');
+
+      const recapCalls = fillTextCalls.slice(startIdx);
+      const joinedRecap = recapCalls.map((c) => String(c[0])).join(' | ');
+      expect(joinedRecap).toContain('1 total rep');
+      expect(joinedRecap).not.toContain('1 total reps');
+      expect(joinedRecap).toContain('+1 more exercise');
+      expect(joinedRecap).not.toContain('+1 more exercises');
+      expect(joinedRecap).toContain('+1 more PR');
+      expect(joinedRecap).not.toContain('+1 more PRs');
+
+      // Check non-overlapping maxWidth bounds: left(x + maxWidth) < right(x - maxWidth)
+      const exRowName = recapCalls.find((c) => String(c[0]).startsWith('Very Long Exercise Name'));
+      const exRowVal = recapCalls.find((c) => String(c[0]).includes('BW +100 kg × 12'));
+      expect((exRowName?.[1] as number) + (exRowName?.[3] as number)).toBeLessThan(
+        (exRowVal?.[1] as number) - (exRowVal?.[3] as number),
+      );
+
+      const prRowName = recapCalls.find((c) => String(c[0]).startsWith('Very Long PR Lift Name'));
+      const prRowVal = recapCalls.find((c) => String(c[0]) === '225.5 lb × 12');
+      expect((prRowName?.[1] as number) + (prRowName?.[3] as number)).toBeLessThan(
+        (prRowVal?.[1] as number) - (prRowVal?.[3] as number),
+      );
+
+      const quarterReport: MonthlyReport = {
+        ...SAMPLE_REPORT,
+        periodKey: '2026-Q4',
+        periodLabel: 'Q4 2026',
+        totalWorkingSets: 1,
+        longestWeeklyStreak: 1,
+        activeDates: ['2026-10-05'],
+        topMuscles: [{ slug: 'chest', sets: 1 }],
+        topExercises: [{ exerciseId: 'bench', name: 'Bench', sets: 1, sessions: 1, volumeKg: 80 }],
+      };
+      const qStart = fillTextCalls.length;
+      await renderShareCardPng('activity-calendar', quarterReport, 'kg');
+      await renderShareCardPng('longest-streak', quarterReport, 'kg');
+      await renderShareCardPng('muscle-focus', quarterReport, 'kg');
+      await renderShareCardPng('top-exercises', quarterReport, 'kg');
+
+      const qTexts = fillTextCalls.slice(qStart).map((c) => String(c[0])).join(' | ');
+      expect(qTexts).toContain('1d');
+      expect(qTexts).toContain('consistent week of training this quarter');
+      expect(qTexts).not.toContain('1 sets');
+      expect(qTexts).not.toContain('1 working sets');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

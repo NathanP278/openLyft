@@ -276,7 +276,7 @@ export function WorkoutRecapSheet({
                 </div>
                 <p className={`text-xs ${pal.mutedText}`}>
                   {recap.kpis.workingSets} working {recap.kpis.workingSets === 1 ? 'set' : 'sets'} ·{' '}
-                  {recap.kpis.totalReps} total reps
+                  {recap.kpis.totalReps} total {recap.kpis.totalReps === 1 ? 'rep' : 'reps'}
                 </p>
               </div>
               <ShareCardFooter rightLabel={session.date} theme={cardTheme} />
@@ -351,7 +351,7 @@ export function WorkoutRecapSheet({
           const extra = recap.prs.length - visible.length;
           return (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="space-y-0.5 pb-2.5">
+              <div className="space-y-0.5 pb-2">
                 <p
                   className={`text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${pal.amberText}`}
                 >
@@ -362,29 +362,31 @@ export function WorkoutRecapSheet({
                   {recap.prs.length} New {recap.prs.length === 1 ? 'Record' : 'Records'}
                 </h3>
               </div>
-              <div className="flex-1 space-y-1.5 overflow-hidden tabular-nums">
+              <div className="flex-1 min-h-0 space-y-1 overflow-hidden tabular-nums">
                 {visible.map((pr) => (
                   <div
                     key={`${pr.exerciseId}-${pr.kind}`}
-                    className={`rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 ${pal.subSurface}`}
+                    className={`rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 ${pal.subSurface}`}
                   >
                     <div className="min-w-0">
-                      <p className={`text-xs font-semibold truncate ${pal.primaryText}`}>
+                      <p className={`text-xs font-semibold truncate leading-tight ${pal.primaryText}`}>
                         {pr.exerciseName}
                       </p>
-                      <p className={`text-[11px] font-semibold ${pal.amberText}`}>{pr.deltaLabel}</p>
+                      <p className={`text-[11px] font-semibold leading-tight ${pal.amberText}`}>
+                        {pr.deltaLabel}
+                      </p>
                     </div>
                     <span className={`text-xs font-bold shrink-0 ${pal.primaryText}`}>
                       {pr.valueLabel}
                     </span>
                   </div>
                 ))}
-                {extra > 0 ? (
-                  <p className={`text-[11px] font-medium pt-0.5 ${pal.mutedText}`}>
-                    +{extra} more {extra === 1 ? 'PR' : 'PRs'}
-                  </p>
-                ) : null}
               </div>
+              {extra > 0 ? (
+                <p className={`text-[11px] font-medium pt-1 pb-1 shrink-0 tabular-nums ${pal.mutedText}`}>
+                  +{extra} more {extra === 1 ? 'PR' : 'PRs'}
+                </p>
+              ) : null}
               <ShareCardFooter rightLabel={session.date} theme={cardTheme} />
             </div>
           );
@@ -539,6 +541,7 @@ export function WorkoutRecapSheet({
           exit={isTestEnvironment() ? undefined : { opacity: 0 }}
           transition={{ duration: DURATION_EXIT, ease: EASE_EXPRESSIVE }}
           className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+          onClick={handleClose}
         >
           <motion.div
             ref={dialogRef}
@@ -548,6 +551,7 @@ export function WorkoutRecapSheet({
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 18, scale: 0.97 }}
             transition={SPRING_SHEET}
             className="surface-elevated-sheet modal-viewport-sheet w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
           >
             {/* Compact Centered Celebration Header */}
             <div className="grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 min-h-[42px]">

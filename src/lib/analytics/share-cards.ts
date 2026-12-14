@@ -305,16 +305,18 @@ function loadLocalImage(url: string, timeoutMs = 800): Promise<HTMLImageElement 
   }
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (img: HTMLImageElement | null) => {
+    const img = new Image();
+    const finish = (result: HTMLImageElement | null) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
-      resolve(img);
+      img.onload = null;
+      img.onerror = null;
+      resolve(result);
     };
     const timer = window.setTimeout(() => finish(null), timeoutMs);
-    const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => finish(img);
+    img.onload = () => finish(img.naturalWidth > 0 ? img : null);
     img.onerror = () => finish(null);
     img.src = url;
   });
@@ -627,12 +629,21 @@ function drawPeriodDotCalendarOnCanvas(
       const daysInMonth = new Date(Date.UTC(year, mIdx + 1, 0)).getUTCDate();
       const startOffset = (new Date(Date.UTC(year, mIdx, 1)).getUTCDay() + 6) % 7;
       const prefix = `${year}-${String(mIdx + 1).padStart(2, '0')}-`;
+      let monthActiveCount = 0;
+      for (let d = 1; d <= daysInMonth; d++) {
+        if (activeSet.has(`${prefix}${String(d).padStart(2, '0')}`)) monthActiveCount += 1;
+      }
 
       ctx.save();
       ctx.textAlign = 'left';
       ctx.fillStyle = pal.fgMuted;
       ctx.font = `700 26px ${FONT_SANS}`;
-      ctx.fillText(SHORT_MONTHS[mIdx], bx, by - 20, blockW);
+      ctx.fillText(SHORT_MONTHS[mIdx], bx, by - 20, blockW * 0.6);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = pal.cobalt;
+      ctx.font = `700 24px ${FONT_SANS}`;
+      ctx.fillText(`${monthActiveCount}d`, bx + blockW, by - 20, blockW * 0.4);
       ctx.restore();
 
       for (let day = 1; day <= daysInMonth; day++) {
@@ -883,7 +894,7 @@ export async function renderWorkoutRecapCardPng(
     ctx.fillStyle = pal.fgMuted;
     ctx.font = `500 30px ${FONT_SANS}`;
     ctx.fillText(
-      `${recap.kpis.workingSets} working ${recap.kpis.workingSets === 1 ? 'set' : 'sets'}  ·  ${recap.kpis.totalReps} total reps`,
+      `${recap.kpis.workingSets} working ${recap.kpis.workingSets === 1 ? 'set' : 'sets'}  ·  ${recap.kpis.totalReps} total ${recap.kpis.totalReps === 1 ? 'rep' : 'reps'}`,
       110,
       1030,
       860,
@@ -913,7 +924,7 @@ export async function renderWorkoutRecapCardPng(
 
       ctx.fillStyle = pal.fgPrimary;
       ctx.font = `700 30px ${FONT_SANS}`;
-      ctx.fillText(item.exerciseName, 136, y + 46, 520);
+      ctx.fillText(item.exerciseName, 136, y + 46, 460);
 
       ctx.fillStyle = pal.fgMuted;
       ctx.font = `500 24px ${FONT_SANS}`;
@@ -931,16 +942,17 @@ export async function renderWorkoutRecapCardPng(
         `${item.hasPr ? '★ ' : ''}${item.bestSetLabel}`,
         CARD_W - 136,
         y + 62,
-        320,
+        310,
       );
       ctx.textAlign = 'left';
     });
 
     if (recap.exerciseHighlights.length > 6) {
+      const extraCount = recap.exerciseHighlights.length - 6;
       ctx.fillStyle = pal.fgMuted;
       ctx.font = `500 26px ${FONT_SANS}`;
       ctx.fillText(
-        `+${recap.exerciseHighlights.length - 6} more exercises`,
+        `+${extraCount} more ${extraCount === 1 ? 'exercise' : 'exercises'}`,
         104,
         1092,
         860,
@@ -976,23 +988,24 @@ export async function renderWorkoutRecapCardPng(
 
       ctx.fillStyle = pal.fgPrimary;
       ctx.font = `700 32px ${FONT_SANS}`;
-      ctx.fillText(pr.exerciseName, 140, y + 50, 560);
+      ctx.fillText(pr.exerciseName, 140, y + 50, 490);
 
       ctx.fillStyle = pal.amber;
       ctx.font = `700 28px ${FONT_SANS}`;
-      ctx.fillText(pr.deltaLabel, 140, y + 92, 560);
+      ctx.fillText(pr.deltaLabel, 140, y + 92, 490);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = pal.fgPrimary;
       ctx.font = `700 32px ${FONT_SANS}`;
-      ctx.fillText(pr.valueLabel, CARD_W - 140, y + 68, 280);
+      ctx.fillText(pr.valueLabel, CARD_W - 140, y + 68, 270);
       ctx.textAlign = 'left';
     });
 
     if (recap.prs.length > 5) {
+      const extraPrs = recap.prs.length - 5;
       ctx.fillStyle = pal.fgMuted;
       ctx.font = `500 26px ${FONT_SANS}`;
-      ctx.fillText(`+${recap.prs.length - 5} more PRs`, 104, 1068, 860);
+      ctx.fillText(`+${extraPrs} more ${extraPrs === 1 ? 'PR' : 'PRs'}`, 104, 1068, 860);
     }
     ctx.restore();
   } else {
@@ -1154,7 +1167,7 @@ export async function renderShareCardPng(
         ? `  ·  ${report.volumeDeltaPct >= 0 ? '+' : ''}${report.volumeDeltaPct}% vol vs prev`
         : '';
     ctx.fillText(
-      `${report.totalWorkingSets.toLocaleString('en-US')} working sets  ·  ${report.activeDates.length} active ${report.activeDates.length === 1 ? 'day' : 'days'}${deltaPart}`,
+      `${report.totalWorkingSets.toLocaleString('en-US')} working ${report.totalWorkingSets === 1 ? 'set' : 'sets'}  ·  ${report.activeDates.length} active ${report.activeDates.length === 1 ? 'day' : 'days'}${deltaPart}`,
       CARD_W / 2,
       1030,
       860,
@@ -1208,16 +1221,26 @@ export async function renderShareCardPng(
 
     drawFlameBadgeOnCanvas(ctx, CARD_W / 2, 535, report.longestWeeklyStreak, pal);
 
+    const streakPeriodNoun = /^\d{4}$/.test(report.periodKey)
+      ? 'this year'
+      : /^\d{4}-Q[1-4]$/i.test(report.periodKey)
+        ? 'this quarter'
+        : 'this month';
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = pal.fgMuted;
     ctx.font = `500 32px ${FONT_SANS}`;
-    ctx.fillText('consistent weeks of training', CARD_W / 2, 810, 860);
+    ctx.fillText(
+      `consistent ${report.longestWeeklyStreak === 1 ? 'week' : 'weeks'} of training ${streakPeriodNoun}`,
+      CARD_W / 2,
+      810,
+      860,
+    );
 
     ctx.fillStyle = pal.fgPrimary;
     ctx.font = `600 30px ${FONT_SANS}`;
     ctx.fillText(
-      `${report.activeDates.length} active ${report.activeDates.length === 1 ? 'day' : 'days'}  ·  ${report.totalWorkingSets.toLocaleString('en-US')} working sets`,
+      `${report.activeDates.length} active ${report.activeDates.length === 1 ? 'day' : 'days'}  ·  ${report.totalWorkingSets.toLocaleString('en-US')} working ${report.totalWorkingSets === 1 ? 'set' : 'sets'}`,
       CARD_W / 2,
       935,
       860,
@@ -1255,7 +1278,7 @@ export async function renderShareCardPng(
       ctx.textAlign = 'right';
       ctx.fillStyle = pal.cobalt;
       ctx.font = `700 26px ${FONT_SANS}`;
-      ctx.fillText(`${item.sets} sets`, CARD_W - 110, y, 220);
+      ctx.fillText(`${item.sets} ${item.sets === 1 ? 'set' : 'sets'}`, CARD_W - 110, y, 220);
       ctx.restore();
 
       drawRoundedRect(ctx, 110, y + 16, CARD_W - 220, 16, 8);
@@ -1320,7 +1343,7 @@ export async function renderShareCardPng(
         ctx.fillStyle = pal.fgMuted;
         ctx.font = `500 25px ${FONT_SANS}`;
         ctx.fillText(
-          `${ex.sessions} ${ex.sessions === 1 ? 'session' : 'sessions'} · ${ex.sets} sets`,
+          `${ex.sessions} ${ex.sessions === 1 ? 'session' : 'sessions'} · ${ex.sets} ${ex.sets === 1 ? 'set' : 'sets'}`,
           212,
           y + 92,
           500,

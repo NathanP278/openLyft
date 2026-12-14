@@ -303,6 +303,21 @@ describe('MonthlyReportView & ExerciseContextStrip', () => {
       <ShareCardCarousel open report={febReport} unit="kg" bodyMapSex="female" onClose={vi.fn()} />,
     );
     expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
+
+    // Singular grammar check on 1-set, 1-week-streak report (Bug #9)
+    const singularReport = {
+      ...febReport,
+      totalWorkingSets: 1,
+      longestWeeklyStreak: 1,
+      topExercises: [{ exerciseId: 'bench', name: 'Bench', sets: 1, sessions: 1, volumeKg: 80 }],
+    };
+    rerender(
+      <ShareCardCarousel open report={singularReport} unit="kg" bodyMapSex="female" onClose={vi.fn()} />,
+    );
+    expect(screen.getByTestId('share-slide-period-hero')).toHaveTextContent(/1 set ·/i);
+    expect(screen.getByText(/consistent week of training this month$/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 active day · 1 working set$/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 session · 1 set$/i)).toBeInTheDocument();
   });
 
   it('suppresses 0 kg prescriptions on weighted barbell lifts in ExerciseContextStrip', () => {
