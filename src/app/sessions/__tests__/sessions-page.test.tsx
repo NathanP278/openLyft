@@ -422,6 +422,73 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     expect(within(recapDialog).getByText('Workout Recap')).toBeInTheDocument();
   });
 
+  it('suspends WorkoutDetailSheet focus trap while ExerciseDetailSheet is stacked on top (Tab stays in ExerciseDetailSheet, Escape closes only top dialog)', async () => {
+    const session = makeSession({
+      id: 'w-stacked-a11y',
+      name: 'Stacked Focus Test',
+      date: '2026-12-19',
+      startedAt: Date.UTC(2026, 11, 19, 10, 0),
+      finishedAt: Date.UTC(2026, 11, 19, 10, 45),
+      durationSec: 2700,
+      exercises: [
+        {
+          id: 'ex-s1',
+          exerciseId: 'bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [{ id: 'ss-1', phase: 'work', type: 'normal', weightKg: 100, reps: 5, done: true }],
+        },
+      ],
+    });
+    await db.workouts.put(session);
+
+    // Simulate visible layout in jsdom so useDialogA11y's offsetParent visibility filter includes dialog controls
+    const offsetParentSpy = vi
+      .spyOn(HTMLElement.prototype, 'offsetParent', 'get')
+      .mockReturnValue(document.body);
+
+    try {
+      render(<SessionsPage />);
+      const card = await screen.findByTestId('session-feed-card');
+
+      fireEvent.click(within(card).getByRole('button', { name: /View Stacked Focus Test details/i }));
+      const detailDialog = await screen.findByRole('dialog', {
+        name: /Workout details: Stacked Focus Test/i,
+      });
+
+      fireEvent.click(within(detailDialog).getByRole('button', { name: /Barbell Bench Press/i }));
+      const exerciseDialog = await screen.findByRole('dialog', { name: /Barbell Bench Press/i });
+
+      const exerciseButtons = within(exerciseDialog).getAllByRole('button');
+      expect(exerciseButtons.length).toBeGreaterThanOrEqual(2);
+
+      // Focus the last button inside ExerciseDetailSheet and press Tab -> wraps inside ExerciseDetailSheet,
+      // never pulled back into WorkoutDetailSheet.
+      const lastExerciseBtn = exerciseButtons[exerciseButtons.length - 1];
+      lastExerciseBtn.focus();
+      expect(document.activeElement).toBe(lastExerciseBtn);
+
+      fireEvent.keyDown(window, { key: 'Tab' });
+      expect(exerciseDialog.contains(document.activeElement)).toBe(true);
+      expect(detailDialog.contains(document.activeElement)).toBe(false);
+
+      // Shift+Tab from first focusable inside ExerciseDetailSheet also stays inside ExerciseDetailSheet.
+      fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+      expect(exerciseDialog.contains(document.activeElement)).toBe(true);
+      expect(detailDialog.contains(document.activeElement)).toBe(false);
+
+      // Escape closes only ExerciseDetailSheet and leaves WorkoutDetailSheet open.
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: /Barbell Bench Press/i })).not.toBeInTheDocument();
+      });
+      expect(
+        screen.getByRole('dialog', { name: /Workout details: Stacked Focus Test/i }),
+      ).toBeInTheDocument();
+    } finally {
+      offsetParentSpy.mockRestore();
+    }
+  });
+
   it('streamlines HomePage by removing Recent Sessions and linking View Sessions to /sessions', async () => {
     const session = makeSession({
       id: 'w-home',

@@ -143,14 +143,20 @@ describe('<WorkoutDetailSheet /> (Hevy layout + 21-muscle split)', () => {
     expect(within(muscleSection).queryByText('Forearms')).not.toBeInTheDocument();
 
     const expandBtn = within(muscleSection).getByRole('button', { name: /show 4 more/i });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(expandBtn);
 
     expect(within(muscleSection).getAllByTestId('muscle-split-bar')).toHaveLength(7);
     expect(within(muscleSection).getByText('Forearms')).toBeInTheDocument();
 
     const collapseBtn = within(muscleSection).getByRole('button', { name: /show less/i });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(collapseBtn);
     expect(within(muscleSection).getAllByTestId('muscle-split-bar')).toHaveLength(3);
+    expect(within(muscleSection).getByRole('button', { name: /show 4 more/i })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 
   it('renders ExerciseArt, exercise note, zebra SET/WEIGHT & REPS rows with colored badges, inline @ RPE/RIR, Weight/Volume/1RM PR medals, violet Superset pill, and Share Recap action', () => {

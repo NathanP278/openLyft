@@ -47,6 +47,7 @@ export interface WorkoutDetailSheetProps {
   onShareRecap?: (session: WorkoutSession) => void;
   onDelete?: (session: WorkoutSession) => void;
   onInspectExercise?: (exerciseId: string) => void;
+  suspended?: boolean;
   onClose: () => void;
 }
 
@@ -222,9 +223,10 @@ export function WorkoutDetailSheet({
   onShareRecap,
   onDelete,
   onInspectExercise,
+  suspended = false,
   onClose,
 }: WorkoutDetailSheetProps): React.ReactElement | null {
-  const dialogRef = useDialogA11y(Boolean(session), onClose);
+  const dialogRef = useDialogA11y(Boolean(session), onClose, { suspended });
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const musclesExpanded = Boolean(session && expandedSessionId === session.id);
 
@@ -382,6 +384,7 @@ export function WorkoutDetailSheet({
                 {hiddenMuscleCount > 0 ? (
                   <button
                     type="button"
+                    aria-expanded={musclesExpanded}
                     onClick={() =>
                       setExpandedSessionId((prev) => (prev === session.id ? null : session.id))
                     }

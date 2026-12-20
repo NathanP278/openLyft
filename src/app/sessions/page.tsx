@@ -425,6 +425,7 @@ export default function SessionsPage() {
         onShareRecap={handleShareRecap}
         onDelete={(s) => void handleDeleteSession(s)}
         onInspectExercise={(exerciseId) => setInspectedExerciseId(exerciseId)}
+        suspended={Boolean(inspectedExerciseId)}
         onClose={() => {
           if (!inspectedExerciseId) setSelectedSessionId(null);
         }}
