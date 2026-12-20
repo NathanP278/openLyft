@@ -1,8 +1,6 @@
 import { create } from 'zustand';
 import type { ActiveWorkoutDraft } from '@/types/workout';
 
-export const LATE_END_MS = 2500;
-
 export type TimerMode = 'idle' | 'rest' | 'hold';
 
 export interface TimerTickResult {
@@ -33,7 +31,7 @@ export function getTimerSnapshot(
   if (diff > 0) {
     return { remainingMs: diff, overtimeMs: 0, expired: false };
   }
-  return { remainingMs: 0, overtimeMs: -diff, expired: true };
+  return { remainingMs: 0, overtimeMs: 0, expired: true };
 }
 
 interface TimerState {
@@ -45,6 +43,7 @@ interface TimerState {
   chimeFiredForEndsAt: number | null;
   startRest: (sec: number, label?: string, now?: number, isSwitchSides?: boolean) => void;
   startHold: (sec: number, label?: string, now?: number) => void;
+  setTimerDuration: (sec: number, now?: number) => void;
   adjustTimer: (deltaSec: number, now?: number) => void;
   skipTimer: () => void;
   hydrateFromDraft: (
@@ -52,6 +51,7 @@ interface TimerState {
       ActiveWorkoutDraft,
       'restEndsAt' | 'restTotalSec' | 'restIsSwitchSides' | 'holdEndsAt' | 'holdTotalSec'
     > | null,
+    now?: number,
   ) => void;
   evaluateTick: (now?: number) => TimerTickResult;
 }
@@ -88,6 +88,24 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     });
   },
 
+  setTimerDuration: (sec, now = Date.now()) => {
+    const safeSec = Math.max(1, Math.round(sec));
+    const state = get();
+    const nextMode: TimerMode = state.mode === 'idle' ? 'rest' : state.mode;
+    const nextLabel =
+      state.mode === 'idle'
+        ? 'Rest'
+        : state.label || (nextMode === 'hold' ? 'Hold' : 'Rest');
+    set({
+      mode: nextMode,
+      endsAt: now + safeSec * 1000,
+      durationSec: safeSec,
+      label: nextLabel,
+      isSwitchSides: state.mode === 'idle' ? false : state.isSwitchSides,
+      chimeFiredForEndsAt: null,
+    });
+  },
+
   adjustTimer: (deltaSec, now = Date.now()) => {
     const state = get();
     if (state.mode === 'idle' || state.endsAt === null) return;
@@ -111,12 +129,12 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       chimeFiredForEndsAt: null,
     }),
 
-  hydrateFromDraft: (draft) => {
+  hydrateFromDraft: (draft, now = Date.now()) => {
     if (!draft) {
       get().skipTimer();
       return;
     }
-    if (draft.holdEndsAt) {
+    if (draft.holdEndsAt && draft.holdEndsAt > now) {
       set({
         mode: 'hold',
         endsAt: draft.holdEndsAt,
@@ -127,7 +145,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       });
       return;
     }
-    if (draft.restEndsAt) {
+    if (draft.restEndsAt && draft.restEndsAt > now) {
       set({
         mode: 'rest',
         endsAt: draft.restEndsAt,
@@ -136,7 +154,9 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         isSwitchSides: Boolean(draft.restIsSwitchSides),
         chimeFiredForEndsAt: null,
       });
+      return;
     }
+    get().skipTimer();
   },
 
   evaluateTick: (now = Date.now()) => {
@@ -150,9 +170,8 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       return { remainingMs: diff, overtimeMs: 0, shouldChime: false, expired: false };
     }
 
-    const overtimeMs = -diff;
     const alreadyHandled = state.chimeFiredForEndsAt === state.endsAt;
-    const shouldChime = !alreadyHandled && overtimeMs <= LATE_END_MS;
+    const shouldChime = !alreadyHandled;
 
     if (!alreadyHandled) {
       set({ chimeFiredForEndsAt: state.endsAt });
@@ -160,7 +179,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
     return {
       remainingMs: 0,
-      overtimeMs,
+      overtimeMs: 0,
       shouldChime,
       expired: true,
     };

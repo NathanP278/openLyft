@@ -151,7 +151,7 @@ describe('WorkoutStage & PocketLock integration', () => {
   it('does not let PocketLock steal the one-shot rest chime from RestBar', () => {
     const chimeSpy = vi.spyOn(soundLib, 'playRestChime').mockImplementation(() => {});
     const now = Date.now();
-    // Already 200ms past expiry (within LATE_END_MS = 2500)
+    // Already 200ms past expiry
     useTimerStore.getState().startRest(1, 'Rest', now - 1200);
 
     // Mount PocketLock FIRST so its effect runs before RestBar

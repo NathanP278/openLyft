@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LATE_END_MS, getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
+import { getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
 import { playRestChime, resetAudioForTests } from '@/lib/pwa/sound';
 import {
   acquireWakeLock,
@@ -49,29 +49,89 @@ describe('PWA gym-floor gauntlet', () => {
     delete process.env.PUSH_ALLOWED_HOSTS;
   });
 
-  it('suppresses late chime when waking >2.5s after restEndsAt and keeps getTimerSnapshot read-only (Review Focus #1)', () => {
+  it('fires one-shot chime even after throttled tab wake, reports zero overtime, ignores expired draft timers, and supports setTimerDuration (Review Focus #2)', () => {
     useTimerStore.getState().startRest(60, 'Rest', 10_000);
     const before = useTimerStore.getState().evaluateTick(40_000);
-    expect(before.remainingMs).toBe(30_000);
-    expect(before.overtimeMs).toBe(0);
-    expect(before.shouldChime).toBe(false);
+    expect(before).toEqual({
+      remainingMs: 30_000,
+      overtimeMs: 0,
+      shouldChime: false,
+      expired: false,
+    });
 
-    // Display-only snapshot at expiry must NOT steal the one-shot chime
+    // Display-only snapshot at expiry must NOT steal the one-shot chime and must report 0 overtime
     const snap = getTimerSnapshot(useTimerStore.getState(), 70_200);
-    expect(snap.expired).toBe(true);
-    expect(snap.overtimeMs).toBe(200);
+    expect(snap).toEqual({ remainingMs: 0, overtimeMs: 0, expired: true });
 
     const onTime = useTimerStore.getState().evaluateTick(70_500);
-    expect(onTime.shouldChime).toBe(true);
-    expect(onTime.overtimeMs).toBe(500);
+    expect(onTime).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: true,
+      expired: true,
+    });
 
     const repeat = useTimerStore.getState().evaluateTick(71_000);
-    expect(repeat.shouldChime).toBe(false);
+    expect(repeat).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: false,
+      expired: true,
+    });
 
+    // Throttled tab wakes 8000ms past endsAt: must STILL chime once with overtimeMs: 0
     useTimerStore.getState().startRest(60, 'Rest', 10_000);
-    const late = useTimerStore.getState().evaluateTick(70_000 + LATE_END_MS + 5000);
-    expect(late.shouldChime).toBe(false);
-    expect(late.overtimeMs).toBe(LATE_END_MS + 5000);
+    const throttled = useTimerStore.getState().evaluateTick(78_000);
+    expect(throttled).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: true,
+      expired: true,
+    });
+    const afterThrottled = useTimerStore.getState().evaluateTick(79_000);
+    expect(afterThrottled).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: false,
+      expired: true,
+    });
+
+    // setTimerDuration updates endsAt/durationSec and resets chimeFiredForEndsAt
+    useTimerStore.getState().setTimerDuration(120, 80_000);
+    expect(useTimerStore.getState().endsAt).toBe(200_000);
+    expect(useTimerStore.getState().durationSec).toBe(120);
+    expect(useTimerStore.getState().chimeFiredForEndsAt).toBeNull();
+    expect(useTimerStore.getState().mode).toBe('rest');
+
+    // hydrateFromDraft ignores already-expired draft timestamps
+    useTimerStore.getState().skipTimer();
+    const now = 500_000;
+    useTimerStore.getState().hydrateFromDraft(
+      {
+        restEndsAt: now - 60_000,
+        restTotalSec: 90,
+        restIsSwitchSides: false,
+        holdEndsAt: null,
+        holdTotalSec: null,
+      },
+      now,
+    );
+    expect(useTimerStore.getState().mode).toBe('idle');
+    expect(useTimerStore.getState().endsAt).toBeNull();
+
+    // hydrateFromDraft still restores unexpired draft timers
+    useTimerStore.getState().hydrateFromDraft(
+      {
+        restEndsAt: now + 45_000,
+        restTotalSec: 90,
+        restIsSwitchSides: false,
+        holdEndsAt: now - 10_000,
+        holdTotalSec: 30,
+      },
+      now,
+    );
+    expect(useTimerStore.getState().mode).toBe('rest');
+    expect(useTimerStore.getState().endsAt).toBe(now + 45_000);
 
     useTimerStore.getState().startRest(30, 'Rest', 10_000);
     useTimerStore.getState().adjustTimer(15, 10_000);

@@ -17,7 +17,7 @@ import {
   WorkoutLauncherProvider,
   useWorkoutLauncher,
 } from '@/components/workout/workout-launcher-context';
-import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
+import { formatClockMs } from '@/components/workout/rest-bar';
 import { useOptionalTheme } from '@/components/theme/theme-provider';
 import { db } from '@/lib/db/openlyft-db';
 import { computeActiveDurationSec } from '@/lib/workout/session-engine';
@@ -120,10 +120,8 @@ function DesktopTopBar({
     const m = Math.floor(durationSec / 60);
     const s = durationSec % 60;
     timerDisplay =
-      timerMode !== 'idle' && timerEndsAt && nowMs > 0
-        ? timerEndsAt > nowMs
-          ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
-          : `Rest +${formatOvertimeMs(nowMs - timerEndsAt)}`
+      timerMode !== 'idle' && timerEndsAt && nowMs > 0 && timerEndsAt > nowMs
+        ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
         : `${activeDraft.pausedAt ? 'Paused ' : ''}${m}:${String(s).padStart(2, '0')}`;
   }
 

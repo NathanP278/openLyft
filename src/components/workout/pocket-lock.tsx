@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Lock } from 'lucide-react';
 import { getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
 import { acquireWakeLock, releaseWakeLock } from '@/lib/pwa/wakelock';
-import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
+import { formatClockMs } from '@/components/workout/rest-bar';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
   EASE_EXIT,
@@ -52,9 +52,7 @@ export function PocketLock({ open, nextSetSummary, onUnlock }: PocketLockProps) 
         return;
       }
       const snap = getTimerSnapshot({ mode, endsAt }, Date.now());
-      setDisplay(
-        snap.expired ? `+${formatOvertimeMs(snap.overtimeMs)}` : formatClockMs(snap.remainingMs),
-      );
+      setDisplay(snap.expired ? '0:00' : formatClockMs(snap.remainingMs));
     };
     update();
     const id = window.setInterval(update, 250);

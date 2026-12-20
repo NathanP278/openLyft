@@ -9,7 +9,7 @@ import { Activity, ChevronRight } from 'lucide-react';
 import { db } from '@/lib/db/openlyft-db';
 import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { useTimerStore } from '@/lib/pwa/timer-store';
-import { formatClockMs, formatOvertimeMs } from '@/components/workout/rest-bar';
+import { formatClockMs } from '@/components/workout/rest-bar';
 import { FLOATING_BAR_VARIANTS, isTestEnvironment } from '@/lib/motion';
 
 export function LiveSessionPill() {
@@ -52,10 +52,8 @@ export function LiveSessionPill() {
 
   const timerDisplay =
     activeDraft
-      ? timerMode !== 'idle' && timerEndsAt && nowMs > 0
-        ? timerEndsAt > nowMs
-          ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
-          : `Rest +${formatOvertimeMs(nowMs - timerEndsAt)}`
+      ? timerMode !== 'idle' && timerEndsAt && nowMs > 0 && timerEndsAt > nowMs
+        ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
         : `${activeDraft.pausedAt ? 'Paused ' : ''}${elapsedMin}:${String(elapsedRem).padStart(2, '0')}`
       : '';
 
