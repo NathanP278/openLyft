@@ -255,6 +255,11 @@ const PR_RANK: Record<RecapPrKind, number> = {
   volume: 1,
 };
 
+export interface BuildWorkoutRecapOptions {
+  historical?: boolean;
+  referenceDateIso?: string;
+}
+
 export function buildWorkoutRecap(
   session: WorkoutSession,
   allHistory: WorkoutSession[],
@@ -262,23 +267,56 @@ export function buildWorkoutRecap(
   catalogMap: Map<string, CatalogExercise>,
   weeklyGoalDays: number,
   unit: WeightUnit,
-  referenceDateIso: string = getTodayIsoDate(),
+  referenceDateOrOpts?: string | BuildWorkoutRecapOptions,
+  opts?: BuildWorkoutRecapOptions,
 ): WorkoutRecapData {
+  const resolvedOpts: BuildWorkoutRecapOptions =
+    typeof referenceDateOrOpts === 'object' && referenceDateOrOpts !== null
+      ? referenceDateOrOpts
+      : (opts ?? {});
+  const isHistorical = Boolean(resolvedOpts.historical);
+  const referenceDateIso = isHistorical
+    ? session.date
+    : typeof referenceDateOrOpts === 'string'
+      ? referenceDateOrOpts
+      : (resolvedOpts.referenceDateIso ?? getTodayIsoDate());
+
   // Deduplicate history including `session`
   const byId = new Map<string, WorkoutSession>();
   for (let i = 0; i < allHistory.length; i++) byId.set(allHistory[i].id, allHistory[i]);
   byId.set(session.id, session);
   const deduped = Array.from(byId.values());
 
-  const workoutNumber = deduped.length;
+  const isAtOrBeforeSession = (s: WorkoutSession): boolean =>
+    s.id === session.id ||
+    s.finishedAt < session.finishedAt ||
+    (s.finishedAt === session.finishedAt && s.id <= session.id);
+
+  let workoutNumber = deduped.length;
+  let streakSessions = deduped;
+  if (isHistorical) {
+    let rank = 0;
+    const upToDate: WorkoutSession[] = [];
+    for (let i = 0; i < deduped.length; i++) {
+      const s = deduped[i];
+      if (isAtOrBeforeSession(s)) {
+        rank += 1;
+        if (s.date <= session.date) {
+          upToDate.push(s);
+        }
+      }
+    }
+    workoutNumber = rank;
+    streakSessions = upToDate;
+  }
   const { prevMilestone, nextMilestone, isMilestoneHit } = computeMilestones(workoutNumber);
 
-  // Streak anchored to referenceDateIso (today) to agree with Home and Stats Calendar
-  const streakStats = computeWeeklyStreak(deduped, restDays, referenceDateIso);
+  // Streak anchored to referenceDateIso (today in live mode, session.date in historical mode)
+  const streakStats = computeWeeklyStreak(streakSessions, restDays, referenceDateIso);
   const currentWeekOrdinal = getIsoWeekOrdinal(referenceDateIso);
   const distinctWeekDates = new Set<string>();
-  for (let i = 0; i < deduped.length; i++) {
-    const s = deduped[i];
+  for (let i = 0; i < streakSessions.length; i++) {
+    const s = streakSessions[i];
     if (s.date <= referenceDateIso && getIsoWeekOrdinal(s.date) === currentWeekOrdinal) {
       distinctWeekDates.add(s.date);
     }

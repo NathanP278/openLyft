@@ -286,4 +286,77 @@ describe('<WorkoutRecapSheet /> (Hevy-style swipeable deck)', () => {
       Object.defineProperty(navigator, 'clipboard', { value: origClipboard, configurable: true });
     }
   });
+
+  it('supports isHistorical mode (Workout Recap heading, no milestone bar, forwards isReopened to PNG) and replaces bg-current/10 track on streak slide', async () => {
+    const renderSpy = vi
+      .spyOn(shareCards, 'renderWorkoutRecapCardPng')
+      .mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => 'blob:mock-png');
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const { rerender } = render(
+        <WorkoutRecapSheet
+          open
+          session={sampleSession}
+          recap={{ ...recapWithPrs, workoutNumber: 50, isMilestoneHit: true, prevMilestone: 50, nextMilestone: 100 }}
+          unit="kg"
+          bodyMapSex="male"
+          isHistorical
+          onDone={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole('dialog', { name: 'Workout Recap' })).toBeInTheDocument();
+      expect(screen.getByText('Workout Recap')).toBeInTheDocument();
+      expect(screen.queryByText('Nice work!')).toBeNull();
+      expect(screen.queryByText(/Milestone #50!/i)).toBeNull();
+      expect(screen.getByText('Full Body A · 2026-12-14')).toBeInTheDocument();
+
+      const streakSlideHistorical = screen.getByTestId('share-slide-streak-milestone');
+      expect(streakSlideHistorical.textContent).not.toContain('Milestone #50 reached');
+      expect(streakSlideHistorical.textContent).not.toContain('to #100');
+
+      fireEvent.click(screen.getByRole('button', { name: /save png/i }));
+      await waitFor(() => {
+        expect(renderSpy).toHaveBeenCalledWith(
+          'session-muscles',
+          sampleSession,
+          expect.anything(),
+          'kg',
+          expect.objectContaining({ isReopened: true }),
+        );
+      });
+
+      // Live (non-historical, non-reopened) renders milestone track with explicit theme classes, never bg-current/10
+      rerender(
+        <WorkoutRecapSheet
+          open
+          session={sampleSession}
+          recap={recapWithPrs}
+          unit="kg"
+          bodyMapSex="male"
+          onDone={vi.fn()}
+        />,
+      );
+
+      const streakSlideLive = screen.getByTestId('share-slide-streak-milestone');
+      expect(streakSlideLive.innerHTML).not.toContain('bg-current/10');
+      expect(streakSlideLive.innerHTML).toContain('bg-white/10');
+
+      fireEvent.click(screen.getByRole('button', { name: /theme: dark/i }));
+      expect(screen.getByTestId('share-slide-streak-milestone').innerHTML).toContain('bg-slate-900/10');
+
+      fireEvent.click(screen.getByRole('button', { name: /theme: light/i }));
+      expect(screen.getByTestId('share-slide-streak-milestone').innerHTML).toContain('bg-white/15');
+    } finally {
+      renderSpy.mockRestore();
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
 });

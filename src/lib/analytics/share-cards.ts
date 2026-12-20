@@ -516,22 +516,46 @@ function drawFlameBadgeOnCanvas(
   ctx.translate(cx - 60 * scale, cy - 66 * scale);
   ctx.scale(scale, scale);
 
+  // Subtle non-shadow radial glow behind flame on opaque cards
+  if (!pal.isTransparent) {
+    const glow = ctx.createRadialGradient(60, 74, 8, 60, 74, 58);
+    glow.addColorStop(0, pal.isLight ? 'rgba(224, 83, 60, 0.16)' : 'rgba(229, 107, 78, 0.22)');
+    glow.addColorStop(1, pal.isLight ? 'rgba(224, 83, 60, 0)' : 'rgba(229, 107, 78, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(60, 74, 58, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const outerGrad = ctx.createLinearGradient(60, 8, 60, 118);
+  outerGrad.addColorStop(0, pal.isLight ? '#F97316' : '#FB923C');
+  outerGrad.addColorStop(0.55, pal.flameOuter);
+  outerGrad.addColorStop(1, pal.isLight ? '#C83E2B' : '#C94B31');
+
+  const innerGrad = ctx.createLinearGradient(61, 46, 61, 98);
+  innerGrad.addColorStop(0, pal.isLight ? '#FDE047' : '#FDE68A');
+  innerGrad.addColorStop(0.65, pal.flameInner);
+  innerGrad.addColorStop(1, pal.isLight ? '#EA580C' : '#E57A3C');
+
   const hasPath2D = typeof Path2D !== 'undefined';
   if (hasPath2D) {
-    ctx.fillStyle = pal.flameOuter;
+    ctx.fillStyle = outerGrad;
     ctx.fill(
       new Path2D(
         'M62 8C59 24 46 34 39 46C31 58 26 70 28 84C30 104 45 118 62 118C81 118 95 103 95 82C95 66 87 53 79 44C79 52 75 58 70 61C73 45 70 24 62 8Z',
       ),
     );
-    ctx.fillStyle = pal.flameInner;
+    ctx.save();
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = innerGrad;
     ctx.fill(
       new Path2D(
         'M61 46C58 57 50 64 47 74C44 84 49 98 61 98C72 98 79 89 78 77C77 67 71 58 61 46Z',
       ),
     );
+    ctx.restore();
   } else {
-    ctx.fillStyle = pal.flameOuter;
+    ctx.fillStyle = outerGrad;
     ctx.beginPath();
     ctx.arc(60, 74, 38, 0, Math.PI * 2);
     ctx.fill();
@@ -539,7 +563,7 @@ function drawFlameBadgeOnCanvas(
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${weeks >= 100 ? 36 : 46}px ${FONT_SANS}`;
+  ctx.font = `800 ${weeks >= 100 ? 34 : 44}px ${FONT_SANS}`;
   ctx.lineJoin = 'round';
   ctx.lineWidth = 8;
   ctx.strokeStyle = pal.flameStroke;
@@ -1038,7 +1062,11 @@ export async function renderWorkoutRecapCardPng(
       const rem = Math.max(0, recap.nextMilestone - recap.workoutNumber);
 
       drawRoundedRect(ctx, 180, 845, CARD_W - 360, 24, 12);
-      ctx.fillStyle = pal.subBg;
+      ctx.fillStyle = pal.isLight
+        ? 'rgba(15, 23, 42, 0.10)'
+        : pal.isTransparent
+          ? 'rgba(255, 255, 255, 0.15)'
+          : 'rgba(255, 255, 255, 0.10)';
       ctx.fill();
 
       drawRoundedRect(ctx, 180, 845, Math.max(28, (CARD_W - 360) * pct), 24, 12);

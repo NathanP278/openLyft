@@ -38,6 +38,7 @@ export interface WorkoutRecapSheetProps {
   unit: WeightUnit;
   bodyMapSex: 'male' | 'female';
   isReopened?: boolean;
+  isHistorical?: boolean;
   onDone: () => void;
 }
 
@@ -63,6 +64,7 @@ export function WorkoutRecapSheet({
   unit,
   bodyMapSex,
   isReopened = false,
+  isHistorical = false,
   onDone,
 }: WorkoutRecapSheetProps) {
   const [slideState, setSlideState] = useState<{ sessionId: string | null; index: number }>({
@@ -409,9 +411,17 @@ export function WorkoutRecapSheet({
                 {recap.streak.thisWeekDays}/{recap.streak.weeklyGoalDays} this week
                 {recap.streak.goalMetThisWeek ? ' · Goal met' : ''}
               </p>
-              {!isReopened ? (
+              {!isReopened && !isHistorical ? (
                 <div className="w-full space-y-1.5 pt-1 tabular-nums">
-                  <div className="h-2 w-full rounded-full bg-current/10 overflow-hidden">
+                  <div
+                    className={`h-2 w-full rounded-full overflow-hidden ${
+                      cardTheme === 'light'
+                        ? 'bg-slate-900/10'
+                        : cardTheme === 'transparent'
+                          ? 'bg-white/15'
+                          : 'bg-white/10'
+                    }`}
+                  >
                     <div
                       className={`h-full rounded-full ${
                         cardTheme === 'light' ? 'bg-[#3B63E6]' : 'bg-[#6C8EFF]'
@@ -434,7 +444,7 @@ export function WorkoutRecapSheet({
     });
 
     return list;
-  }, [session, recap, unit, bodyMapSex, normalizedSessionMap, normalized7DayMap, isReopened]);
+  }, [session, recap, unit, bodyMapSex, normalizedSessionMap, normalized7DayMap, isReopened, isHistorical]);
 
   const safeIndex = Math.max(0, Math.min(slides.length - 1, activeIndex));
   const isVisible = Boolean(open && session && recap);
@@ -457,7 +467,7 @@ export function WorkoutRecapSheet({
       const blob = await renderWorkoutRecapCardPng(currentSlide.id, session, recap, unit, {
         background: theme,
         bodyMapSex,
-        isReopened,
+        isReopened: isReopened || isHistorical,
       });
       const slug = session.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workout';
       const filename = `openlyft-${session.date}-${slug}-${currentSlide.id}.png`;
@@ -515,15 +525,17 @@ export function WorkoutRecapSheet({
 
   const headingTitle = !recap
     ? ''
-    : isReopened
-      ? 'Workout updated'
-      : recap.isMilestoneHit
-        ? `Milestone #${recap.workoutNumber}!`
-        : 'Nice work!';
+    : isHistorical
+      ? 'Workout Recap'
+      : isReopened
+        ? 'Workout updated'
+        : recap.isMilestoneHit
+          ? `Milestone #${recap.workoutNumber}!`
+          : 'Nice work!';
 
   const headingSubtitle = !session || !recap
     ? ''
-    : isReopened || recap.isMilestoneHit
+    : isHistorical || isReopened || recap.isMilestoneHit
       ? `${session.name} · ${session.date}`
       : `This is your ${formatOrdinal(recap.workoutNumber)} workout`;
 
@@ -534,7 +546,9 @@ export function WorkoutRecapSheet({
           key={session.id}
           role="dialog"
           aria-modal="true"
-          aria-label={isReopened ? 'Workout Updated' : 'Workout Complete'}
+          aria-label={
+            isHistorical ? 'Workout Recap' : isReopened ? 'Workout Updated' : 'Workout Complete'
+          }
           variants={OVERLAY_BACKDROP_VARIANTS}
           initial={isTestEnvironment() ? false : 'hidden'}
           animate="visible"
@@ -557,7 +571,7 @@ export function WorkoutRecapSheet({
               <span aria-hidden="true" />
               <div className="text-center min-w-0">
                 <h2 className="text-lg font-bold tracking-tight text-foreground truncate inline-flex items-center justify-center gap-1.5">
-                  {recap.isMilestoneHit && !isReopened ? (
+                  {recap.isMilestoneHit && !isReopened && !isHistorical ? (
                     <Trophy className="w-4 h-4 text-amber shrink-0" aria-hidden="true" />
                   ) : null}
                   <span>{headingTitle}</span>

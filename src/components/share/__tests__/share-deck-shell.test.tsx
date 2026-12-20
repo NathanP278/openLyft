@@ -106,20 +106,66 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
     expect(container.querySelectorAll('[data-active="true"]')).toHaveLength(3);
   });
 
-  it('renders StreakFlameBadge with bold streak figure and singular/plural week label accessible to screen readers', () => {
+  it('renders StreakFlameBadge with explicit SVG size, no drop-shadow, HTML count overlay, and accessible label without duplicate SR numbers', () => {
     const { container, rerender } = render(<StreakFlameBadge weeks={30} theme="dark" />);
-    expect(screen.getByText('30', { selector: 'text' })).toBeInTheDocument();
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('width', '112');
+    expect(svg).toHaveAttribute('height', '124');
+    expect(svg?.getAttribute('class') ?? '').not.toContain('drop-shadow');
+    expect(svg?.style.filter ?? '').toBe('');
+    expect(container.querySelector('svg text')).toBeNull();
+
+    const countEl = screen.getByText('30');
+    expect(countEl.tagName.toLowerCase()).toBe('span');
     expect(screen.getByText('weeks')).toBeInTheDocument();
-    // Screen-reader accessible streak count must exist outside aria-hidden SVG
-    const srCount = container.querySelector('.sr-only');
-    expect(srCount?.textContent).toBe('30 ');
-    expect(screen.getByText('weeks').textContent).toBe('30 weeks');
+    expect(screen.getByRole('img', { name: '30 weeks' })).toBeInTheDocument();
+    expect(container.querySelector('.sr-only')).toBeNull();
 
     rerender(<StreakFlameBadge weeks={1} theme="light" />);
-    expect(screen.getByText('1', { selector: 'text' })).toBeInTheDocument();
+    expect(screen.getByText('1').tagName.toLowerCase()).toBe('span');
     expect(screen.getByText('week')).toBeInTheDocument();
-    expect(container.querySelector('.sr-only')?.textContent).toBe('1 ');
-    expect(screen.getByText('week').textContent).toBe('1 week');
+    expect(screen.getByRole('img', { name: '1 week' })).toBeInTheDocument();
+  });
+
+  it('produces unique linearGradient IDs when two StreakFlameBadge instances mount simultaneously across themes and edge counts (0, 1, 12, 105)', () => {
+    const themes = ['dark', 'light', 'transparent'] as const;
+    const counts = [0, 1, 12, 105] as const;
+
+    for (const theme of themes) {
+      for (const weeks of counts) {
+        const { container, unmount } = render(
+          <div>
+            <StreakFlameBadge weeks={weeks} theme={theme} />
+            <StreakFlameBadge weeks={weeks} theme={theme} />
+          </div>,
+        );
+
+        const svgs = container.querySelectorAll('svg');
+        expect(svgs).toHaveLength(2);
+        svgs.forEach((svg) => {
+          expect(svg).toHaveAttribute('width', '112');
+          expect(svg).toHaveAttribute('height', '124');
+          expect(svg.getAttribute('class') ?? '').not.toContain('drop-shadow');
+        });
+        expect(container.querySelector('svg text')).toBeNull();
+
+        const gradients = Array.from(container.querySelectorAll('linearGradient'));
+        expect(gradients.length).toBeGreaterThanOrEqual(4);
+        const ids = gradients.map((g) => g.getAttribute('id')).filter(Boolean);
+        expect(ids).toHaveLength(gradients.length);
+        expect(new Set(ids).size).toBe(ids.length);
+
+        const countEls = screen.getAllByText(String(weeks));
+        expect(countEls).toHaveLength(2);
+        countEls.forEach((el) => {
+          expect(el.tagName.toLowerCase()).toBe('span');
+          expect(el.style.textShadow).not.toBe('');
+        });
+
+        unmount();
+      }
+    }
   });
 
   it('sets aria-hidden on inactive slides, omits CSS scroll-smooth for reduced-motion, supports tablist Arrow keys, and uses WCAG-AA text-slate-600 on light month calendar', () => {

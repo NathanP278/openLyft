@@ -494,4 +494,34 @@ describe('buildWorkoutRecap', () => {
     // Unconfigured-BW assisted set ranks -15 kg (harder) over -25 kg (more assistance)
     expect(recap.exerciseHighlights[3].bestSetLabel).toBe('BW -15 kg × 8');
   });
+
+  it('supports historical mode with chronological workoutNumber and streak anchored to session.date', () => {
+    // olderSession on Mon Nov 30 (week 1), sameWeekLater on Thu Dec 3 (week 1), newer1 on Mon Dec 7 (week 2), newer2 on Mon Dec 14 (week 3)
+    const olderSession = makeSession('wrk-1', '2026-11-30', 1_764_490_000_000, []);
+    const sameWeekLater = makeSession('wrk-2', '2026-12-03', 1_764_750_000_000, []);
+    const newer1 = makeSession('wrk-3', '2026-12-07', 1_765_100_000_000, []);
+    const newer2 = makeSession('wrk-4', '2026-12-14', 1_765_700_000_000, []);
+    const all = [olderSession, sameWeekLater, newer1, newer2];
+
+    const historicalOld = buildWorkoutRecap(olderSession, all, [], catalogMap, 4, 'kg', {
+      historical: true,
+    });
+    expect(historicalOld.workoutNumber).toBe(1);
+    expect(historicalOld.prevMilestone).toBe(0);
+    expect(historicalOld.nextMilestone).toBe(5);
+    expect(historicalOld.streak.activeWeeklyStreak).toBe(1);
+    expect(historicalOld.streak.thisWeekDays).toBe(1);
+
+    const historicalMid = buildWorkoutRecap(newer1, all, [], catalogMap, 4, 'kg', {
+      historical: true,
+    });
+    expect(historicalMid.workoutNumber).toBe(3);
+    expect(historicalMid.streak.activeWeeklyStreak).toBe(2);
+    expect(historicalMid.streak.thisWeekDays).toBe(1);
+
+    // Live (non-historical) call retains total workout count and reference-date streak
+    const liveOld = buildWorkoutRecap(olderSession, all, [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(liveOld.workoutNumber).toBe(4);
+    expect(liveOld.streak.activeWeeklyStreak).toBe(3);
+  });
 });
