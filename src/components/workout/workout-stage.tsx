@@ -261,10 +261,11 @@ export function WorkoutStage() {
     if (!cur) return;
     unlockAudio();
     const now = getNowMs();
+    const exConfigRestSec = configById.get(cur.exercises[exIdx]?.exerciseId ?? '')?.restSec;
     const result = toggleSetDone(cur, exIdx, setIdx, {
       side,
       sideRestSec: effectiveSettings.defaultSwitchSidesSec ?? 15,
-      defaultRestSec: effectiveSettings.defaultRestSec ?? 90,
+      defaultRestSec: exConfigRestSec ?? effectiveSettings.defaultRestSec ?? 90,
       now,
     });
 

@@ -751,4 +751,35 @@ describe('WorkoutStage & PocketLock integration', () => {
       expect(updated?.exercises.map((e) => e.id)).toEqual(['wex_2', 'wex_1']);
     });
   });
+
+  it('starts the rest timer using saved exerciseConfigs.restSec when a set has restSecOverride: null', async () => {
+    await db.exerciseConfigs.put({
+      id: 'barbell-bench-press',
+      restSec: 150,
+      updatedAt: 1000,
+    });
+    const cur = (await db.activeWorkout.get('current'))!;
+    cur.exercises[0].sets = cur.exercises[0].sets.map((s) => ({
+      ...s,
+      restSecOverride: null,
+    }));
+    await db.activeWorkout.put(cur);
+
+    render(<WorkoutStage />);
+
+    expect(
+      await screen.findByRole('button', {
+        name: /rest timer for barbell bench press: 2min 30s/i,
+      }),
+    ).toHaveTextContent('2min 30s');
+
+    fireEvent.click(screen.getByRole('button', { name: /complete set 1/i }));
+
+    await waitFor(async () => {
+      expect(useTimerStore.getState().mode).toBe('rest');
+      expect(useTimerStore.getState().durationSec).toBe(150);
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.restTotalSec).toBe(150);
+    });
+  });
 });
