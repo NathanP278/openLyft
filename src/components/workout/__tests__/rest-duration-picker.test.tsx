@@ -130,7 +130,7 @@ describe('RestDurationPicker & non-overtime RestBar', () => {
     expect(unlockSpy).toHaveBeenCalled();
     expect(useTimerStore.getState().durationSec).toBe(120);
     expect(useTimerStore.getState().endsAt).toBe(baseNow + 120_000);
-    expect(onAdjustTimer).toHaveBeenCalledWith(baseNow + 120_000, 120);
+    expect(onAdjustTimer).toHaveBeenCalledWith(baseNow + 120_000, 120, 'rest');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -176,5 +176,52 @@ describe('RestDurationPicker & non-overtime RestBar', () => {
     const overlay = screen.getByTestId('oled-pocket-lock');
     expect(overlay.textContent).toContain('0:00');
     expect(overlay.textContent).not.toContain('+0:');
+  });
+
+  it('uses hold labels and passes mode="hold" to onAdjustTimer for hold timers', () => {
+    vi.useFakeTimers();
+    const baseNow = 1_700_000_000_000;
+    vi.setSystemTime(baseNow);
+    const onAdjustTimer = vi.fn();
+
+    useTimerStore.getState().startHold(45, 'Hold', baseNow);
+    render(<RestBar onAdjustTimer={onAdjustTimer} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+15s' }));
+    expect(onAdjustTimer).toHaveBeenCalledWith(baseNow + 60_000, 60, 'hold');
+
+    const countdownBtn = screen.getByRole('button', { name: /edit hold timer duration/i });
+    fireEvent.click(countdownBtn);
+    expect(screen.getByRole('dialog', { name: 'Edit Hold Timer' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '2m' }));
+    expect(onAdjustTimer).toHaveBeenLastCalledWith(baseNow + 120_000, 120, 'hold');
+  });
+
+  it('disables -15s when expired and never leaks pickerOpen across externally skipped timers', () => {
+    vi.useFakeTimers();
+    const baseNow = 1_700_000_000_000;
+    vi.setSystemTime(baseNow);
+    vi.spyOn(soundLib, 'playRestChime').mockImplementation(() => {});
+    const onAdjustTimer = vi.fn();
+
+    useTimerStore.getState().startRest(60, 'Rest', baseNow - 65_000);
+    render(<RestBar onAdjustTimer={onAdjustTimer} />);
+
+    const minusBtn = screen.getByRole('button', { name: '-15s' });
+    expect(minusBtn).toBeDisabled();
+    fireEvent.click(minusBtn);
+    expect(onAdjustTimer).not.toHaveBeenCalled();
+
+    // Open picker on timer 1, then skip externally and start timer 2 -> picker must NOT leak open
+    fireEvent.click(screen.getByRole('button', { name: /edit rest timer duration/i }));
+    expect(screen.getByRole('dialog', { name: 'Edit Rest Timer' })).toBeInTheDocument();
+
+    act(() => {
+      useTimerStore.getState().skipTimer();
+      useTimerStore.getState().startRest(90, 'Rest', baseNow + 1_000);
+    });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

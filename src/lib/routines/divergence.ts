@@ -1,5 +1,11 @@
 import { generateId } from '@/lib/db/openlyft-db';
-import type { ActiveWorkoutDraft, Routine, RoutineSlot, WorkoutExercise } from '@/types/workout';
+import type {
+  ActiveWorkoutDraft,
+  Routine,
+  RoutineSlot,
+  WorkoutExercise,
+  WorkoutSet,
+} from '@/types/workout';
 
 function countDraftWorkingSets(sets: ActiveWorkoutDraft['exercises'][number]['sets']): number {
   return sets.filter((s) => s.phase !== 'warmup').length;
@@ -7,6 +13,7 @@ function countDraftWorkingSets(sets: ActiveWorkoutDraft['exercises'][number]['se
 
 interface CoalescedExercise {
   exercise: WorkoutExercise;
+  swappedOutSets: WorkoutSet[];
   combinedWorkSets: number;
   combinedWarmupSets: number;
   replacedExerciseId?: string;
@@ -24,6 +31,7 @@ function coalesceDraftExercises(exercises: WorkoutExercise[]): CoalescedExercise
       const nextWarm = next.sets.filter((s) => s.phase === 'warmup').length;
       result.push({
         exercise: next,
+        swappedOutSets: cur.sets,
         combinedWorkSets: Math.max(1, curWork + nextWork),
         combinedWarmupSets: curWarm + nextWarm,
         replacedExerciseId: cur.exerciseId,
@@ -32,6 +40,7 @@ function coalesceDraftExercises(exercises: WorkoutExercise[]): CoalescedExercise
     } else {
       result.push({
         exercise: cur,
+        swappedOutSets: [],
         combinedWorkSets: countDraftWorkingSets(cur.sets),
         combinedWarmupSets: cur.sets.filter((s) => s.phase === 'warmup').length,
         replacedExerciseId: cur.swappedFrom ?? undefined,
@@ -97,7 +106,12 @@ export function buildUpdatedRoutineFromDraft(
       ? (workSets[0].sides.L.durationSec ?? workSets[0].sides.R.durationSec ?? null)
       : (workSets[0]?.durationSec ?? null);
 
-    const rebuiltTargets = ex.sets.map((s) => {
+    const combinedSets = [
+      ...item.swappedOutSets.map((set) => ({ set, fromSwappedOut: true })),
+      ...ex.sets.map((set) => ({ set, fromSwappedOut: false })),
+    ];
+
+    const rebuiltTargets = combinedSets.map(({ set: s, fromSwappedOut }) => {
       const loggedReps = s.sides ? (s.sides.L.reps ?? s.sides.R.reps ?? null) : (s.reps ?? null);
       const minReps = isHoldExercise
         ? null
@@ -110,11 +124,18 @@ export function buildUpdatedRoutineFromDraft(
 
       return {
         phase: s.phase,
-        targetWeightKg: s.sides ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null) : (s.weightKg ?? null),
+        type: s.phase === 'warmup' ? ('normal' as const) : s.type,
+        targetWeightKg: fromSwappedOut
+          ? null
+          : s.sides
+            ? (s.sides.L.weightKg ?? s.sides.R.weightKg ?? null)
+            : (s.weightKg ?? null),
         repsMin: minReps,
         repsMax: maxReps,
         targetDurationSec: isHoldExercise
-          ? (s.sides ? (s.sides.L.durationSec ?? s.sides.R.durationSec ?? 30) : (s.durationSec ?? 30))
+          ? (s.sides
+              ? (s.sides.L.durationSec ?? s.sides.R.durationSec ?? firstHoldSec ?? 30)
+              : (s.durationSec ?? firstHoldSec ?? 30))
           : null,
       };
     });

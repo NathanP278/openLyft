@@ -215,6 +215,14 @@ export function WorkoutStage() {
     [combinedCatalog],
   );
 
+  const customPhotoById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of customExercises ?? []) {
+      if (c.photoDataUrl) map.set(c.id, c.photoDataUrl);
+    }
+    return map;
+  }, [customExercises]);
+
   const priorWorkouts = useMemo(
     () => (workouts ?? []).filter((w) => w.id !== draft?.reopenedFromWorkoutId),
     [workouts, draft?.reopenedFromWorkoutId],
@@ -834,11 +842,18 @@ export function WorkoutStage() {
             exConfig?.restSec ??
             effectiveSettings.defaultRestSec ??
             90;
-          const convertibleSets = ex.sets.filter((s) => !s.done && !s.halfDone);
+          const convertibleWorkSets = ex.sets.filter(
+            (s) => s.phase !== 'warmup' && !s.done && !s.halfDone,
+          );
+          const allWorkSets = ex.sets.filter((s) => s.phase !== 'warmup');
           const exIsUnilateral =
-            convertibleSets.length > 0
-              ? convertibleSets.some((s) => Boolean(s.sides))
-              : resolveIsUnilateral(exMeta ?? { name: ex.nameSnapshot }, exConfig);
+            convertibleWorkSets.length > 0
+              ? convertibleWorkSets.some((s) => Boolean(s.sides))
+              : typeof exConfig?.eachSide === 'boolean'
+                ? exConfig.eachSide
+                : allWorkSets.length > 0
+                  ? allWorkSets.some((s) => Boolean(s.sides))
+                  : resolveIsUnilateral(exMeta ?? { name: ex.nameSnapshot }, exConfig);
           const occurrenceIdx = draft.exercises
             .slice(0, exIdx)
             .filter((prevEx) => prevEx.exerciseId === ex.exerciseId).length;
@@ -1038,11 +1053,12 @@ export function WorkoutStage() {
 
       <RestBar
         respectSilentSwitch={false}
-        onAdjustTimer={(endsAt, durationSec) => {
+        onAdjustTimer={(endsAt, durationSec, mode) => {
           void mutateDraft((cur) => ({
             ...cur,
-            restEndsAt: endsAt,
-            restTotalSec: durationSec,
+            ...(mode === 'hold'
+              ? { holdEndsAt: endsAt, holdTotalSec: durationSec }
+              : { restEndsAt: endsAt, restTotalSec: durationSec }),
             updatedAt: getNowMs(),
           }));
         }}
@@ -1153,6 +1169,7 @@ export function WorkoutStage() {
             id: ex.id,
             name: ex.nameSnapshot,
             artSlug: exMeta?.artSlug,
+            photoDataUrl: customPhotoById.get(ex.exerciseId),
             subtitle: `${workingCount} working ${workingCount === 1 ? 'set' : 'sets'}`,
             supersetGroupId: ex.supersetGroupId,
           };

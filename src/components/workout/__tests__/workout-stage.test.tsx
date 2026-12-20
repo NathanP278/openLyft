@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { WorkoutStage } from '@/components/workout/workout-stage';
+import { appendSetToExercise } from '@/components/workout/workout-stage-helpers';
 import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
 import { PocketLock } from '@/components/workout/pocket-lock';
 import { RestBar } from '@/components/workout/rest-bar';
@@ -781,5 +782,119 @@ describe('WorkoutStage & PocketLock integration', () => {
       const updated = await db.activeWorkout.get('current');
       expect(updated?.restTotalSec).toBe(150);
     });
+  });
+
+  it('persists holdEndsAt/holdTotalSec on hold timer adjust, preserves exIsUnilateral with undone bilateral warmups, passes custom photoDataUrl to ExerciseReorderSheet, and keeps reps null on hold Add Set', async () => {
+    await db.customExercises.put({
+      id: 'custom-photo-ex',
+      name: 'Custom Photo Curl',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'biceps',
+      secondaryMuscles: [],
+      equipment: 'dumbbell',
+      isCustom: true,
+      photoDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      createdAt: 1000,
+      updatedAt: 1000,
+    });
+
+    const now = Date.now();
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: now - 60_000,
+      pausedSec: 0,
+      name: 'Unilateral & Hold',
+      restEndsAt: null,
+      restTotalSec: null,
+      holdEndsAt: now + 30_000,
+      holdTotalSec: 30,
+      exercises: [
+        {
+          id: 'wex_uni',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [
+            { id: 'w1', phase: 'warmup', type: 'normal', weightKg: 20, reps: 10, done: false, restSecOverride: 30 },
+            {
+              id: 's1',
+              phase: 'work',
+              type: 'normal',
+              done: true,
+              sides: {
+                L: { weightKg: 20, reps: 10, done: true },
+                R: { weightKg: 20, reps: 10, done: true },
+              },
+            },
+          ],
+        },
+        {
+          id: 'wex_custom',
+          exerciseId: 'custom-photo-ex',
+          nameSnapshot: 'Custom Photo Curl',
+          sets: [{ id: 'c1', phase: 'work', type: 'normal', weightKg: 12, reps: 12, done: false }],
+        },
+      ],
+      updatedAt: now,
+    });
+
+    useTimerStore.getState().startHold(30, 'Hold', now);
+    render(<WorkoutStage />);
+
+    // Undone non-unilateral warmup must NOT flip exIsUnilateral to false
+    const lrToggle = await screen.findByRole('button', {
+      name: /unilateral l\/r for barbell bench press/i,
+    });
+    expect(lrToggle).toHaveAttribute('aria-pressed', 'true');
+
+    // Adjusting an active hold timer updates holdEndsAt/holdTotalSec (not restEndsAt)
+    fireEvent.click(screen.getByRole('button', { name: '+15s' }));
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.holdTotalSec).toBe(45);
+      expect(updated?.holdEndsAt).toBe(now + 45_000);
+      expect(updated?.restEndsAt).toBeNull();
+    });
+
+    // ExerciseReorderSheet receives custom exercise photoDataUrl
+    fireEvent.click(screen.getByRole('button', { name: /reorder exercises/i }));
+    const reorderDialog = await screen.findByRole('dialog', { name: /reorder exercises/i });
+    const img = reorderDialog.querySelector('img[src^="data:image/png"]');
+    expect(img).not.toBeNull();
+
+    // appendSetToExercise keeps reps: null for timed holds and ignores warmup restSecOverride
+    const holdDraft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: now,
+      pausedSec: 0,
+      name: 'Holds',
+      updatedAt: now,
+      exercises: [
+        {
+          id: 'wex_hold',
+          exerciseId: 'plank',
+          nameSnapshot: 'Plank',
+          sets: [
+            { id: 'h1', phase: 'work', type: 'normal', weightKg: null, reps: null, durationSec: 45, done: false, restSecOverride: 60 },
+          ],
+        },
+        {
+          id: 'wex_warm',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Bench',
+          sets: [
+            { id: 'wm1', phase: 'warmup', type: 'normal', weightKg: 40, reps: 8, done: false, restSecOverride: 15 },
+          ],
+        },
+      ],
+    };
+    const addedHold = appendSetToExercise(holdDraft, 0, now + 1);
+    expect(addedHold.exercises[0].sets[1].durationSec).toBe(45);
+    expect(addedHold.exercises[0].sets[1].reps).toBeNull();
+
+    const addedAfterWarmup = appendSetToExercise(holdDraft, 1, now + 1, { restSec: 120 });
+    expect(addedAfterWarmup.exercises[1].sets[1].restSecOverride).toBe(120);
   });
 });

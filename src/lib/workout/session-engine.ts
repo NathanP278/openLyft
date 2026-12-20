@@ -58,9 +58,17 @@ export function updateSetValue(
         };
         return { ...s, sides: { ...s.sides, [opts.side]: nextSide } };
       }
+      const nextSides =
+        isRirEdit && s.sides && !Object.prototype.hasOwnProperty.call(patch, 'sides')
+          ? {
+              L: { ...s.sides.L, rir: patch.rir },
+              R: { ...s.sides.R, rir: patch.rir },
+            }
+          : s.sides;
       return {
         ...s,
         ...patch,
+        ...(nextSides !== s.sides ? { sides: nextSides } : {}),
         weightOrigin: isWeightEdit ? (patch.weightOrigin ?? 'manual') : s.weightOrigin,
       };
     }
@@ -155,9 +163,11 @@ export function toggleSetDone(
 
     if (nextSideDone && !otherDone) {
       updatedSet = { ...target, sides: nextSides, halfDone: true, done: false, completedAt: null };
-      isSwitchSides = true;
-      const sideRest = opts.sideRestSec ?? 15;
-      triggerRestSec = sideRest > 0 ? sideRest : null;
+      if (target.phase !== 'warmup') {
+        isSwitchSides = true;
+        const sideRest = opts.sideRestSec ?? 15;
+        triggerRestSec = sideRest > 0 ? sideRest : null;
+      }
     } else if (nextSideDone && otherDone) {
       updatedSet = { ...target, sides: nextSides, halfDone: false, done: true, completedAt: now };
       triggerRestSec = resolveRestAfterWorkSet(draft, exIdx, updatedSet, defaultRestSec);

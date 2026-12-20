@@ -61,6 +61,8 @@ export function convertExerciseUnilateral(
         weightKg: s.sides.L.weightKg ?? s.sides.R.weightKg ?? null,
         reps: s.sides.L.reps ?? s.sides.R.reps ?? null,
         durationSec: s.sides.L.durationSec ?? s.sides.R.durationSec ?? null,
+        rir: s.sides.L.rir ?? s.sides.R.rir ?? s.rir,
+        weightOrigin: s.sides.L.weightOrigin ?? s.sides.R.weightOrigin ?? s.weightOrigin,
         sides: null,
         halfDone: false,
       };

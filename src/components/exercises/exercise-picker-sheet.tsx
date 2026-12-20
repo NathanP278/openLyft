@@ -48,6 +48,7 @@ export interface ExercisePickerSheetProps {
   initialMuscleFilter?: MuscleSlug | null;
   multiSelect?: boolean;
   alreadyAddedIds?: ReadonlySet<string>;
+  zIndexClass?: string;
   onSelect: (exercise: CatalogExercise) => void;
   onSelectMany?: (exercises: CatalogExercise[]) => void;
   onClose: () => void;
@@ -73,6 +74,7 @@ function ExercisePickerSheetInner({
   initialMuscleFilter = null,
   multiSelect = false,
   alreadyAddedIds,
+  zIndexClass = 'z-50',
   onSelect,
   onSelectMany,
   onClose,
@@ -249,7 +251,7 @@ function ExercisePickerSheetInner({
       initial={skipMotion ? false : 'hidden'}
       animate="visible"
       exit={skipMotion ? undefined : 'hidden'}
-      className="modal-viewport-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]"
+      className={`modal-viewport-overlay fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--surface-scrim)]`}
       onClick={onClose}
     >
       <motion.div

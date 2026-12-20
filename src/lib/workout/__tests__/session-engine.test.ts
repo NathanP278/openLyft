@@ -653,4 +653,61 @@ describe('active workout session engine & training-day materializer', () => {
     const sameWithUnknownOnly = reorderExercises(draft, ['nope'], 4000);
     expect(sameWithUnknownOnly).toBe(draft);
   });
+
+  it('never triggers switch-sides rest timer for unilateral warmup sets and syncs top-level RIR across L/R sides', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Legs',
+      updatedAt: 1000,
+      exercises: [
+        {
+          id: 'wex-1',
+          exerciseId: 'bulgarian-split-squat',
+          nameSnapshot: 'Bulgarian Split Squat',
+          sets: [
+            {
+              id: 'w1',
+              phase: 'warmup',
+              type: 'normal',
+              done: false,
+              sides: {
+                L: { weightKg: 10, reps: 8, done: false },
+                R: { weightKg: 10, reps: 8, done: false },
+              },
+            },
+            {
+              id: 's1',
+              phase: 'work',
+              type: 'normal',
+              done: false,
+              rir: 3,
+              sides: {
+                L: { weightKg: 20, reps: 10, done: false, rir: 3 },
+                R: { weightKg: 20, reps: 10, done: false, rir: 4 },
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const warmupToggle = toggleSetDone(draft, 0, 0, { side: 'L', sideRestSec: 20, now: 2000 });
+    expect(warmupToggle.draft.exercises[0].sets[0].halfDone).toBe(true);
+    expect(warmupToggle.isSwitchSides).toBe(false);
+    expect(warmupToggle.triggerRestSec).toBeNull();
+
+    // Top-level RIR edit without opts.side syncs both sides.L.rir and sides.R.rir
+    const rirUpdated = updateSetValue(draft, 0, 1, { rir: 1.5 });
+    expect(rirUpdated.exercises[0].sets[1].rir).toBe(1.5);
+    expect(rirUpdated.exercises[0].sets[1].sides?.L.rir).toBe(1.5);
+    expect(rirUpdated.exercises[0].sets[1].sides?.R.rir).toBe(1.5);
+
+    const rirCleared = updateSetValue(rirUpdated, 0, 1, { rir: null });
+    expect(rirCleared.exercises[0].sets[1].rir).toBeNull();
+    expect(rirCleared.exercises[0].sets[1].sides?.L.rir).toBeNull();
+    expect(rirCleared.exercises[0].sets[1].sides?.R.rir).toBeNull();
+  });
 });

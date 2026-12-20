@@ -79,15 +79,28 @@ export default function RoutinesPage() {
   };
 
   const launchRoutine = async (routine: Routine) => {
+    let resolvedCatalog = catalog;
+    if (resolvedCatalog.length === 0) {
+      try {
+        resolvedCatalog = await loadExerciseCatalog();
+        setCatalog(resolvedCatalog);
+      } catch {
+        resolvedCatalog = [];
+      }
+    }
+    const resolvedCatalogById = new Map<string, CatalogExercise>();
+    for (const c of resolvedCatalog) resolvedCatalogById.set(c.id, c);
+    for (const c of customExercises ?? []) resolvedCatalogById.set(c.id, c);
+
     const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
     const base = startWorkoutFromRoutine(routine, {
       gymId: effectiveSettings.activeGymId,
       prevHistory: workouts ?? [],
       exerciseConfigs: cfgMap,
-      catalogMap: catalogById,
+      catalogMap: resolvedCatalogById,
     });
     const draft = await attachLatestBodyweightSnapshots(base, {
-      catalogMap: catalog.length > 0 ? catalogById : undefined,
+      catalogMap: resolvedCatalogById.size > 0 ? resolvedCatalogById : undefined,
       configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
     });
     await db.activeWorkout.put(draft);

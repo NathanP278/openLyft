@@ -177,8 +177,8 @@ describe('unilateral engine', () => {
           done: false,
           halfDone: false,
           sides: {
-            L: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
-            R: { weightKg: 24, reps: 8, durationSec: null, done: false, weightOrigin: 'manual' },
+            L: { weightKg: null, reps: 10, durationSec: null, done: false, rir: 2, weightOrigin: 'plan' },
+            R: { weightKg: 24, reps: 8, durationSec: null, done: false, rir: 1, weightOrigin: 'manual' },
           },
         },
       ],
@@ -191,11 +191,33 @@ describe('unilateral engine', () => {
     expect(toBi.sets[1].halfDone).toBe(true);
     expect(toBi.sets[1].sides?.L.done).toBe(true);
 
-    // Undone set flattened back to top-level with L ?? R fallback
+    // Undone set flattened back to top-level with L ?? R fallback including weightOrigin and rir
     expect(toBi.sets[2].sides).toBeNull();
     expect(toBi.sets[2].halfDone).toBe(false);
     expect(toBi.sets[2].weightKg).toBe(24);
     expect(toBi.sets[2].reps).toBe(10);
     expect(toBi.sets[2].durationSec).toBeNull();
+    expect(toBi.sets[2].rir).toBe(2);
+    expect(toBi.sets[2].weightOrigin).toBe('plan');
+
+    // Also verifies R fallback when L omits rir/weightOrigin
+    const rFallbackEx: WorkoutExercise = {
+      ...unilateralExercise,
+      sets: [
+        {
+          id: 'u-r-fallback',
+          phase: 'work',
+          type: 'normal',
+          done: false,
+          sides: {
+            L: { weightKg: 20, reps: 10, done: false },
+            R: { weightKg: 20, reps: 10, done: false, rir: 1.5, weightOrigin: 'manual' },
+          },
+        },
+      ],
+    };
+    const flattenedFallback = convertExerciseUnilateral(rFallbackEx, false);
+    expect(flattenedFallback.sets[0].rir).toBe(1.5);
+    expect(flattenedFallback.sets[0].weightOrigin).toBe('manual');
   });
 });

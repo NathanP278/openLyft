@@ -609,16 +609,15 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
     expect(await screen.findByRole('button', { name: /delete set/i })).toBeDisabled();
 
-    // Trying to turn the sole working set into Warmup is ignored (keeps >= 1 working set)
-    fireEvent.click(screen.getByRole('button', { name: /^warmup/i }));
-    await waitFor(() => {
-      expect(screen.queryByText(/set type/i)).not.toBeInTheDocument();
-    });
+    // Warmup option is disabled on the sole working set (keeps >= 1 working set)
+    const warmupBtn = screen.getByRole('button', { name: /^warmup/i });
+    expect(warmupBtn).toBeDisabled();
+    fireEvent.click(warmupBtn);
+    expect(screen.getByText(/set type/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /set 1 options/i }).textContent).toBe('1');
 
     // Switching its working type to Rest-Pause IS allowed
-    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /^rest-pause/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^rest-pause/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /set 1 options/i }).textContent).toBe('RP');
     });
@@ -740,9 +739,11 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
       />,
     );
 
-    // Click Replace on Barbell Bench Press -> opens single-select Replace Exercise picker pre-filtered to chest
+    // Click Replace on Barbell Bench Press -> opens single-select Replace Exercise picker stacked at z-[60] pre-filtered to chest
     fireEvent.click(screen.getByRole('button', { name: /replace barbell bench press/i }));
-    expect(await screen.findByRole('dialog', { name: /replace exercise/i })).toBeInTheDocument();
+    const replaceDialog = await screen.findByRole('dialog', { name: /replace exercise/i });
+    expect(replaceDialog).toBeInTheDocument();
+    expect(replaceDialog.className).toContain('z-[60]');
 
     const muscleSelect = screen.getByLabelText(/filter by muscle/i) as HTMLSelectElement;
     expect(muscleSelect.value).toBe('chest');
@@ -843,6 +844,65 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
         repsMax: 12,
         targetDurationSec: null,
       });
+    });
+  });
+
+  it('clears slot.targetDurationSec when per-set hold targets are cleared and preserves existing reps when replacing a slot with targetDurationSec + reps', async () => {
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-hold-clear',
+          name: 'Hold Clear Test',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-h1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 1,
+              repsMin: 6,
+              repsMax: 8,
+              targetDurationSec: 30,
+              restSec: 90,
+              setTargets: [
+                {
+                  phase: 'work',
+                  type: 'normal',
+                  targetWeightKg: 80,
+                  repsMin: 6,
+                  repsMax: 8,
+                  targetDurationSec: 30,
+                },
+              ],
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+
+    // Clearing per-set hold target clears slot.targetDurationSec to null (no stale fallback)
+    const perSetHold = screen.getByLabelText(/target hold for set 1/i);
+    fireEvent.change(perSetHold, { target: { value: '' } });
+
+    // Replace Barbell Bench Press with Pull-up -> should preserve 6-8 reps rather than resetting to 8-12
+    fireEvent.click(screen.getByRole('button', { name: /replace barbell bench press/i }));
+    const muscleSelect = (await screen.findByLabelText(/filter by muscle/i)) as HTMLSelectElement;
+    fireEvent.change(muscleSelect, { target: { value: '' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^pull-up$/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-hold-clear');
+      expect(saved?.slots[0].exerciseId).toBe('pull-up');
+      expect(saved?.slots[0].targetDurationSec).toBeNull();
+      expect(saved?.slots[0].repsMin).toBe(6);
+      expect(saved?.slots[0].repsMax).toBe(8);
     });
   });
 });

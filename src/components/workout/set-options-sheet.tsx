@@ -19,6 +19,7 @@ export interface SetOptionsSheetProps {
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   canDelete?: boolean;
+  canSelectWarmup?: boolean;
   zIndexClass?: string;
   onSelectKind: (phase: SetPhase, type: SetType) => void;
   onDuplicate?: () => void;
@@ -101,6 +102,7 @@ function SetOptionsSheetContent({
   canMoveUp = true,
   canMoveDown = true,
   canDelete = true,
+  canSelectWarmup = true,
   zIndexClass = 'z-50',
   onSelectKind,
   onDuplicate,
@@ -162,17 +164,20 @@ function SetOptionsSheetContent({
                 option.phase === 'warmup'
                   ? currentPhase === 'warmup'
                   : currentPhase === 'work' && currentType === option.type;
+              const isDisabled = option.phase === 'warmup' && !canSelectWarmup;
 
               return (
                 <button
                   key={`${option.phase}-${option.type}`}
                   type="button"
+                  disabled={isDisabled}
                   aria-pressed={isSelected}
                   onClick={() => {
+                    if (isDisabled) return;
                     onSelectKind(option.phase, option.type);
                     onClose();
                   }}
-                  className={`touch-target flex items-start gap-2.5 p-3 rounded-xl border text-left transition-colors ${
+                  className={`touch-target flex items-start gap-2.5 p-3 rounded-xl border text-left transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     isSelected
                       ? option.activeBorderClass
                       : 'border-border bg-surface-sub/60 hover:bg-surface-sub'
@@ -276,6 +281,7 @@ export function SetOptionsSheet({
   canMoveUp,
   canMoveDown,
   canDelete,
+  canSelectWarmup,
   zIndexClass,
   onSelectKind,
   onDuplicate,
@@ -294,6 +300,7 @@ export function SetOptionsSheet({
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           canDelete={canDelete}
+          canSelectWarmup={canSelectWarmup}
           zIndexClass={zIndexClass}
           onSelectKind={onSelectKind}
           onDuplicate={onDuplicate}

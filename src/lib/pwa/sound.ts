@@ -12,6 +12,7 @@ interface NavigatorWithAudioSession extends Navigator {
 }
 
 let audioCtx: AudioContext | null = null;
+let unlockedCtx: AudioContext | null = null;
 let suspendTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getAudioContextConstructor(): (new () => AudioContext) | null {
@@ -65,10 +66,34 @@ function scheduleAutoSuspend(ctx: AudioContext): void {
 }
 
 export function unlockAudio(): void {
+  applyAudioSession(false);
+  if (suspendTimer) {
+    clearTimeout(suspendTimer);
+    suspendTimer = null;
+  }
   const ctx = getOrCreateContext();
   if (!ctx) return;
-  if (ctx.state === 'suspended') {
+
+  if (ctx.state !== 'running') {
     ctx.resume().catch(() => {});
+  }
+
+  if (unlockedCtx !== ctx) {
+    unlockedCtx = ctx;
+    if (
+      typeof ctx.createBuffer === 'function' &&
+      typeof ctx.createBufferSource === 'function'
+    ) {
+      try {
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+      } catch {
+        // Ignore environments with partial AudioContext mocks
+      }
+    }
   }
 }
 
@@ -111,7 +136,7 @@ export function playRestChime(opts?: { respectSilentSwitch?: boolean }): void {
     scheduleAutoSuspend(ctx);
   };
 
-  if (ctx.state === 'suspended') {
+  if (ctx.state !== 'running') {
     ctx.resume().then(fireTones).catch(() => {});
   } else {
     fireTones();
@@ -139,7 +164,7 @@ export function playCountdownTick(opts?: { respectSilentSwitch?: boolean }): voi
     scheduleAutoSuspend(ctx);
   };
 
-  if (ctx.state === 'suspended') {
+  if (ctx.state !== 'running') {
     ctx.resume().then(fireTick).catch(() => {});
   } else {
     fireTick();
@@ -155,4 +180,5 @@ export function resetAudioForTests(): void {
     audioCtx.close().catch(() => {});
   }
   audioCtx = null;
+  unlockedCtx = null;
 }

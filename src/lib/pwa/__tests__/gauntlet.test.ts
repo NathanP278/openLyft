@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTimerSnapshot, useTimerStore } from '@/lib/pwa/timer-store';
-import { playRestChime, resetAudioForTests } from '@/lib/pwa/sound';
+import { playCountdownTick, playRestChime, resetAudioForTests, unlockAudio } from '@/lib/pwa/sound';
 import {
   acquireWakeLock,
   getWakeLockHolderCount,
@@ -149,6 +149,130 @@ describe('PWA gym-floor gauntlet', () => {
 
     playRestChime({ respectSilentSwitch: true });
     expect(audioSession.type).toBe('ambient');
+  });
+
+  it('prevents duplicate chimes on -15s adjust and avoids redundant store writes in hydrateFromDraft when already idle', () => {
+    const base = 100_000;
+    useTimerStore.getState().startRest(30, 'Rest', base);
+    // Expire timer and consume its one-shot chime
+    expect(useTimerStore.getState().evaluateTick(base + 31_000)).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: true,
+      expired: true,
+    });
+    const expiredEndsAt = useTimerStore.getState().endsAt;
+
+    // -15s on already-expired timer is a no-op and must not re-arm chime
+    useTimerStore.getState().adjustTimer(-15, base + 32_000);
+    expect(useTimerStore.getState().endsAt).toBe(expiredEndsAt);
+    expect(useTimerStore.getState().evaluateTick(base + 32_000).shouldChime).toBe(false);
+
+    // -15s on an active timer with 10s remaining clamps to now and suppresses unexpected chime
+    useTimerStore.getState().startRest(10, 'Rest', base);
+    useTimerStore.getState().adjustTimer(-15, base + 2_000);
+    expect(useTimerStore.getState().endsAt).toBe(base + 2_000);
+    expect(useTimerStore.getState().chimeFiredForEndsAt).toBe(base + 2_000);
+    expect(useTimerStore.getState().evaluateTick(base + 2_000)).toEqual({
+      remainingMs: 0,
+      overtimeMs: 0,
+      shouldChime: false,
+      expired: true,
+    });
+
+    // hydrateFromDraft on expired timestamps does not notify subscribers if already idle
+    useTimerStore.getState().skipTimer();
+    const listener = vi.fn();
+    const unsub = useTimerStore.subscribe(listener);
+    useTimerStore.getState().hydrateFromDraft(
+      {
+        restEndsAt: base - 10_000,
+        restTotalSec: 60,
+        restIsSwitchSides: false,
+        holdEndsAt: null,
+        holdTotalSec: null,
+      },
+      base,
+    );
+    useTimerStore.getState().hydrateFromDraft(null, base);
+    unsub();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('recovers Safari interrupted AudioContext in unlockAudio/playRestChime/playCountdownTick and primes silent buffer once per context', async () => {
+    vi.useFakeTimers();
+    const audioSession = { type: 'ambient' };
+    vi.stubGlobal('navigator', { audioSession });
+
+    const startSpy = vi.fn();
+    const connectSpy = vi.fn();
+    const createBufferSpy = vi.fn(() => ({ duration: 0.0001 }));
+    const createBufferSourceSpy = vi.fn(() => ({
+      buffer: null,
+      connect: connectSpy,
+      start: startSpy,
+    }));
+    const oscStartSpy = vi.fn();
+    const oscStopSpy = vi.fn();
+    const mockCtx = {
+      state: 'interrupted' as string,
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn(async () => {
+        mockCtx.state = 'running';
+      }),
+      suspend: vi.fn(async () => {
+        mockCtx.state = 'suspended';
+      }),
+      close: vi.fn(async () => {
+        mockCtx.state = 'closed';
+      }),
+      createBuffer: createBufferSpy,
+      createBufferSource: createBufferSourceSpy,
+      createOscillator: vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: oscStartSpy,
+        stop: oscStopSpy,
+      })),
+      createGain: vi.fn(() => ({
+        gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+      })),
+    };
+    const MockAudioContext = vi.fn(function () {
+      return mockCtx;
+    });
+    vi.stubGlobal('AudioContext', MockAudioContext);
+
+    // unlockAudio resumes interrupted context, sets audioSession='transient', and primes silent buffer once
+    unlockAudio();
+    expect(audioSession.type).toBe('transient');
+    expect(mockCtx.resume).toHaveBeenCalledTimes(1);
+    expect(createBufferSpy).toHaveBeenCalledWith(1, 1, 22050);
+    expect(startSpy).toHaveBeenCalledWith(0);
+
+    // Second unlockAudio on same context does NOT replay silent buffer
+    unlockAudio();
+    expect(createBufferSourceSpy).toHaveBeenCalledTimes(1);
+
+    // playRestChime recovers from interrupted state and schedules auto-suspend; unlockAudio cancels pending suspend
+    mockCtx.state = 'interrupted';
+    playRestChime({ respectSilentSwitch: false });
+    await Promise.resolve();
+    expect(mockCtx.resume).toHaveBeenCalledTimes(2);
+    expect(oscStartSpy).toHaveBeenCalledTimes(2);
+    unlockAudio();
+    vi.advanceTimersByTime(1500);
+    expect(mockCtx.suspend).not.toHaveBeenCalled();
+
+    // playCountdownTick also recovers from interrupted state
+    mockCtx.state = 'interrupted';
+    playCountdownTick({ respectSilentSwitch: false });
+    await Promise.resolve();
+    expect(mockCtx.resume).toHaveBeenCalledTimes(3);
+    expect(oscStartSpy).toHaveBeenCalledTimes(3);
   });
 
   it('reference-counts screen Wake Lock across holders', async () => {

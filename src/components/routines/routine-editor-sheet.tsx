@@ -131,7 +131,7 @@ function syncSlotFromTargets(slot: RoutineSlot, nextTargets: RoutineSetTarget[])
     repsMin: repsMins.length > 0 ? Math.min(...repsMins) : (durations.length > 0 ? null : slot.repsMin ?? null),
     repsMax: repsMaxes.length > 0 ? Math.max(...repsMaxes) : (durations.length > 0 ? null : slot.repsMax ?? null),
     targetWeightKg: weights.length > 0 ? Math.max(...weights) : null,
-    targetDurationSec: durations.length > 0 ? durations[0] : (slot.targetDurationSec ?? null),
+    targetDurationSec: durations.length > 0 ? durations[0] : null,
     setTargets: nextTargets,
   };
 }
@@ -355,9 +355,7 @@ function RoutineEditorSheetInner({
     setSlots((prev) =>
       prev.map((slot) => {
         if (slot.id !== targetSlotId) return slot;
-        const prevMeta = catalogById.get(slot.exerciseId);
         const prevTargets = ensureSlotSetTargets(slot);
-        const wasHold = Boolean(prevMeta?.hold || (slot.targetDurationSec ?? 0) > 0);
         const nextIsHold = Boolean(nextEx.hold);
 
         if (nextIsHold) {
@@ -383,11 +381,9 @@ function RoutineEditorSheetInner({
           };
         }
 
-        const needsDefaultReps =
-          wasHold ||
-          (slot.repsMin == null &&
-            slot.repsMax == null &&
-            prevTargets.every((t) => t.repsMin == null && t.repsMax == null));
+        const needsDefaultReps = prevTargets.every(
+          (t) => t.repsMin == null && t.repsMax == null,
+        );
 
         const nextTargets: RoutineSetTarget[] = prevTargets.map((t) => ({
           ...t,
@@ -1210,6 +1206,7 @@ function RoutineEditorSheetInner({
         }
         multiSelect={replacingSlotId === null}
         alreadyAddedIds={alreadyAddedIds}
+        zIndexClass="z-[60]"
         onSelect={replacingSlotId !== null ? handleReplaceExercise : handleAddExercise}
         onSelectMany={replacingSlotId !== null ? undefined : handleAddExercises}
         onClose={() => {
@@ -1234,6 +1231,7 @@ function RoutineEditorSheetInner({
         currentPhase={activeSetOptions?.currentPhase ?? 'work'}
         currentType={activeSetOptions?.currentType ?? 'normal'}
         canDelete={activeSetOptions?.canDelete ?? true}
+        canSelectWarmup={activeSetOptions?.canDelete ?? true}
         zIndexClass="z-[60]"
         onSelectKind={(phase, type) => {
           if (!activeSetOptions) return;

@@ -264,4 +264,27 @@ describe('SetOptionsSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: /move up/i }));
     expect(onMove).toHaveBeenCalledWith(-1);
   });
+
+  it('disables Warmup button when canSelectWarmup is false and ignores clicks', () => {
+    const onSelectKind = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <SetOptionsSheet
+        open
+        title="Set 1"
+        currentPhase="work"
+        currentType="normal"
+        canSelectWarmup={false}
+        onSelectKind={onSelectKind}
+        onClose={onClose}
+      />,
+    );
+
+    const warmupBtn = screen.getByRole('button', { name: /warmup/i });
+    expect(warmupBtn).toBeDisabled();
+    fireEvent.click(warmupBtn);
+    expect(onSelectKind).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

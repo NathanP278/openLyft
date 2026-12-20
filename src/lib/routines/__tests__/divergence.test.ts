@@ -155,7 +155,33 @@ describe('routine divergence detection & updater', () => {
     expect(updated.slots[0].sets).toBe(3);
     expect(updated.slots[0].repsMin).toBe(6);
     expect(updated.slots[0].repsMax).toBe(8);
+    expect(updated.slots[0].setTargets).toHaveLength(3);
+    expect(updated.slots[0].setTargets?.filter((t) => t.phase === 'work')).toHaveLength(3);
+    expect(updated.slots[0].setTargets?.[0].targetWeightKg).toBeNull();
+    expect(updated.slots[0].setTargets?.[1].targetWeightKg).toBe(30);
+    expect(updated.slots[0].setTargets?.[2].targetWeightKg).toBe(30);
+    expect(updated.slots[0].targetWeightKg).toBe(30);
     expect(updated.slots[1].exerciseId).toBe('tricep-pushdown');
+  });
+
+  it('preserves set types in rebuilt setTargets and normalizes warmup type to normal', () => {
+    const diverged = makeMatchingDraft();
+    diverged.exercises[0].sets = [
+      { id: 'w1', phase: 'warmup', type: 'failure', weightKg: 40, reps: 8, done: true },
+      { id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true },
+      { id: 's2', phase: 'work', type: 'drop', weightKg: 70, reps: 10, done: true },
+      { id: 's3', phase: 'work', type: 'restPause', weightKg: 80, reps: 8, done: true },
+      { id: 's4', phase: 'work', type: 'cluster', weightKg: 80, reps: 8, done: true },
+    ];
+
+    const updated = buildUpdatedRoutineFromDraft(BASE_ROUTINE, diverged, 7000);
+    expect(updated.slots[0].setTargets?.map((t) => ({ phase: t.phase, type: t.type }))).toEqual([
+      { phase: 'warmup', type: 'normal' },
+      { phase: 'work', type: 'normal' },
+      { phase: 'work', type: 'drop' },
+      { phase: 'work', type: 'restPause' },
+      { phase: 'work', type: 'cluster' },
+    ]);
   });
 
   it('keeps repsMin <= repsMax and syncs slot.targetWeightKg from rebuilt setTargets when logged reps exceed prior repsMax', () => {

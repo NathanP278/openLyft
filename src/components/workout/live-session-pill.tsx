@@ -22,6 +22,7 @@ export function LiveSessionPill() {
   );
   const timerMode = useTimerStore((s) => s.mode);
   const timerEndsAt = useTimerStore((s) => s.endsAt);
+  const timerIsSwitchSides = useTimerStore((s) => s.isSwitchSides);
   const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
 
   const [nowMs, setNowMs] = useState(0);
@@ -50,10 +51,12 @@ export function LiveSessionPill() {
   const elapsedMin = Math.floor(elapsedSec / 60);
   const elapsedRem = elapsedSec % 60;
 
+  const timerPrefix =
+    timerMode === 'hold' ? 'Hold' : timerIsSwitchSides ? 'Switch' : 'Rest';
   const timerDisplay =
     activeDraft
       ? timerMode !== 'idle' && timerEndsAt && nowMs > 0 && timerEndsAt > nowMs
-        ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
+        ? `${timerPrefix} ${formatClockMs(timerEndsAt - nowMs)}`
         : `${activeDraft.pausedAt ? 'Paused ' : ''}${elapsedMin}:${String(elapsedRem).padStart(2, '0')}`
       : '';
 

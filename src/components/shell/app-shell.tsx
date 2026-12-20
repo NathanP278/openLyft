@@ -22,6 +22,7 @@ import { useOptionalTheme } from '@/components/theme/theme-provider';
 import { db } from '@/lib/db/openlyft-db';
 import { computeActiveDurationSec } from '@/lib/workout/session-engine';
 import { useTimerStore } from '@/lib/pwa/timer-store';
+import { playRestChime } from '@/lib/pwa/sound';
 import { useUiStore } from '@/stores/ui-store';
 import {
   isCloudSyncEnabled,
@@ -77,6 +78,7 @@ function DesktopTopBar({
   const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
   const timerMode = useTimerStore((s) => s.mode);
   const timerEndsAt = useTimerStore((s) => s.endsAt);
+  const timerIsSwitchSides = useTimerStore((s) => s.isSwitchSides);
   const hydrateFromDraft = useTimerStore((s) => s.hydrateFromDraft);
   const [nowMs, setNowMs] = useState(0);
 
@@ -119,9 +121,11 @@ function DesktopTopBar({
       nowMs > 0 ? computeActiveDurationSec(activeDraft, nowMs) : { durationSec: 0 };
     const m = Math.floor(durationSec / 60);
     const s = durationSec % 60;
+    const timerPrefix =
+      timerMode === 'hold' ? 'Hold' : timerIsSwitchSides ? 'Switch' : 'Rest';
     timerDisplay =
       timerMode !== 'idle' && timerEndsAt && nowMs > 0 && timerEndsAt > nowMs
-        ? `Rest ${formatClockMs(timerEndsAt - nowMs)}`
+        ? `${timerPrefix} ${formatClockMs(timerEndsAt - nowMs)}`
         : `${activeDraft.pausedAt ? 'Paused ' : ''}${m}:${String(s).padStart(2, '0')}`;
   }
 
@@ -220,6 +224,47 @@ function AppShellInner({ children }: AppShellProps) {
   );
   const hasMinimizedWorkout = !isWorkoutRoute && Boolean(hasActiveDraft);
   const [initialSyncDone, setInitialSyncDone] = useState<boolean>(() => isTestEnvironment());
+  const timerMode = useTimerStore((s) => s.mode);
+  const timerEndsAt = useTimerStore((s) => s.endsAt);
+  const evaluateTick = useTimerStore((s) => s.evaluateTick);
+  const skipTimer = useTimerStore((s) => s.skipTimer);
+
+  // Chime & clear expired rest/hold timers when navigated away from /workout
+  useEffect(() => {
+    if (isWorkoutRoute || timerMode === 'idle' || timerEndsAt === null) return;
+
+    const checkTimer = () => {
+      const res = evaluateTick(Date.now());
+      if (res.shouldChime) {
+        playRestChime({ respectSilentSwitch: false });
+      }
+      if (res.expired) {
+        skipTimer();
+        void db.activeWorkout
+          .get('current')
+          .then((cur) => {
+            if (!cur || (cur.restEndsAt == null && cur.holdEndsAt == null)) return;
+            return db.activeWorkout.put({
+              ...cur,
+              restEndsAt: null,
+              holdEndsAt: null,
+              updatedAt: Date.now(),
+            });
+          })
+          .catch(() => {});
+      }
+    };
+
+    checkTimer();
+    const id = window.setInterval(checkTimer, 250);
+    window.addEventListener('focus', checkTimer);
+    document.addEventListener('visibilitychange', checkTimer);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', checkTimer);
+      document.removeEventListener('visibilitychange', checkTimer);
+    };
+  }, [isWorkoutRoute, timerMode, timerEndsAt, evaluateTick, skipTimer]);
 
   // Restore & persist per-route scroll position
   useEffect(() => {

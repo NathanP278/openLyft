@@ -120,12 +120,16 @@ export function appendSetToExercise(
   const lastWeightKg = last?.sides
     ? (last.sides.L.weightKg ?? last.sides.R.weightKg ?? null)
     : (last?.weightKg ?? null);
-  const lastReps = last?.sides
-    ? (last.sides.L.reps ?? last.sides.R.reps ?? 10)
-    : (last?.reps ?? 10);
+  const rawLastReps = last?.sides
+    ? (last.sides.L.reps ?? last.sides.R.reps ?? null)
+    : (last?.reps ?? null);
   const lastDurationSec = last?.sides
     ? (last.sides.L.durationSec ?? last.sides.R.durationSec ?? null)
     : (last?.durationSec ?? null);
+  const lastReps =
+    lastDurationSec != null && lastDurationSec > 0 && rawLastReps == null
+      ? null
+      : (rawLastReps ?? 10);
   const fresh = {
     id: generateId('set'),
     phase: 'work' as const,
@@ -143,7 +147,10 @@ export function appendSetToExercise(
           }
         : buildUnilateralSides(lastWeightKg, lastReps, lastDurationSec, 'plan')
       : null,
-    restSecOverride: last?.restSecOverride ?? opts?.restSec ?? null,
+    restSecOverride:
+      (last && last.phase !== 'warmup' ? last.restSecOverride : undefined) ??
+      opts?.restSec ??
+      null,
     weightOrigin: 'plan' as const,
   };
   return {

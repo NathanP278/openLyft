@@ -109,13 +109,14 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   adjustTimer: (deltaSec, now = Date.now()) => {
     const state = get();
     if (state.mode === 'idle' || state.endsAt === null) return;
+    if (deltaSec < 0 && state.endsAt <= now) return;
     const base = Math.max(state.endsAt, now);
     const nextEndsAt = Math.max(now, base + deltaSec * 1000);
     const nextDuration = Math.max(1, state.durationSec + deltaSec);
     set({
       endsAt: nextEndsAt,
       durationSec: nextDuration,
-      chimeFiredForEndsAt: nextEndsAt > now ? null : state.chimeFiredForEndsAt,
+      chimeFiredForEndsAt: nextEndsAt > now ? null : nextEndsAt,
     });
   },
 
@@ -131,7 +132,9 @@ export const useTimerStore = create<TimerState>((set, get) => ({
 
   hydrateFromDraft: (draft, now = Date.now()) => {
     if (!draft) {
-      get().skipTimer();
+      if (get().mode !== 'idle' || get().endsAt !== null) {
+        get().skipTimer();
+      }
       return;
     }
     if (draft.holdEndsAt && draft.holdEndsAt > now) {
@@ -156,7 +159,9 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       });
       return;
     }
-    get().skipTimer();
+    if (get().mode !== 'idle' || get().endsAt !== null) {
+      get().skipTimer();
+    }
   },
 
   evaluateTick: (now = Date.now()) => {

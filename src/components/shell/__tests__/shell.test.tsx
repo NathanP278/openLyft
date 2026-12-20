@@ -2,6 +2,8 @@ import React from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
+import { useTimerStore } from '@/lib/pwa/timer-store';
+import * as soundLib from '@/lib/pwa/sound';
 import { useUiStore } from '@/stores/ui-store';
 import { BottomNav } from '@/components/shell/bottom-nav';
 import { DesktopSidebar } from '@/components/shell/desktop-sidebar';
@@ -27,6 +29,7 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
   beforeEach(async () => {
     mockPathname = '/';
     mockPush.mockReset();
+    useTimerStore.getState().skipTimer();
     useUiStore.setState({
       activeSheet: null,
       undoToast: null,
@@ -230,5 +233,57 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
     expect(
       launcher.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('displays Hold and Switch timer prefixes in LiveSessionPill and DesktopTopBar and chimes/clears expired timers off /workout', async () => {
+    window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    const chimeSpy = vi.spyOn(soundLib, 'playRestChime').mockImplementation(() => {});
+    const now = Date.now();
+
+    await db.activeWorkout.put({
+      id: 'current',
+      date: '2026-12-14',
+      startedAt: now - 60_000,
+      pausedAt: null,
+      pausedSec: 0,
+      name: 'Core & Legs',
+      routineId: null,
+      gymId: null,
+      exercises: [],
+      holdEndsAt: now + 45_000,
+      holdTotalSec: 45,
+      updatedAt: now,
+    });
+
+    useTimerStore.getState().startHold(45, 'Hold', now);
+
+    render(
+      <AppShell>
+        <div>Body</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('live-session-pill')).toHaveTextContent(/Hold 0:4[45]/);
+      expect(screen.getByTestId('desktop-live-session-link')).toHaveTextContent(/Hold 0:4[45]/);
+    });
+
+    useTimerStore.getState().startRest(20, 'Switch Sides', now, true);
+    await waitFor(() => {
+      expect(screen.getByTestId('live-session-pill')).toHaveTextContent(/Switch 0:(19|20)/);
+      expect(screen.getByTestId('desktop-live-session-link')).toHaveTextContent(/Switch 0:(19|20)/);
+    });
+
+    // Expire timer while off /workout -> AppShell chimes once, clears timer store and draft timestamps
+    useTimerStore.getState().startRest(1, 'Rest', now - 2_000);
+    await waitFor(async () => {
+      expect(chimeSpy).toHaveBeenCalledWith({ respectSilentSwitch: false });
+      expect(useTimerStore.getState().mode).toBe('idle');
+      const cur = await db.activeWorkout.get('current');
+      expect(cur?.restEndsAt).toBeNull();
+      expect(cur?.holdEndsAt).toBeNull();
+    });
+
+    chimeSpy.mockRestore();
   });
 });

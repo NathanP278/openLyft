@@ -23,7 +23,7 @@ export function formatClockMs(ms: number): string {
 
 export interface RestBarProps {
   respectSilentSwitch?: boolean;
-  onAdjustTimer?: (endsAt: number, durationSec: number) => void;
+  onAdjustTimer?: (endsAt: number, durationSec: number, mode: 'rest' | 'hold') => void;
   onClearTimer?: () => void;
 }
 
@@ -46,7 +46,7 @@ export function RestBar({
     remainingMs: number;
     expired: boolean;
   }>({ endsAt: null, remainingMs: 0, expired: false });
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerForEndsAt, setPickerForEndsAt] = useState<number | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const onClearTimerRef = useRef(onClearTimer);
   const reducedMotion = usePrefersReducedMotion();
@@ -82,6 +82,7 @@ export function RestBar({
   }, [mode, endsAt, evaluateTick, respectSilentSwitch]);
 
   const isActive = mode !== 'idle' && endsAt !== null;
+  const pickerOpen = isActive && pickerForEndsAt !== null && pickerForEndsAt === endsAt;
   const liveRemainingMs = tick.endsAt === endsAt ? tick.remainingMs : durationSec * 1000;
   const isExpired = isActive && tick.endsAt === endsAt && tick.expired;
 
@@ -134,26 +135,28 @@ export function RestBar({
       );
 
   const handleAdjust = (deltaSec: number) => {
+    if (deltaSec < 0 && isExpired) return;
     unlockAudio();
     adjustTimer(deltaSec);
     const next = useTimerStore.getState();
-    if (next.endsAt !== null) {
-      onAdjustTimer?.(next.endsAt, next.durationSec);
+    if (next.endsAt !== null && next.mode !== 'idle') {
+      onAdjustTimer?.(next.endsAt, next.durationSec, next.mode);
     }
   };
 
   const handleSelectDuration = (nextSec: number) => {
     if (nextSec <= 0) return;
     unlockAudio();
+    setPickerForEndsAt(null);
     setTimerDuration(nextSec);
     const next = useTimerStore.getState();
-    if (next.endsAt !== null) {
-      onAdjustTimer?.(next.endsAt, next.durationSec);
+    if (next.endsAt !== null && next.mode !== 'idle') {
+      onAdjustTimer?.(next.endsAt, next.durationSec, next.mode);
     }
   };
 
   const handleSkip = () => {
-    setPickerOpen(false);
+    setPickerForEndsAt(null);
     skipTimer();
     onClearTimerRef.current?.();
   };
@@ -196,9 +199,9 @@ export function RestBar({
                   type="button"
                   onClick={() => {
                     unlockAudio();
-                    setPickerOpen(true);
+                    if (endsAt !== null) setPickerForEndsAt(endsAt);
                   }}
-                  aria-label="Edit rest timer duration"
+                  aria-label={mode === 'hold' ? 'Edit hold timer duration' : 'Edit rest timer duration'}
                   className={`touch-target inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-lg font-bold tabular-nums transition-colors duration-200 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt ${
                     isExpired ? 'text-emerald' : 'text-foreground'
                   }`}
@@ -211,8 +214,9 @@ export function RestBar({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  disabled={isExpired}
                   onClick={() => handleAdjust(-15)}
-                  className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-semibold tabular-nums"
+                  className="touch-target px-3 py-1.5 rounded-lg liquid-pill-glass text-xs font-semibold tabular-nums disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   -15s
                 </button>
@@ -249,12 +253,12 @@ export function RestBar({
       </AnimatePresence>
 
       <RestDurationPicker
-        open={pickerOpen && isActive}
-        title="Edit Rest Timer"
+        open={pickerOpen}
+        title={mode === 'hold' ? 'Edit Hold Timer' : 'Edit Rest Timer'}
         valueSec={durationSec > 0 ? durationSec : null}
         allowOff={false}
         onSelect={handleSelectDuration}
-        onClose={() => setPickerOpen(false)}
+        onClose={() => setPickerForEndsAt(null)}
       />
     </>
   );
