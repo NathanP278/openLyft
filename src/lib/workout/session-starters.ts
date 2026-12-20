@@ -137,7 +137,7 @@ export function startWorkoutFromRoutine(
           sets.push({
             id: generateId('set'),
             phase: 'work',
-            type: 'normal',
+            type: target.type ?? 'normal',
             weightKg: isUnilateral ? null : weightKg,
             reps: isUnilateral ? null : reps,
             durationSec: isUnilateral ? null : durationSec,

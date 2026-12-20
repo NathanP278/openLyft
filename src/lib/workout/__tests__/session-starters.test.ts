@@ -285,4 +285,45 @@ describe('session-starters Track 1 helpers', () => {
     });
     expect(withNewSet.exercises[0].sets[0].restSecOverride).toBe(135);
   });
+
+  it('startWorkoutFromRoutine propagates setTargets[].type onto generated WorkoutSet rows and defaults missing type to normal', () => {
+    const routine: Routine = {
+      id: 'rtn-types',
+      name: 'Intensity Techniques',
+      order: 0,
+      slots: [
+        {
+          id: 'slot-types',
+          exerciseId: bench.id,
+          nameSnapshot: bench.name,
+          sets: 5,
+          warmupSets: 1,
+          repsMin: 8,
+          repsMax: 12,
+          setTargets: [
+            { phase: 'warmup', targetWeightKg: 40, repsMin: 8, repsMax: 8 },
+            { phase: 'work', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+            { phase: 'work', type: 'drop', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+            { phase: 'work', type: 'failure', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+            { phase: 'work', type: 'restPause', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+            { phase: 'work', type: 'cluster', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+          ],
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const draft = startWorkoutFromRoutine(routine);
+    const sets = draft.exercises[0].sets;
+    expect(sets).toHaveLength(6);
+    expect(sets.map((s) => ({ phase: s.phase, type: s.type }))).toEqual([
+      { phase: 'warmup', type: 'normal' },
+      { phase: 'work', type: 'normal' },
+      { phase: 'work', type: 'drop' },
+      { phase: 'work', type: 'failure' },
+      { phase: 'work', type: 'restPause' },
+      { phase: 'work', type: 'cluster' },
+    ]);
+  });
 });

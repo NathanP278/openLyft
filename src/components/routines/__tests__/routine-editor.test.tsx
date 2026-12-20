@@ -495,4 +495,354 @@ describe('RoutineEditorSheet & ExercisePickerSheet', () => {
     expect(await screen.findByText(/My Custom Exercises/i)).toBeInTheDocument();
     expect(screen.getByText('Z-Press Custom')).toBeInTheDocument();
   });
+
+  it('allows changing per-set types via SetOptionsSheet, suspends parent dialog on Escape, and persists setTargets.type on save', async () => {
+    const onClose = vi.fn();
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-set-types',
+          name: 'Hypertrophy Chest',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 3,
+              warmupSets: 0,
+              repsMin: 8,
+              repsMax: 12,
+              restSec: 90,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={onClose}
+      />,
+    );
+
+    // Tap working set 1 badge -> opens SetOptionsSheet
+    const set1Badge = screen.getByRole('button', { name: /set 1 options/i });
+    expect(set1Badge.textContent).toBe('1');
+    fireEvent.click(set1Badge);
+
+    expect(await screen.findByText(/set type/i)).toBeInTheDocument();
+
+    // Pressing Escape dismisses only SetOptionsSheet, keeping RoutineEditorSheet open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByText(/set type/i)).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit Routine' })).toBeInTheDocument();
+
+    // Re-open Set 1 options and select Drop
+    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^drop/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /set 1 options/i }).textContent).toBe('D');
+    });
+
+    // Open Set 2 options and switch it to Warmup
+    fireEvent.click(screen.getByRole('button', { name: /set 2 options/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^warmup/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /warmup 2 options/i }).textContent).toBe('W');
+    });
+
+    // Duplicate Set 1 (Drop) -> inserts a second Drop set right after it, then Delete that duplicate
+    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^duplicate$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /set 2 options/i }).textContent).toBe('D');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /set 2 options/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /delete set/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-set-types');
+      expect(saved).toBeDefined();
+      expect(() => RoutineSchema.parse(saved)).not.toThrow();
+      expect(saved?.slots[0].sets).toBe(2);
+      expect(saved?.slots[0].warmupSets).toBe(1);
+      expect(saved?.slots[0].setTargets?.[0]).toMatchObject({ phase: 'work', type: 'drop' });
+      expect(saved?.slots[0].setTargets?.[1]).toMatchObject({ phase: 'warmup', type: 'normal' });
+    });
+  });
+
+  it('guards the sole working set from deletion or conversion to warmup while still allowing working set type changes', async () => {
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-single-set',
+          name: 'Top Set',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-single',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 1,
+              warmupSets: 0,
+              repsMin: 5,
+              repsMax: 5,
+              restSec: 180,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
+    expect(await screen.findByRole('button', { name: /delete set/i })).toBeDisabled();
+
+    // Trying to turn the sole working set into Warmup is ignored (keeps >= 1 working set)
+    fireEvent.click(screen.getByRole('button', { name: /^warmup/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/set type/i)).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /set 1 options/i }).textContent).toBe('1');
+
+    // Switching its working type to Rest-Pause IS allowed
+    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^rest-pause/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /set 1 options/i }).textContent).toBe('RP');
+    });
+  });
+
+  it('opens compact ExerciseReorderSheet from Exercises header, removes per-card arrows, and saves reordered slots', async () => {
+    const onClose = vi.fn();
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-reorder',
+          name: 'Upper Split',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-bench',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 3,
+              repsMin: 8,
+              repsMax: 12,
+              restSec: 90,
+            },
+            {
+              id: 'slot-pullup',
+              exerciseId: 'pull-up',
+              nameSnapshot: 'Pull-up',
+              sets: 3,
+              repsMin: 8,
+              repsMax: 12,
+              restSec: 90,
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={SAMPLE_CATALOG}
+        onClose={onClose}
+      />,
+    );
+
+    // Per-card Move up/down arrows should be removed
+    expect(screen.queryByRole('button', { name: /move barbell bench press up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /move pull-up down/i })).not.toBeInTheDocument();
+
+    // Open Reorder sheet
+    fireEvent.click(screen.getByRole('button', { name: /^reorder$/i }));
+    expect(await screen.findByRole('dialog', { name: /reorder exercises/i })).toBeInTheDocument();
+
+    // Escape closes only the reorder sheet
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /reorder exercises/i })).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Re-open, move Pull-up above Barbell Bench Press, save order
+    fireEvent.click(screen.getByRole('button', { name: /^reorder$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /move pull-up up/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save order/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-reorder');
+      expect(saved?.slots.map((s) => s.exerciseId)).toEqual(['pull-up', 'barbell-bench-press']);
+    });
+  });
+
+  it('replaces a rep-based exercise with a hold exercise and back while preserving metadata, set types, and adapting hold vs reps cleanly', async () => {
+    const plank: CatalogExercise = {
+      id: 'plank',
+      name: 'Plank',
+      aliases: ['front plank'],
+      artSlug: 'plank',
+      instructions: ['Hold straight body line'],
+      primaryMuscle: 'abs',
+      secondaryMuscles: ['obliques'],
+      equipment: 'bodyweight',
+      hold: true,
+    };
+    const catalogWithPlank = [...SAMPLE_CATALOG, plank];
+    const onClose = vi.fn();
+
+    const { unmount } = render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={{
+          id: 'rtn-replace',
+          name: 'Core & Chest',
+          order: 0,
+          slots: [
+            {
+              id: 'slot-1',
+              exerciseId: 'barbell-bench-press',
+              nameSnapshot: 'Barbell Bench Press',
+              sets: 3,
+              warmupSets: 0,
+              repsMin: 6,
+              repsMax: 8,
+              targetWeightKg: 80,
+              restSec: 120,
+              supersetGroupId: 'ss-1',
+              supersetMode: 'superset',
+              note: 'Pause 1s on chest',
+              setTargets: [
+                { phase: 'work', type: 'normal', targetWeightKg: 80, repsMin: 6, repsMax: 8 },
+                { phase: 'work', type: 'normal', targetWeightKg: 80, repsMin: 6, repsMax: 8 },
+                { phase: 'work', type: 'failure', targetWeightKg: 80, repsMin: 6, repsMax: 8 },
+              ],
+            },
+          ],
+          createdAt: 100,
+          updatedAt: 100,
+        }}
+        catalog={catalogWithPlank}
+        onClose={onClose}
+      />,
+    );
+
+    // Click Replace on Barbell Bench Press -> opens single-select Replace Exercise picker pre-filtered to chest
+    fireEvent.click(screen.getByRole('button', { name: /replace barbell bench press/i }));
+    expect(await screen.findByRole('dialog', { name: /replace exercise/i })).toBeInTheDocument();
+
+    const muscleSelect = screen.getByLabelText(/filter by muscle/i) as HTMLSelectElement;
+    expect(muscleSelect.value).toBe('chest');
+
+    // Escape closes only Replace picker, keeping RoutineEditorSheet open
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /replace exercise/i })).not.toBeInTheDocument();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Re-open Replace picker, clear muscle filter, select Plank (hold: true)
+    fireEvent.click(screen.getByRole('button', { name: /replace barbell bench press/i }));
+    const muscleSelect2 = (await screen.findByLabelText(/filter by muscle/i)) as HTMLSelectElement;
+    fireEvent.change(muscleSelect2, { target: { value: '' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^plank$/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-replace');
+      expect(saved).toBeDefined();
+      const slot = saved!.slots[0];
+      expect(slot.exerciseId).toBe('plank');
+      expect(slot.nameSnapshot).toBe('Plank');
+      expect(slot.sets).toBe(3);
+      expect(slot.restSec).toBe(120);
+      expect(slot.supersetGroupId).toBe('ss-1');
+      expect(slot.supersetMode).toBe('superset');
+      expect(slot.note).toBe('Pause 1s on chest');
+      expect(slot.targetWeightKg).toBeNull();
+      expect(slot.repsMin).toBeNull();
+      expect(slot.repsMax).toBeNull();
+      expect(slot.targetDurationSec).toBe(30);
+      expect(slot.setTargets).toHaveLength(3);
+      expect(slot.setTargets?.[0]).toMatchObject({
+        phase: 'work',
+        targetWeightKg: null,
+        repsMin: null,
+        repsMax: null,
+        targetDurationSec: 30,
+      });
+      expect(slot.setTargets?.[2]).toMatchObject({
+        phase: 'work',
+        type: 'failure',
+        targetWeightKg: null,
+        repsMin: null,
+        repsMax: null,
+        targetDurationSec: 30,
+      });
+    });
+
+    const holdRoutine = (await db.routines.get('rtn-replace'))!;
+    unmount();
+
+    // Now replace hold exercise (Plank) back with rep-based exercise (Barbell Bench Press)
+    render(
+      <RoutineEditorSheet
+        open
+        initialRoutine={holdRoutine}
+        catalog={catalogWithPlank}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /replace plank/i }));
+    const muscleSelectBack = (await screen.findByLabelText(/filter by muscle/i)) as HTMLSelectElement;
+    expect(muscleSelectBack.value).toBe('abs');
+    fireEvent.change(muscleSelectBack, { target: { value: '' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^barbell bench press$/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save routine/i }));
+
+    await waitFor(async () => {
+      const saved = await db.routines.get('rtn-replace');
+      const slot = saved!.slots[0];
+      expect(slot.exerciseId).toBe('barbell-bench-press');
+      expect(slot.nameSnapshot).toBe('Barbell Bench Press');
+      expect(slot.sets).toBe(3);
+      expect(slot.restSec).toBe(120);
+      expect(slot.supersetGroupId).toBe('ss-1');
+      expect(slot.targetWeightKg).toBeNull();
+      expect(slot.targetDurationSec).toBeNull();
+      expect(slot.repsMin).toBe(8);
+      expect(slot.repsMax).toBe(12);
+      expect(slot.setTargets?.[0]).toMatchObject({
+        phase: 'work',
+        targetWeightKg: null,
+        repsMin: 8,
+        repsMax: 12,
+        targetDurationSec: null,
+      });
+      expect(slot.setTargets?.[2]).toMatchObject({
+        phase: 'work',
+        type: 'failure',
+        targetWeightKg: null,
+        repsMin: 8,
+        repsMax: 12,
+        targetDurationSec: null,
+      });
+    });
+  });
 });

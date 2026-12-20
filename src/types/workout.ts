@@ -98,6 +98,7 @@ export interface ActiveWorkoutDraft {
 
 export interface RoutineSetTarget {
   phase: 'warmup' | 'work';
+  type?: SetType;
   targetWeightKg?: number | null;
   repsMin?: number | null;
   repsMax?: number | null;

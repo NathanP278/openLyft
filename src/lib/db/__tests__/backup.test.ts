@@ -478,4 +478,62 @@ describe('openLyftDB & backup envelope', () => {
     await flushPendingMutationsForTests();
     expect(window.localStorage.getItem(DIRTY_SYNC_KEY)).toBe('1');
   });
+
+  it('accepts routines with setTargets[].type and legacy backups omitting type', async () => {
+    const backupPayload = JSON.stringify({
+      version: 1,
+      exportedAt: 4000,
+      tables: {
+        routines: [
+          {
+            ...sampleRoutine,
+            id: 'rt_with_types',
+            slots: [
+              {
+                ...sampleRoutine.slots[0],
+                setTargets: [
+                  { phase: 'warmup', targetWeightKg: 40, repsMin: 8, repsMax: 8 },
+                  { phase: 'work', type: 'normal', targetWeightKg: 100, repsMin: 6, repsMax: 8 },
+                  { phase: 'work', type: 'drop', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+                  { phase: 'work', type: 'failure', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+                  { phase: 'work', type: 'restPause', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+                  { phase: 'work', type: 'cluster', targetWeightKg: 80, repsMin: 8, repsMax: 10 },
+                ],
+              },
+            ],
+          },
+          {
+            ...sampleRoutine,
+            id: 'rt_legacy_no_type',
+            slots: [
+              {
+                ...sampleRoutine.slots[0],
+                setTargets: [
+                  { phase: 'warmup', targetWeightKg: 40, repsMin: 8, repsMax: 8 },
+                  { phase: 'work', targetWeightKg: 100, repsMin: 6, repsMax: 8 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const res = await importBackupJson(backupPayload, 'replace');
+    expect(res.counts.routines).toBe(2);
+
+    const typed = await db.routines.get('rt_with_types');
+    expect(typed?.slots[0].setTargets?.map((t) => t.type)).toEqual([
+      undefined,
+      'normal',
+      'drop',
+      'failure',
+      'restPause',
+      'cluster',
+    ]);
+
+    const legacy = await db.routines.get('rt_legacy_no_type');
+    expect(legacy?.slots[0].setTargets).toHaveLength(2);
+    expect(legacy?.slots[0].setTargets?.[1].type).toBeUndefined();
+  });
 });

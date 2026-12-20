@@ -9,8 +9,8 @@ import {
   isTestEnvironment,
 } from '@/lib/motion';
 import {
-  ArrowDown,
-  ArrowUp,
+  ArrowLeftRight,
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -37,10 +37,46 @@ import { BodyMap } from '@/components/muscles/body-map';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import {
+  ExerciseReorderSheet,
+  type ReorderExerciseItem,
+} from '@/components/workout/exercise-reorder-sheet';
+import { SetOptionsSheet } from '@/components/workout/set-options-sheet';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import { kgToLb, lbToKg, round2 } from '@/lib/units';
 import type { CatalogExercise, CustomExercise, MuscleSlug } from '@/types/exercise';
-import type { Routine, RoutineSetTarget, RoutineSlot } from '@/types/workout';
+import type {
+  Routine,
+  RoutineSetTarget,
+  RoutineSlot,
+  SetPhase,
+  SetType,
+} from '@/types/workout';
+
+function getTargetBadgeLabel(target: RoutineSetTarget, workNum: number): string {
+  if (target.phase === 'warmup') return 'W';
+  if (target.type === 'drop') return 'D';
+  if (target.type === 'failure') return 'F';
+  if (target.type === 'restPause') return 'RP';
+  if (target.type === 'cluster') return 'C';
+  return String(workNum);
+}
+
+function getTargetBadgeToneClass(target: RoutineSetTarget): string {
+  if (target.phase === 'warmup') {
+    return 'bg-amber/12 border-amber/35 text-amber';
+  }
+  if (target.type === 'drop') {
+    return 'bg-cobalt/12 border-cobalt/35 text-cobalt';
+  }
+  if (target.type === 'failure') {
+    return 'bg-coral/12 border-coral/35 text-coral';
+  }
+  if (target.type === 'restPause' || target.type === 'cluster') {
+    return 'bg-violet/12 border-violet/35 text-violet';
+  }
+  return 'bg-surface-sub border-border text-foreground';
+}
 
 function ensureSlotSetTargets(slot: RoutineSlot): RoutineSetTarget[] {
   if (slot.setTargets && slot.setTargets.length > 0) {
@@ -52,6 +88,7 @@ function ensureSlotSetTargets(slot: RoutineSlot): RoutineSetTarget[] {
   for (let i = 0; i < warmups; i++) {
     rows.push({
       phase: 'warmup',
+      type: 'normal',
       targetWeightKg: null,
       repsMin: slot.targetDurationSec ? null : (slot.repsMin ?? 8),
       repsMax: slot.targetDurationSec ? null : (slot.repsMax ?? 8),
@@ -61,6 +98,7 @@ function ensureSlotSetTargets(slot: RoutineSlot): RoutineSetTarget[] {
   for (let i = 0; i < works; i++) {
     rows.push({
       phase: 'work',
+      type: 'normal',
       targetWeightKg: slot.targetWeightKg ?? null,
       repsMin: slot.targetDurationSec ? null : (slot.repsMin ?? 8),
       repsMax: slot.targetDurationSec ? null : (slot.repsMax ?? 12),
@@ -133,6 +171,12 @@ function RoutineEditorSheetInner({
   const [notesOpenIds, setNotesOpenIds] = useState<Record<string, boolean>>({});
   const [heatmapOpen, setHeatmapOpen] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [replacingSlotId, setReplacingSlotId] = useState<string | null>(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [setOptionsTarget, setSetOptionsTarget] = useState<{
+    slotId: string;
+    targetIndex: number;
+  } | null>(null);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
   const [shareStatusIsError, setShareStatusIsError] = useState(false);
@@ -273,6 +317,7 @@ function RoutineEditorSheetInner({
   const buildSlotForExercise = (exercise: CatalogExercise): RoutineSlot => {
     const setTargets: RoutineSetTarget[] = Array.from({ length: 3 }, () => ({
       phase: 'work' as const,
+      type: 'normal' as const,
       targetWeightKg: null,
       repsMin: exercise.hold ? null : 8,
       repsMax: exercise.hold ? null : 12,
@@ -304,6 +349,85 @@ function RoutineEditorSheetInner({
     setPickerOpen(false);
   };
 
+  const handleReplaceExercise = (nextEx: CatalogExercise) => {
+    if (!replacingSlotId) return;
+    const targetSlotId = replacingSlotId;
+    setSlots((prev) =>
+      prev.map((slot) => {
+        if (slot.id !== targetSlotId) return slot;
+        const prevMeta = catalogById.get(slot.exerciseId);
+        const prevTargets = ensureSlotSetTargets(slot);
+        const wasHold = Boolean(prevMeta?.hold || (slot.targetDurationSec ?? 0) > 0);
+        const nextIsHold = Boolean(nextEx.hold);
+
+        if (nextIsHold) {
+          const nextTargets: RoutineSetTarget[] = prevTargets.map((t) => ({
+            ...t,
+            targetWeightKg: null,
+            repsMin: null,
+            repsMax: null,
+            targetDurationSec:
+              t.targetDurationSec != null && t.targetDurationSec > 0 ? t.targetDurationSec : 30,
+          }));
+          const firstWorkDuration =
+            nextTargets.find((t) => t.phase === 'work')?.targetDurationSec ?? 30;
+          return {
+            ...slot,
+            exerciseId: nextEx.id,
+            nameSnapshot: nextEx.name,
+            targetWeightKg: null,
+            repsMin: null,
+            repsMax: null,
+            targetDurationSec: firstWorkDuration,
+            setTargets: nextTargets,
+          };
+        }
+
+        const needsDefaultReps =
+          wasHold ||
+          (slot.repsMin == null &&
+            slot.repsMax == null &&
+            prevTargets.every((t) => t.repsMin == null && t.repsMax == null));
+
+        const nextTargets: RoutineSetTarget[] = prevTargets.map((t) => ({
+          ...t,
+          targetWeightKg: null,
+          repsMin: needsDefaultReps ? 8 : (t.repsMin ?? slot.repsMin ?? null),
+          repsMax: needsDefaultReps ? 12 : (t.repsMax ?? slot.repsMax ?? null),
+          targetDurationSec: null,
+        }));
+
+        const workTargets = nextTargets.filter((t) => t.phase === 'work');
+        const repsMins = workTargets
+          .map((t) => t.repsMin)
+          .filter((v): v is number => typeof v === 'number' && v > 0);
+        const repsMaxes = workTargets
+          .map((t) => t.repsMax ?? t.repsMin)
+          .filter((v): v is number => typeof v === 'number' && v > 0);
+
+        return {
+          ...slot,
+          exerciseId: nextEx.id,
+          nameSnapshot: nextEx.name,
+          targetWeightKg: null,
+          repsMin: needsDefaultReps
+            ? 8
+            : repsMins.length > 0
+              ? Math.min(...repsMins)
+              : (slot.repsMin ?? null),
+          repsMax: needsDefaultReps
+            ? 12
+            : repsMaxes.length > 0
+              ? Math.max(...repsMaxes)
+              : (slot.repsMax ?? null),
+          targetDurationSec: null,
+          setTargets: nextTargets,
+        };
+      }),
+    );
+    setReplacingSlotId(null);
+  };
+
   const updateSlot = (slotId: string, patch: Partial<RoutineSlot>) => {
     setSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, ...patch } : s)));
   };
@@ -331,17 +455,71 @@ function RoutineEditorSheetInner({
     return map;
   }, [customExercises]);
 
+  const reorderItems = useMemo<ReorderExerciseItem[]>(
+    () =>
+      slots.map((slot) => {
+        const meta = catalogById.get(slot.exerciseId);
+        const subtitle = `${slot.sets} ${slot.sets === 1 ? 'set' : 'sets'}${
+          slot.warmupSets ? ` · ${slot.warmupSets}W` : ''
+        }`;
+        return {
+          id: slot.id,
+          name: slot.nameSnapshot,
+          artSlug: meta?.artSlug,
+          photoDataUrl: customPhotoById.get(slot.exerciseId),
+          subtitle,
+          supersetGroupId: slot.supersetGroupId ?? null,
+        };
+      }),
+    [slots, catalogById, customPhotoById],
+  );
+
+  const replacingSlot = replacingSlotId
+    ? (slots.find((s) => s.id === replacingSlotId) ?? null)
+    : null;
+  const replacingSlotMeta = replacingSlot ? catalogById.get(replacingSlot.exerciseId) : undefined;
+
+  const activeSetOptions = useMemo(() => {
+    if (!setOptionsTarget) return null;
+    const slot = slots.find((s) => s.id === setOptionsTarget.slotId);
+    if (!slot) return null;
+    const targets = ensureSlotSetTargets(slot);
+    const target = targets[setOptionsTarget.targetIndex];
+    if (!target) return null;
+    const isWarmup = target.phase === 'warmup';
+    const workingCount = targets.filter((t) => t.phase === 'work').length;
+    let workNum = 0;
+    for (let i = 0; i <= setOptionsTarget.targetIndex; i++) {
+      if (targets[i]?.phase === 'work') workNum += 1;
+    }
+    return {
+      slotId: slot.id,
+      targetIndex: setOptionsTarget.targetIndex,
+      title: isWarmup ? `Warm-up ${setOptionsTarget.targetIndex + 1}` : `Set ${workNum}`,
+      currentPhase: target.phase as SetPhase,
+      currentType: (target.type ?? 'normal') as SetType,
+      canDelete: isWarmup || workingCount > 1,
+    };
+  }, [setOptionsTarget, slots]);
+
   const removeSlot = (slotId: string) => {
     setSlots((prev) => prev.filter((s) => s.id !== slotId));
   };
 
-  const moveSlot = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= slots.length) return;
+  const handleSaveReorder = (orderedIds: string[]) => {
     setSlots((prev) => {
-      const next = [...prev];
-      const [item] = next.splice(index, 1);
-      next.splice(target, 0, item);
+      const byId = new Map(prev.map((s) => [s.id, s]));
+      const next: RoutineSlot[] = [];
+      for (const id of orderedIds) {
+        const found = byId.get(id);
+        if (found) {
+          next.push(found);
+          byId.delete(id);
+        }
+      }
+      for (const remaining of byId.values()) {
+        next.push(remaining);
+      }
       return next;
     });
   };
@@ -442,7 +620,13 @@ function RoutineEditorSheetInner({
   };
 
   const dialogRef = useDialogA11y(open, onClose, {
-    suspended: pickerOpen || inspectExerciseId !== null || shareMenuOpen,
+    suspended:
+      pickerOpen ||
+      replacingSlotId !== null ||
+      inspectExerciseId !== null ||
+      shareMenuOpen ||
+      setOptionsTarget !== null ||
+      reorderOpen,
   });
 
   const skipMotion = isTestEnvironment();
@@ -554,14 +738,29 @@ function RoutineEditorSheetInner({
                   Exercises ({slots.length}) · {totalWorkingSets}{' '}
                   {totalWorkingSets === 1 ? 'working set' : 'working sets'}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => setPickerOpen(true)}
-                  className="touch-target h-8 px-3 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add Exercise</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {slots.length >= 2 ? (
+                    <button
+                      type="button"
+                      onClick={() => setReorderOpen(true)}
+                      className="touch-target h-8 px-2.5 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Reorder</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplacingSlotId(null);
+                      setPickerOpen(true);
+                    }}
+                    className="touch-target h-8 px-3 rounded-lg liquid-pill-primary text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add Exercise</span>
+                  </button>
+                </div>
               </div>
 
               {slots.length === 0 ? (
@@ -573,7 +772,7 @@ function RoutineEditorSheetInner({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {slots.map((slot, idx) => {
+                  {slots.map((slot) => {
                     const meta = catalogById.get(slot.exerciseId);
                     const targets = ensureSlotSetTargets(slot);
                     const isHold = Boolean(meta?.hold || (slot.targetDurationSec ?? 0) > 0);
@@ -632,21 +831,14 @@ function RoutineEditorSheetInner({
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              aria-label={`Move ${slot.nameSnapshot} up`}
-                              disabled={idx === 0}
-                              onClick={() => moveSlot(idx, -1)}
-                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35"
+                              aria-label={`Replace ${slot.nameSnapshot}`}
+                              onClick={() => {
+                                setPickerOpen(false);
+                                setReplacingSlotId(slot.id);
+                              }}
+                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-cobalt"
                             >
-                              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Move ${slot.nameSnapshot} down`}
-                              disabled={idx === slots.length - 1}
-                              onClick={() => moveSlot(idx, 1)}
-                              className="touch-target w-8 h-8 rounded-lg liquid-pill-glass inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-35"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -748,7 +940,7 @@ function RoutineEditorSheetInner({
 
                         {/* Per-Set Target Table (Workout-Style) */}
                         <div className="space-y-1.5">
-                          <div className="grid grid-cols-[28px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <div className="grid grid-cols-[32px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                             <span>Set</span>
                             <span>Target ({unit})</span>
                             <span>{isHold ? 'Hold (s)' : 'Reps'}</span>
@@ -758,9 +950,16 @@ function RoutineEditorSheetInner({
                           {targets.map((target, tIdx) => {
                             const isWarmup = target.phase === 'warmup';
                             if (!isWarmup) workNum += 1;
-                            const badgeLabel = isWarmup ? 'W' : String(workNum);
+                            const badgeLabel = getTargetBadgeLabel(target, workNum);
+                            const badgeToneClass = getTargetBadgeToneClass(target);
                             const canDeleteRow = isWarmup || workingCount > 1;
                             const setLabel = isWarmup ? `warmup ${tIdx + 1}` : `set ${workNum}`;
+                            const badgeAriaLabel = isWarmup
+                              ? `Warmup ${tIdx + 1} options`
+                              : `Set ${workNum} options`;
+                            const isOptionsOpen =
+                              setOptionsTarget?.slotId === slot.id &&
+                              setOptionsTarget?.targetIndex === tIdx;
                             const displayTargetWeight =
                               target.targetWeightKg == null
                                 ? ''
@@ -771,17 +970,20 @@ function RoutineEditorSheetInner({
                             return (
                               <div
                                 key={`${slot.id}-t-${tIdx}`}
-                                className="grid grid-cols-[28px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 items-center"
+                                className="grid grid-cols-[32px_minmax(60px,0.9fr)_minmax(96px,1.25fr)_28px] gap-1.5 items-center"
                               >
-                                <span
-                                  className={`h-8 rounded-lg inline-flex items-center justify-center text-xs font-bold tabular-nums border ${
-                                    isWarmup
-                                      ? 'bg-amber/12 border-amber/35 text-amber'
-                                      : 'bg-surface-sub border-border text-foreground'
-                                  }`}
+                                <button
+                                  type="button"
+                                  aria-haspopup="dialog"
+                                  aria-expanded={isOptionsOpen}
+                                  aria-label={badgeAriaLabel}
+                                  onClick={() =>
+                                    setSetOptionsTarget({ slotId: slot.id, targetIndex: tIdx })
+                                  }
+                                  className={`touch-target h-8 w-full rounded-lg inline-flex items-center justify-center text-xs font-bold tabular-nums border transition-colors hover:border-border-focus ${badgeToneClass}`}
                                 >
                                   {badgeLabel}
-                                </span>
+                                </button>
 
                                 <input
                                   type="number"
@@ -896,6 +1098,7 @@ function RoutineEditorSheetInner({
                                   ...rows,
                                   {
                                     phase: 'work',
+                                    type: 'normal',
                                     targetWeightKg: lastWork?.targetWeightKg ?? null,
                                     repsMin: lastWork?.repsMin ?? (isHold ? null : 8),
                                     repsMax: lastWork?.repsMax ?? (isHold ? null : 12),
@@ -915,6 +1118,7 @@ function RoutineEditorSheetInner({
                               updateSlotTargets(slot.id, (rows) => [
                                 {
                                   phase: 'warmup',
+                                  type: 'normal',
                                   targetWeightKg: null,
                                   repsMin: isHold ? null : 8,
                                   repsMax: isHold ? null : 8,
@@ -998,14 +1202,20 @@ function RoutineEditorSheetInner({
       </motion.div>
 
       <ExercisePickerSheet
-        open={pickerOpen}
-        title="Add Exercises to Routine"
+        open={pickerOpen || replacingSlotId !== null}
+        title={replacingSlotId !== null ? 'Replace Exercise' : 'Add Exercises to Routine'}
         catalog={effectiveCatalog}
-        multiSelect
+        initialMuscleFilter={
+          replacingSlotId !== null ? (replacingSlotMeta?.primaryMuscle ?? null) : null
+        }
+        multiSelect={replacingSlotId === null}
         alreadyAddedIds={alreadyAddedIds}
-        onSelect={handleAddExercise}
-        onSelectMany={handleAddExercises}
-        onClose={() => setPickerOpen(false)}
+        onSelect={replacingSlotId !== null ? handleReplaceExercise : handleAddExercise}
+        onSelectMany={replacingSlotId !== null ? undefined : handleAddExercises}
+        onClose={() => {
+          setPickerOpen(false);
+          setReplacingSlotId(null);
+        }}
       />
 
       <ExerciseDetailSheet
@@ -1016,6 +1226,69 @@ function RoutineEditorSheetInner({
         bodyMapSex={effectiveBodyMapSex}
         zIndexClass="z-[60]"
         onClose={() => setInspectExerciseId(null)}
+      />
+
+      <SetOptionsSheet
+        open={activeSetOptions !== null}
+        title={activeSetOptions?.title ?? 'Set options'}
+        currentPhase={activeSetOptions?.currentPhase ?? 'work'}
+        currentType={activeSetOptions?.currentType ?? 'normal'}
+        canDelete={activeSetOptions?.canDelete ?? true}
+        zIndexClass="z-[60]"
+        onSelectKind={(phase, type) => {
+          if (!activeSetOptions) return;
+          const { slotId, targetIndex } = activeSetOptions;
+          updateSlotTargets(slotId, (rows) => {
+            const current = rows[targetIndex];
+            if (!current) return rows;
+            const currWorkCount = rows.filter((r) => r.phase === 'work').length;
+            if (phase === 'warmup' && current.phase === 'work' && currWorkCount <= 1) {
+              return rows;
+            }
+            return rows.map((r, i) =>
+              i === targetIndex
+                ? {
+                    ...r,
+                    phase,
+                    type: phase === 'warmup' ? 'normal' : type,
+                  }
+                : r,
+            );
+          });
+        }}
+        onDuplicate={() => {
+          if (!activeSetOptions) return;
+          const { slotId, targetIndex } = activeSetOptions;
+          updateSlotTargets(slotId, (rows) => {
+            const current = rows[targetIndex];
+            if (!current) return rows;
+            return [
+              ...rows.slice(0, targetIndex + 1),
+              { ...current },
+              ...rows.slice(targetIndex + 1),
+            ];
+          });
+        }}
+        onDelete={() => {
+          if (!activeSetOptions) return;
+          const { slotId, targetIndex } = activeSetOptions;
+          updateSlotTargets(slotId, (rows) => {
+            const current = rows[targetIndex];
+            if (!current) return rows;
+            const currWorkCount = rows.filter((r) => r.phase === 'work').length;
+            if (current.phase === 'work' && currWorkCount <= 1) return rows;
+            return rows.filter((_, i) => i !== targetIndex);
+          });
+        }}
+        onClose={() => setSetOptionsTarget(null)}
+      />
+
+      <ExerciseReorderSheet
+        open={reorderOpen}
+        items={reorderItems}
+        zIndexClass="z-[60]"
+        onSave={handleSaveReorder}
+        onClose={() => setReorderOpen(false)}
       />
     </>
   );

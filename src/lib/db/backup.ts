@@ -96,6 +96,7 @@ export const WorkoutSessionSchema = z.object({
 
 export const RoutineSetTargetSchema = z.object({
   phase: z.enum(['warmup', 'work']),
+  type: SetTypeSchema.optional(),
   targetWeightKg: optNum,
   repsMin: optNum,
   repsMax: optNum,
