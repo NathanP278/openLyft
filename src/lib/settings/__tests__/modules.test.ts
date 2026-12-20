@@ -13,20 +13,22 @@ describe('progressive disclosure goal presets', () => {
     await db.userSettings.clear();
   });
 
-  it('keeps General Fitness calm by default while enabling powerlifting and hypertrophy modules accurately', () => {
+  it('keeps General Fitness calm by default while enabling unilateral/intensifiers everywhere and setting audioRespectSilentSwitch false', () => {
     expect(DEFAULT_MODULES).toEqual({
       progression: false,
       effort: false,
       equipmentMath: false,
-      unilateral: false,
-      intensifiers: false,
+      unilateral: true,
+      intensifiers: true,
       recovery: false,
       calisthenics: true,
     });
     expect(GOAL_PRESETS.general.modules).toEqual(DEFAULT_MODULES);
     expect(GOAL_PRESETS.general.modules.progression).toBe(false);
-    expect(GOAL_PRESETS.general.modules.intensifiers).toBe(false);
+    expect(GOAL_PRESETS.general.modules.unilateral).toBe(true);
+    expect(GOAL_PRESETS.general.modules.intensifiers).toBe(true);
     expect(GOAL_PRESETS.general.modules.calisthenics).toBe(true);
+    expect(createDefaultUserSettings().audioRespectSilentSwitch).toBe(false);
 
     expect(GOAL_PRESETS.hypertrophy.modules).toEqual({
       progression: true,
@@ -42,8 +44,8 @@ describe('progressive disclosure goal presets', () => {
       progression: true,
       effort: true,
       equipmentMath: true,
-      unilateral: false,
-      intensifiers: false,
+      unilateral: true,
+      intensifiers: true,
       recovery: true,
       calisthenics: false,
     });
@@ -53,7 +55,7 @@ describe('progressive disclosure goal presets', () => {
       effort: false,
       equipmentMath: false,
       unilateral: true,
-      intensifiers: false,
+      intensifiers: true,
       recovery: true,
       calisthenics: true,
     });

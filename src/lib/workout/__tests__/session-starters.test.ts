@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   copyWorkoutToDraft,
   startSelectedExercisesWorkout,
+  startWorkoutFromRoutine,
   suggestExercisesForMuscles,
 } from '@/lib/workout/session-starters';
-import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
-import type { WorkoutSession } from '@/types/workout';
+import {
+  appendExerciseToDraft,
+  appendSetToExercise,
+} from '@/components/workout/workout-stage-helpers';
+import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
+import type { Routine, WorkoutSession } from '@/types/workout';
 
 function makeCatalogEx(
   id: string,
@@ -180,5 +185,104 @@ describe('session-starters Track 1 helpers', () => {
     );
     expect(suggested).toHaveLength(5);
     expect(new Set(suggested.map((e) => e.primaryMuscle)).size).toBe(5);
+  });
+
+  it('startWorkoutFromRoutine auto-applies unilateral sides from catalogMap eachSideDefault and falls back to slot.nameSnapshot', () => {
+    const customUni = makeCatalogEx('cable-pull-special', 'Cable Pull Special', 'lats', {
+      equipment: 'cable',
+      eachSideDefault: true,
+    });
+    const catalogMap = new Map<string, CatalogExercise>([[customUni.id, customUni]]);
+
+    const routine: Routine = {
+      id: 'rtn-uni',
+      name: 'Unilateral Pull',
+      order: 0,
+      slots: [
+        {
+          id: 'slot-1',
+          exerciseId: customUni.id,
+          nameSnapshot: customUni.name,
+          sets: 2,
+          repsMin: 12,
+          targetWeightKg: 25,
+        },
+        {
+          id: 'slot-2',
+          exerciseId: 'single-arm-dumbbell-row',
+          nameSnapshot: 'Single-Arm Dumbbell Row',
+          sets: 2,
+          repsMin: 10,
+          targetWeightKg: 30,
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const withCatalog = startWorkoutFromRoutine(routine, { catalogMap });
+    expect(withCatalog.exercises[0].sets[0].sides).toEqual({
+      L: { weightKg: 25, reps: 12, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: 25, reps: 12, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+    expect(withCatalog.exercises[0].sets[0].weightKg).toBeNull();
+    expect(withCatalog.exercises[0].sets[0].reps).toBeNull();
+
+    // Without catalogMap, slot-2 still falls back to slot.nameSnapshot ('Single-Arm Dumbbell Row')
+    const withoutCatalog = startWorkoutFromRoutine(routine);
+    expect(withoutCatalog.exercises[0].sets[0].sides).toBeNull();
+    expect(withoutCatalog.exercises[1].sets[0].sides).toEqual({
+      L: { weightKg: 30, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: 30, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+  });
+
+  it('startSelectedExercisesWorkout, appendExerciseToDraft, and appendSetToExercise apply unilateral sides and cfg.restSec', () => {
+    const bss = makeCatalogEx('bulgarian-split-squat', 'Bulgarian Split Squat', 'quadriceps', {
+      equipment: 'dumbbell',
+      eachSideDefault: true,
+    });
+    const cfg: ExerciseConfig = {
+      id: bss.id,
+      restSec: 150,
+      updatedAt: 1000,
+    };
+    const configMap = new Map<string, ExerciseConfig>([[bss.id, cfg]]);
+
+    const targeted = startSelectedExercisesWorkout([bss], ['quadriceps'], [], {
+      exerciseConfigs: configMap,
+      now: 1_000_000,
+    });
+    expect(targeted.exercises[0].sets[0].weightKg).toBeNull();
+    expect(targeted.exercises[0].sets[0].reps).toBeNull();
+    expect(targeted.exercises[0].sets[0].sides).toEqual({
+      L: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+    expect(targeted.exercises[0].sets[0].restSecOverride).toBe(150);
+
+    const appended = appendExerciseToDraft(targeted, bss, 2_000_000, cfg);
+    const addedEx = appended.exercises[1];
+    expect(addedEx.sets[0].sides).toEqual({
+      L: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+    expect(addedEx.sets[0].restSecOverride).toBe(150);
+
+    // appendSetToExercise falls back to opts.isUnilateral and opts.restSec when ex.sets is empty
+    const emptySetsDraft = {
+      ...targeted,
+      exercises: [{ ...targeted.exercises[0], sets: [] }],
+    };
+    const withNewSet = appendSetToExercise(emptySetsDraft, 0, 3_000_000, {
+      isUnilateral: true,
+      restSec: 135,
+    });
+    expect(withNewSet.exercises[0].sets).toHaveLength(1);
+    expect(withNewSet.exercises[0].sets[0].sides).toEqual({
+      L: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+    expect(withNewSet.exercises[0].sets[0].restSecOverride).toBe(135);
   });
 });

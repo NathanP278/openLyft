@@ -1,4 +1,5 @@
 import { generateId } from '@/lib/db/openlyft-db';
+import { buildUnilateralSides, resolveIsUnilateral } from '@/lib/training/unilateral';
 import { formatWeight, round2, type WeightUnit } from '@/lib/units';
 import { updateSetValue } from '@/lib/workout/session-engine';
 import type { PreviousSetHint } from '@/components/workout/set-row';
@@ -69,7 +70,13 @@ export function appendExerciseToDraft(
   draft: ActiveWorkoutDraft,
   exercise: CatalogExercise,
   now: number = Date.now(),
+  config?: ExerciseConfig | null,
 ): ActiveWorkoutDraft {
+  const isUnilateral = resolveIsUnilateral(exercise, config);
+  const reps = exercise.hold ? null : 10;
+  const durationSec = exercise.hold ? 30 : null;
+  const restSecOverride = config?.restSec ?? null;
+
   return {
     ...draft,
     exercises: [
@@ -78,16 +85,19 @@ export function appendExerciseToDraft(
         id: generateId('wex'),
         exerciseId: exercise.id,
         nameSnapshot: exercise.name,
-        dbLoadSnapshot: exercise.dbLoadDefault,
+        dbLoadSnapshot: config?.dbLoad ?? exercise.dbLoadDefault,
+        unitSnapshot: config?.unit ?? undefined,
         gymIdSnapshot: draft.gymId ?? null,
         sets: Array.from({ length: 3 }, () => ({
           id: generateId('set'),
           phase: 'work' as const,
           type: 'normal' as const,
           weightKg: null,
-          reps: exercise.hold ? null : 10,
-          durationSec: exercise.hold ? 30 : null,
+          reps: isUnilateral ? null : reps,
+          durationSec: isUnilateral ? null : durationSec,
           done: false,
+          sides: isUnilateral ? buildUnilateralSides(null, reps, durationSec, 'plan') : null,
+          restSecOverride,
           weightOrigin: 'plan' as const,
         })),
       },
@@ -100,16 +110,19 @@ export function appendSetToExercise(
   draft: ActiveWorkoutDraft,
   exIdx: number,
   now: number = Date.now(),
+  opts?: { isUnilateral?: boolean; restSec?: number | null },
 ): ActiveWorkoutDraft {
   const ex = draft.exercises[exIdx];
   if (!ex) return draft;
   const last = ex.sets[ex.sets.length - 1];
+  const useUnilateral = last ? Boolean(last.sides) : Boolean(opts?.isUnilateral);
   const fresh = {
     id: generateId('set'),
     phase: 'work' as const,
     type: 'normal' as const,
-    weightKg: last?.sides ? null : (last?.weightKg ?? null),
-    reps: last?.sides ? null : (last?.reps ?? 10),
+    weightKg: useUnilateral ? null : (last?.weightKg ?? null),
+    reps: useUnilateral ? null : (last?.reps ?? 10),
+    durationSec: useUnilateral ? null : (last?.durationSec ?? null),
     done: false,
     halfDone: false,
     sides: last?.sides
@@ -117,8 +130,10 @@ export function appendSetToExercise(
           L: { ...last.sides.L, done: false, weightOrigin: 'plan' as const },
           R: { ...last.sides.R, done: false, weightOrigin: 'plan' as const },
         }
-      : null,
-    restSecOverride: last?.restSecOverride ?? null,
+      : useUnilateral
+        ? buildUnilateralSides(null, 10, null, 'plan')
+        : null,
+    restSecOverride: last?.restSecOverride ?? opts?.restSec ?? null,
     weightOrigin: 'plan' as const,
   };
   return {

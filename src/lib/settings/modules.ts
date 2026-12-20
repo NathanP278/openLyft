@@ -10,8 +10,8 @@ export const DEFAULT_MODULES: FeatureModules = {
   progression: false,
   effort: false,
   equipmentMath: false,
-  unilateral: false,
-  intensifiers: false,
+  unilateral: true,
+  intensifiers: true,
   recovery: false,
   calisthenics: true,
 };
@@ -37,7 +37,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'hypertrophy',
     label: 'Hypertrophy / Bodybuilding',
     description:
-      'Automatic load suggestions, RIR effort logging, gym equipment math, left/right sets, advanced set types, and muscle recovery.',
+      'Automatic load suggestions, RIR effort logging, gym equipment math, and muscle recovery.',
     effortScale: 'rir',
     modules: {
       progression: true,
@@ -59,8 +59,8 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
       progression: true,
       effort: true,
       equipmentMath: true,
-      unilateral: false,
-      intensifiers: false,
+      unilateral: true,
+      intensifiers: true,
       recovery: true,
       calisthenics: false,
     },
@@ -69,14 +69,14 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'calisthenics',
     label: 'Calisthenics / Bodyweight',
     description:
-      'Timed hold clock, assisted lifts, bodyweight skill progressions, left/right splits, and muscle recovery.',
+      'Timed hold clock, assisted lifts, bodyweight skill progressions, and muscle recovery.',
     effortScale: 'rir',
     modules: {
       progression: true,
       effort: false,
       equipmentMath: false,
       unilateral: true,
-      intensifiers: false,
+      intensifiers: true,
       recovery: true,
       calisthenics: true,
     },
@@ -85,7 +85,7 @@ export const GOAL_PRESETS: Record<GoalPresetId, GoalPresetDefinition> = {
     id: 'power',
     label: 'Power User (All On)',
     description:
-      'Turns on all 7 training modules — progression, effort tracking, plate math, unilateral sets, advanced sets, recovery, and calisthenics.',
+      'Turns on all 5 training modules — progression, effort tracking, plate math, recovery, and calisthenics.',
     effortScale: 'rir',
     modules: {
       progression: true,
@@ -126,7 +126,7 @@ export function createDefaultUserSettings(now: number = Date.now()): UserSetting
     dayOverrides: {},
     muscleWeeklyGoals: {},
     bodyMapSex: 'male',
-    audioRespectSilentSwitch: true,
+    audioRespectSilentSwitch: false,
     wakeLockEnabled: true,
     smartSupersetScroll: true,
     suiteBridge: {

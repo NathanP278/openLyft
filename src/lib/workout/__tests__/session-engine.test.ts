@@ -4,6 +4,7 @@ import {
   computeRoutineDiff,
   finishActiveWorkout,
   reopenFinishedWorkout,
+  reorderExercises,
   reorderSets,
   startFreestyleWorkout,
   startMuscleWorkout,
@@ -567,5 +568,89 @@ describe('active workout session engine & training-day materializer', () => {
     const resaved = await finishActiveWorkout(reopened);
     expect(resaved.durationSec).toBe(2700);
     expect(resaved.finishedAt).toBe(afterMidnightFinish);
+  });
+
+  it('swapActiveExercise updates undone sets unilateral shape via isUnilateral while preserving completed sets', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Pull',
+      updatedAt: 1000,
+      exercises: [
+        {
+          id: 'wex-1',
+          exerciseId: 'barbell-row',
+          nameSnapshot: 'Barbell Row',
+          sets: [
+            { id: 's1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true, completedAt: 2000 },
+            { id: 's2', phase: 'work', type: 'normal', weightKg: 80, reps: 10, done: false },
+          ],
+        },
+      ],
+    };
+
+    // Mid-exercise swap from bilateral -> unilateral
+    const toUni = swapActiveExercise(
+      draft,
+      0,
+      { exerciseId: 'single-arm-db-row', name: 'Single-Arm DB Row', isUnilateral: true },
+      5000,
+    );
+    expect(toUni.exercises).toHaveLength(2);
+    // Completed bilateral set preserved untouched
+    expect(toUni.exercises[0].sets[0].sides).toBeUndefined();
+    expect(toUni.exercises[0].sets[0].weightKg).toBe(80);
+    // Substitute undone set is unilateral with cleared weights
+    expect(toUni.exercises[1].sets[0].weightKg).toBeNull();
+    expect(toUni.exercises[1].sets[0].reps).toBeNull();
+    expect(toUni.exercises[1].sets[0].sides).toEqual({
+      L: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+      R: { weightKg: null, reps: 10, durationSec: null, done: false, weightOrigin: 'plan' },
+    });
+
+    // In-place swap from unilateral -> bilateral
+    const toBi = swapActiveExercise(
+      toUni,
+      1,
+      { exerciseId: 'seated-cable-row', name: 'Seated Cable Row', isUnilateral: false },
+      6000,
+    );
+    expect(toBi.exercises).toHaveLength(2);
+    expect(toBi.exercises[1].sets[0].sides).toBeNull();
+    expect(toBi.exercises[1].sets[0].weightKg).toBeNull();
+    expect(toBi.exercises[1].sets[0].reps).toBe(10);
+  });
+
+  it('reorderExercises reorders cleanly, handles missing/unknown IDs safely, and returns draft unchanged when order matches', () => {
+    const draft: ActiveWorkoutDraft = {
+      id: 'current',
+      date: '2026-12-11',
+      startedAt: 1000,
+      pausedSec: 0,
+      name: 'Full Body',
+      updatedAt: 1000,
+      exercises: [
+        { id: 'wex-1', exerciseId: 'ex-1', nameSnapshot: 'Ex 1', sets: [] },
+        { id: 'wex-2', exerciseId: 'ex-2', nameSnapshot: 'Ex 2', sets: [] },
+        { id: 'wex-3', exerciseId: 'ex-3', nameSnapshot: 'Ex 3', sets: [] },
+      ],
+    };
+
+    const swapped = reorderExercises(draft, ['wex-2', 'wex-1'], 2000);
+    expect(swapped.exercises.map((e) => e.id)).toEqual(['wex-2', 'wex-1', 'wex-3']);
+    expect(swapped.updatedAt).toBe(2000);
+
+    // Ignores unknown IDs and appends omitted IDs in original order
+    const withUnknown = reorderExercises(draft, ['unknown', 'wex-3', 'wex-3'], 3000);
+    expect(withUnknown.exercises.map((e) => e.id)).toEqual(['wex-3', 'wex-1', 'wex-2']);
+    expect(withUnknown.updatedAt).toBe(3000);
+
+    // Unchanged order returns exact draft reference
+    const same = reorderExercises(draft, ['wex-1', 'wex-2', 'wex-3'], 4000);
+    expect(same).toBe(draft);
+    const sameWithUnknownOnly = reorderExercises(draft, ['nope'], 4000);
+    expect(sameWithUnknownOnly).toBe(draft);
   });
 });

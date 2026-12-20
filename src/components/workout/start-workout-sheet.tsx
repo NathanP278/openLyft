@@ -126,12 +126,21 @@ export function WorkoutLauncherContent({
   const handleStartRoutine = async (routine: Routine) => {
     await launchOrConfirm(routine.name, async () => {
       const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
+      const [catalogItems, customItems] = await Promise.all([
+        loadExerciseCatalog().catch(() => []),
+        db.customExercises.toArray(),
+      ]);
+      const catalogMap = new Map<string, CatalogExercise>();
+      for (const c of catalogItems) catalogMap.set(c.id, c);
+      for (const c of customItems) catalogMap.set(c.id, c);
       const base = startWorkoutFromRoutine(routine, {
         gymId: settings?.activeGymId ?? null,
         prevHistory: workouts ?? [],
         exerciseConfigs: configMap,
+        catalogMap,
       });
       return attachLatestBodyweightSnapshots(base, {
+        catalogMap: catalogMap.size > 0 ? catalogMap : undefined,
         configs: (configs ?? []).length > 0 ? configMap : undefined,
       });
     });
@@ -510,14 +519,18 @@ function StartWorkoutSheetInner({
 
   const handleStartTargeted = async () => {
     if (selectedExercises.length === 0) return;
+    const configMap = new Map((configs ?? []).map((c) => [c.id, c]));
     const base = startSelectedExercisesWorkout(
       selectedExercises,
       selectedMuscles,
       workouts ?? [],
-      { gymId: settings?.activeGymId ?? null },
+      { gymId: settings?.activeGymId ?? null, exerciseConfigs: configMap },
     );
     const catalogMap = new Map(combinedCatalog.map((e) => [e.id, e]));
-    const draft = await attachLatestBodyweightSnapshots(base, { catalogMap });
+    const draft = await attachLatestBodyweightSnapshots(base, {
+      catalogMap,
+      configs: (configs ?? []).length > 0 ? configMap : undefined,
+    });
     const existing = await db.activeWorkout.get('current');
     const commitDraft = async () => {
       await db.activeWorkout.put(draft);

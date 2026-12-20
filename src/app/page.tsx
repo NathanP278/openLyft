@@ -195,6 +195,7 @@ export default function HomePage() {
         gymId: effectiveSettings.activeGymId,
         prevHistory: workouts ?? [],
         exerciseConfigs: cfgMap,
+        catalogMap: catalogById,
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
         catalogMap: catalog.length > 0 ? catalogById : undefined,

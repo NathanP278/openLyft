@@ -1,4 +1,5 @@
 import { generateId } from '@/lib/db/openlyft-db';
+import { convertExerciseUnilateral } from '@/lib/training/unilateral';
 import type { DumbbellLoadMode } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,
@@ -206,7 +207,12 @@ function resetSetWeights(s: WorkoutSet, freshId: boolean): WorkoutSet {
 export function swapActiveExercise(
   draft: ActiveWorkoutDraft,
   exIdx: number,
-  replacement: { exerciseId: string; name: string; dbLoadSnapshot?: DumbbellLoadMode },
+  replacement: {
+    exerciseId: string;
+    name: string;
+    dbLoadSnapshot?: DumbbellLoadMode;
+    isUnilateral?: boolean;
+  },
   now: number = Date.now(),
 ): ActiveWorkoutDraft {
   const original = draft.exercises[exIdx];
@@ -216,7 +222,7 @@ export function swapActiveExercise(
   const remainingSets = original.sets.filter((s) => !s.done && !s.halfDone);
 
   if (completedSets.length === 0) {
-    const replaced: WorkoutExercise = {
+    const rawReplaced: WorkoutExercise = {
       ...original,
       exerciseId: replacement.exerciseId,
       nameSnapshot: replacement.name,
@@ -224,6 +230,10 @@ export function swapActiveExercise(
       dbLoadSnapshot: replacement.dbLoadSnapshot,
       sets: original.sets.map((s) => resetSetWeights(s, false)),
     };
+    const replaced =
+      replacement.isUnilateral !== undefined
+        ? convertExerciseUnilateral(rawReplaced, replacement.isUnilateral)
+        : rawReplaced;
     return {
       ...draft,
       exercises: draft.exercises.map((ex, i) => (i === exIdx ? replaced : ex)),
@@ -236,7 +246,7 @@ export function swapActiveExercise(
       ? remainingSets
       : [{ id: generateId('set'), phase: 'work' as const, type: 'normal' as const, weightKg: null, reps: 10, done: false, weightOrigin: 'plan' as const }];
 
-  const substitute: WorkoutExercise = {
+  const rawSubstitute: WorkoutExercise = {
     id: generateId('wex'),
     exerciseId: replacement.exerciseId,
     nameSnapshot: replacement.name,
@@ -248,10 +258,50 @@ export function swapActiveExercise(
     gymIdSnapshot: original.gymIdSnapshot ?? null,
     sets: templateRemaining.map((s) => resetSetWeights(s, true)),
   };
+  const substitute =
+    replacement.isUnilateral !== undefined
+      ? convertExerciseUnilateral(rawSubstitute, replacement.isUnilateral)
+      : rawSubstitute;
 
   const nextExercises = [...draft.exercises];
   nextExercises.splice(exIdx, 1, { ...original, sets: completedSets }, substitute);
   return { ...draft, exercises: nextExercises, updatedAt: now };
+}
+
+export function reorderExercises(
+  draft: ActiveWorkoutDraft,
+  orderedIds: string[],
+  now: number = Date.now(),
+): ActiveWorkoutDraft {
+  const byId = new Map(draft.exercises.map((ex) => [ex.id, ex]));
+  const seen = new Set<string>();
+  const nextExercises: WorkoutExercise[] = [];
+
+  for (const id of orderedIds) {
+    if (seen.has(id)) continue;
+    const ex = byId.get(id);
+    if (ex) {
+      seen.add(id);
+      nextExercises.push(ex);
+    }
+  }
+  for (const ex of draft.exercises) {
+    if (!seen.has(ex.id)) {
+      seen.add(ex.id);
+      nextExercises.push(ex);
+    }
+  }
+
+  const unchanged =
+    nextExercises.length === draft.exercises.length &&
+    nextExercises.every((ex, idx) => ex.id === draft.exercises[idx].id);
+  if (unchanged) return draft;
+
+  return {
+    ...draft,
+    exercises: nextExercises,
+    updatedAt: now,
+  };
 }
 
 export function reorderSets(

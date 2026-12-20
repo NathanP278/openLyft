@@ -284,4 +284,15 @@ describe('/settings page integration', () => {
     expect(screen.getByRole('button', { name: /routines json/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /shareable text/i })).toBeInTheDocument();
   });
+
+  it('hides obsolete Unilateral L/R Sets, Advanced Set Types, and Respect Silent Switch toggles while keeping remaining module toggles', async () => {
+    render(<SettingsPage />);
+
+    await screen.findByLabelText(/auto-progression/i);
+    expect(screen.getByLabelText(/keep screen awake/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/smart superset scrolling/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/unilateral l\/r sets/i)).toBeNull();
+    expect(screen.queryByLabelText(/advanced set types/i)).toBeNull();
+    expect(screen.queryByLabelText(/respect silent switch/i)).toBeNull();
+  });
 });

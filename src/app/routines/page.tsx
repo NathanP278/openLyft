@@ -84,8 +84,10 @@ export default function RoutinesPage() {
       gymId: effectiveSettings.activeGymId,
       prevHistory: workouts ?? [],
       exerciseConfigs: cfgMap,
+      catalogMap: catalogById,
     });
     const draft = await attachLatestBodyweightSnapshots(base, {
+      catalogMap: catalog.length > 0 ? catalogById : undefined,
       configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
     });
     await db.activeWorkout.put(draft);

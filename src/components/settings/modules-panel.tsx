@@ -16,8 +16,6 @@ const MODULE_META: Array<{ key: keyof FeatureModules; label: string; desc: strin
   { key: 'progression', label: 'Auto-Progression', desc: 'Suggest next weights and reps based on your recent sessions' },
   { key: 'effort', label: 'Effort Tracking (RIR / RPE)', desc: 'Log how close each set was to failure' },
   { key: 'equipmentMath', label: 'Equipment & Plate Math', desc: 'Barbell plate calculator, machine pin stacks, and gym profiles' },
-  { key: 'unilateral', label: 'Unilateral L/R Sets', desc: 'Track left and right sides separately with a side-switch timer' },
-  { key: 'intensifiers', label: 'Advanced Set Types', desc: 'Drop sets, rest-pause, cluster reps, and failure sets' },
   { key: 'recovery', label: 'Muscle Recovery', desc: 'Estimated recovery readiness and weekly set targets by muscle' },
   { key: 'calisthenics', label: 'Calisthenics & Holds', desc: 'Timed hold timer, assisted exercises, and skill progression ladders' },
 ];
@@ -298,20 +296,6 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
               ariaLabel="Keep Screen Awake"
               checked={settings.wakeLockEnabled}
               onChange={() => void updateSettings({ wakeLockEnabled: !settings.wakeLockEnabled })}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-3">
-            <div>
-              <div className="text-sm font-medium text-foreground">Respect Silent Switch</div>
-              <div className="text-xs text-muted-foreground">Play gentle rest chimes without pausing music or podcasts</div>
-            </div>
-            <GlassSwitch
-              ariaLabel="Respect Silent Switch"
-              checked={settings.audioRespectSilentSwitch}
-              onChange={() =>
-                void updateSettings({ audioRespectSilentSwitch: !settings.audioRespectSilentSwitch })
-              }
             />
           </div>
 

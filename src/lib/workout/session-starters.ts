@@ -2,11 +2,11 @@ import { db, generateId } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
+import { buildUnilateralSides, resolveIsUnilateral } from '@/lib/training/unilateral';
 import type { CatalogExercise, ExerciseConfig, MuscleSlug } from '@/types/exercise';
 import type {
   ActiveWorkoutDraft,
   Routine,
-  SideSetData,
   WorkoutExercise,
   WorkoutSession,
   WorkoutSet,
@@ -89,22 +89,13 @@ function extractSetPrefill(prevSet: WorkoutSet | undefined): {
   };
 }
 
-function buildSideData(
-  weightKg: number | null,
-  reps: number | null,
-  durationSec: number | null,
-  origin: 'plan' | 'last',
-): { L: SideSetData; R: SideSetData } {
-  const side: SideSetData = { weightKg, reps, durationSec, done: false, weightOrigin: origin };
-  return { L: { ...side }, R: { ...side } };
-}
-
 export function startWorkoutFromRoutine(
   routine: Routine,
   opts?: {
     gymId?: string | null;
     prevHistory?: WorkoutSession[];
     exerciseConfigs?: Map<string, ExerciseConfig>;
+    catalogMap?: Map<string, CatalogExercise>;
     now?: number;
   },
 ): ActiveWorkoutDraft {
@@ -114,6 +105,8 @@ export function startWorkoutFromRoutine(
 
   const exercises: WorkoutExercise[] = routine.slots.map((slot) => {
     const cfg = configs?.get(slot.exerciseId);
+    const catalogEx = opts?.catalogMap?.get(slot.exerciseId) ?? { name: slot.nameSnapshot };
+    const isUnilateral = resolveIsUnilateral(catalogEx, cfg);
     const prevSets = findLastExerciseSets(slot.exerciseId, prevHistory);
     const sets: WorkoutSet[] = [];
 
@@ -145,12 +138,12 @@ export function startWorkoutFromRoutine(
             id: generateId('set'),
             phase: 'work',
             type: 'normal',
-            weightKg: cfg?.eachSide ? null : weightKg,
-            reps: cfg?.eachSide ? null : reps,
-            durationSec: cfg?.eachSide ? null : durationSec,
+            weightKg: isUnilateral ? null : weightKg,
+            reps: isUnilateral ? null : reps,
+            durationSec: isUnilateral ? null : durationSec,
             done: false,
             rir: slot.targetRir ?? null,
-            sides: cfg?.eachSide ? buildSideData(weightKg, reps, durationSec, origin) : null,
+            sides: isUnilateral ? buildUnilateralSides(weightKg, reps, durationSec, origin) : null,
             restSecOverride: slot.restSec ?? cfg?.restSec ?? null,
             weightOrigin: origin,
           });
@@ -185,12 +178,12 @@ export function startWorkoutFromRoutine(
           id: generateId('set'),
           phase: 'work',
           type: 'normal',
-          weightKg: cfg?.eachSide ? null : weightKg,
-          reps: cfg?.eachSide ? null : reps,
-          durationSec: cfg?.eachSide ? null : durationSec,
+          weightKg: isUnilateral ? null : weightKg,
+          reps: isUnilateral ? null : reps,
+          durationSec: isUnilateral ? null : durationSec,
           done: false,
           rir: slot.targetRir ?? null,
-          sides: cfg?.eachSide ? buildSideData(weightKg, reps, durationSec, origin) : null,
+          sides: isUnilateral ? buildUnilateralSides(weightKg, reps, durationSec, origin) : null,
           restSecOverride: slot.restSec ?? cfg?.restSec ?? null,
           weightOrigin: origin,
         });
@@ -368,7 +361,11 @@ export function startSelectedExercisesWorkout(
   selectedExercises: CatalogExercise[],
   muscles: MuscleSlug[],
   history: WorkoutSession[],
-  opts?: { gymId?: string | null; now?: number },
+  opts?: {
+    gymId?: string | null;
+    exerciseConfigs?: Map<string, ExerciseConfig>;
+    now?: number;
+  },
 ): ActiveWorkoutDraft {
   const now = opts?.now ?? Date.now();
   const seen = new Set<string>();
@@ -380,22 +377,33 @@ export function startSelectedExercisesWorkout(
   }
 
   const exercises: WorkoutExercise[] = uniqueExercises.map((c) => {
+    const cfg = opts?.exerciseConfigs?.get(c.id);
+    const isUnilateral = resolveIsUnilateral(c, cfg);
     const prev = extractSetPrefill(findLastExerciseSets(c.id, history)[0]);
+    const weightKg = prev.weightKg;
+    const reps = prev.reps ?? (c.hold ? null : 10);
+    const durationSec = prev.durationSec ?? (c.hold ? 30 : null);
+    const origin: 'plan' | 'last' = weightKg != null ? 'last' : 'plan';
+    const restSecOverride = cfg?.restSec ?? null;
+
     return {
       id: generateId('wex'),
       exerciseId: c.id,
       nameSnapshot: c.name,
-      dbLoadSnapshot: c.dbLoadDefault,
+      dbLoadSnapshot: cfg?.dbLoad ?? c.dbLoadDefault,
+      unitSnapshot: cfg?.unit ?? undefined,
       gymIdSnapshot: opts?.gymId ?? null,
       sets: Array.from({ length: 3 }, () => ({
         id: generateId('set'),
         phase: 'work' as const,
         type: 'normal' as const,
-        weightKg: prev.weightKg,
-        reps: prev.reps ?? (c.hold ? null : 10),
-        durationSec: prev.durationSec ?? (c.hold ? 30 : null),
+        weightKg: isUnilateral ? null : weightKg,
+        reps: isUnilateral ? null : reps,
+        durationSec: isUnilateral ? null : durationSec,
         done: false,
-        weightOrigin: prev.weightKg != null ? ('last' as const) : ('plan' as const),
+        sides: isUnilateral ? buildUnilateralSides(weightKg, reps, durationSec, origin) : null,
+        restSecOverride,
+        weightOrigin: origin,
       })),
     };
   });
@@ -418,7 +426,11 @@ export function startMuscleWorkout(
   muscles: MuscleSlug[],
   catalog: CatalogExercise[],
   history: WorkoutSession[],
-  opts?: { gymId?: string | null; now?: number },
+  opts?: {
+    gymId?: string | null;
+    exerciseConfigs?: Map<string, ExerciseConfig>;
+    now?: number;
+  },
 ): ActiveWorkoutDraft {
   const chosen = suggestExercisesForMuscles(muscles, catalog, history);
   return startSelectedExercisesWorkout(chosen, muscles, history, opts);
