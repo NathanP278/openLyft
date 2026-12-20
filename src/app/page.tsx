@@ -60,7 +60,7 @@ export default function HomePage() {
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
   const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().limit(60).toArray(),
+    () => db.workouts.orderBy('startedAt').reverse().toArray(),
     [],
     [],
   );
@@ -186,15 +186,30 @@ export default function HomePage() {
 
   const handleStartRoutine = async (routine: Routine) => {
     await startWithGuard(routine.name, async () => {
+      let resolvedCatalogMap = catalogById;
+      let hasCatalog = catalog.length > 0;
+      if (!hasCatalog) {
+        try {
+          const loaded = await loadExerciseCatalog();
+          if (loaded.length > 0) {
+            hasCatalog = true;
+            resolvedCatalogMap = new Map<string, CatalogExercise>();
+            for (const c of loaded) resolvedCatalogMap.set(c.id, c);
+            for (const c of customExercises ?? []) resolvedCatalogMap.set(c.id, c);
+          }
+        } catch {
+          // fall back to existing catalogById
+        }
+      }
       const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
       const base = startWorkoutFromRoutine(routine, {
         gymId: effectiveSettings.activeGymId,
         prevHistory: workouts ?? [],
         exerciseConfigs: cfgMap,
-        catalogMap: catalogById,
+        catalogMap: resolvedCatalogMap,
       });
       const draft = await attachLatestBodyweightSnapshots(base, {
-        catalogMap: catalog.length > 0 ? catalogById : undefined,
+        catalogMap: hasCatalog ? resolvedCatalogMap : undefined,
         configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
       });
       await db.activeWorkout.put(draft);

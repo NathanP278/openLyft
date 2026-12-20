@@ -238,4 +238,50 @@ describe('<WorkoutDetailSheet /> (Hevy layout + 21-muscle split)', () => {
     );
     expect(screen.getByText(/@ 1 RIR/i)).toBeInTheDocument();
   });
+
+  it('mutes undone bilateral sets with a Skipped badge and renders PRs: 0 in text-foreground instead of text-amber', () => {
+    const zeroPrSession: WorkoutSession = {
+      ...PRIOR_SESSION,
+      id: 'w-skipped',
+      exercises: [
+        {
+          id: 'ex-sk',
+          exerciseId: 'lat-pulldown',
+          nameSnapshot: 'Lat Pulldown',
+          sets: [
+            { id: 'sk-done', phase: 'work', type: 'normal', weightKg: 60, reps: 10, done: true },
+            { id: 'sk-todo', phase: 'work', type: 'normal', weightKg: 60, reps: 10, done: false },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <WorkoutDetailSheet
+        session={zeroPrSession}
+        allSessions={[zeroPrSession]}
+        catalogById={CATALOG}
+        unit="kg"
+        onEdit={vi.fn()}
+        onRepeat={vi.fn()}
+        onSaveAsRoutine={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const rows = container.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].className).not.toContain('opacity-60');
+    expect(within(rows[0] as HTMLElement).queryByText('Skipped')).not.toBeInTheDocument();
+
+    expect(rows[1].className).toContain('opacity-60');
+    expect(within(rows[1] as HTMLElement).getByText('Skipped')).toBeInTheDocument();
+
+    // PRs KPI value is 0 -> uses text-foreground, not text-amber
+    const prLabel = screen.getByText('PRs');
+    const prValue = prLabel.nextElementSibling as HTMLElement;
+    expect(prValue).toHaveTextContent('0');
+    expect(prValue.className).toContain('text-foreground');
+    expect(prValue.className).not.toContain('text-amber');
+  });
 });

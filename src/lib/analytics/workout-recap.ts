@@ -195,6 +195,41 @@ function resolveSetEffectiveMetrics(
   return { weightKg: fallbackW, reps: fallbackReps, rir: set.rir ?? null };
 }
 
+function computeSetVolumeKg(
+  set: WorkoutSet,
+  ex: WorkoutExercise,
+  sessionBodyweightKg: number | null | undefined,
+  resolvedWeightKg: number,
+  resolvedReps: number,
+): number {
+  if (set.sides) {
+    const isBw =
+      ex.bodyweightModeSnapshot === 'bodyweight' || ex.bodyweightModeSnapshot === 'assisted';
+    const bwOpts = isBw
+      ? {
+          bodyweightKg: sessionBodyweightKg ?? null,
+          loadPct: ex.bodyweightLoadPctSnapshot ?? 1,
+          mode: ex.bodyweightModeSnapshot,
+        }
+      : null;
+    const calcSide = (side: NonNullable<WorkoutSet['sides']>['L']): number => {
+      if (!side.done) return 0;
+      const sideReps = Math.max(0, side.reps ?? 0);
+      if (sideReps <= 0) return 0;
+      const rawW = side.weightKg ?? 0;
+      const effW = bwOpts
+        ? computeEffectiveLoadKg(
+            ex.bodyweightModeSnapshot === 'assisted' ? Math.abs(rawW) : rawW,
+            bwOpts,
+          )
+        : Math.max(0, rawW);
+      return effW * sideReps;
+    };
+    return round2(calcSide(set.sides.L) + calcSide(set.sides.R));
+  }
+  return round2(resolvedWeightKg * resolvedReps);
+}
+
 function formatBestSetLabel(
   set: WorkoutSet,
   ex: WorkoutExercise,
@@ -206,10 +241,6 @@ function formatBestSetLabel(
   const dur = getSetDurationSec(set);
   const bwMode = ex.bodyweightModeSnapshot;
   const rawW = getRawLoggedWeightKg(set);
-
-  if (dur > 0 && reps <= 0) {
-    return `${Math.round(dur)}s`;
-  }
 
   if (bwMode === 'bodyweight' || bwMode === 'assisted') {
     const signedRaw = rawW ?? 0;
@@ -223,12 +254,20 @@ function formatBestSetLabel(
       loadStr = `BW -${formatWeight(Math.abs(signedRaw), unit)}`;
     }
     if (reps > 0) return `${loadStr} × ${reps}`;
+    if (dur > 0) return `${loadStr} × ${Math.round(dur)}s`;
     return loadStr;
   }
 
-  const w = resolved.weightKg;
-  if (w > 0 && reps > 0) {
-    return `${formatWeight(w, unit)} × ${reps}`;
+  const isEach = !set.sides && ex.dbLoadSnapshot === 'each';
+  const displayW = isEach ? Math.max(0, rawW ?? 0) : resolved.weightKg;
+  const loadLabel =
+    displayW > 0 ? `${formatWeight(displayW, unit)}${isEach ? ' ea' : ''}` : null;
+
+  if (loadLabel && reps > 0) {
+    return `${loadLabel} × ${reps}`;
+  }
+  if (loadLabel && dur > 0) {
+    return `${loadLabel} × ${Math.round(dur)}s`;
   }
   if (reps > 0) {
     return `${reps} ${reps === 1 ? 'rep' : 'reps'}`;
@@ -289,26 +328,22 @@ export function buildWorkoutRecap(
 
   const isAtOrBeforeSession = (s: WorkoutSession): boolean =>
     s.id === session.id ||
-    s.finishedAt < session.finishedAt ||
-    (s.finishedAt === session.finishedAt && s.id <= session.id);
+    (s.finishedAt !== session.finishedAt
+      ? s.finishedAt < session.finishedAt
+      : s.id.localeCompare(session.id) <= 0);
 
-  let workoutNumber = deduped.length;
-  let streakSessions = deduped;
-  if (isHistorical) {
-    let rank = 0;
-    const upToDate: WorkoutSession[] = [];
-    for (let i = 0; i < deduped.length; i++) {
-      const s = deduped[i];
-      if (isAtOrBeforeSession(s)) {
-        rank += 1;
-        if (s.date <= session.date) {
-          upToDate.push(s);
-        }
+  let workoutNumber = 0;
+  const historicalSessions: WorkoutSession[] = [];
+  for (let i = 0; i < deduped.length; i++) {
+    const s = deduped[i];
+    if (isAtOrBeforeSession(s)) {
+      workoutNumber += 1;
+      if (isHistorical && s.date <= session.date) {
+        historicalSessions.push(s);
       }
     }
-    workoutNumber = rank;
-    streakSessions = upToDate;
   }
+  const streakSessions = isHistorical ? historicalSessions : deduped;
   const { prevMilestone, nextMilestone, isMilestoneHit } = computeMilestones(workoutNumber);
 
   // Streak anchored to referenceDateIso (today in live mode, session.date in historical mode)
@@ -335,11 +370,7 @@ export function buildWorkoutRecap(
     const seenInSession = new Set<string>();
     for (let i = 0; i < deduped.length; i++) {
       const s = deduped[i];
-      if (
-        s.id === session.id ||
-        s.finishedAt > session.finishedAt ||
-        (s.finishedAt === session.finishedAt && s.id.localeCompare(session.id) >= 0)
-      ) {
+      if (s.id === session.id || !isAtOrBeforeSession(s)) {
         continue;
       }
       seenInSession.clear();
@@ -383,7 +414,7 @@ export function buildWorkoutRecap(
           const w = resolved.weightKg;
           if (w > 0 && reps > 0) {
             if (w > best.maxWeight) best.maxWeight = w;
-            const vol = w * reps;
+            const vol = computeSetVolumeKg(set, ex, s.bodyWeightKgSnapshot, w, reps);
             if (vol > best.maxVolume) best.maxVolume = vol;
             const e1rm = estimate1RM(w, reps, resolved.rir) ?? 0;
             if (e1rm > best.maxE1rm) best.maxE1rm = e1rm;
@@ -524,7 +555,7 @@ export function buildWorkoutRecap(
             reps,
           );
         }
-        const vol = w * reps;
+        const vol = computeSetVolumeKg(set, ex, session.bodyWeightKgSnapshot, w, reps);
         if (prior.maxVolume > 0 && vol > prior.maxVolume + 0.05) {
           consider(
             {
@@ -566,14 +597,15 @@ export function buildWorkoutRecap(
   }));
 
   // Trailing 7-day strip & cumulative muscle map anchored to session.date
-  const strip = computeLast7DaysStrip(deduped, session.date, referenceDateIso);
+  const windowSessions = isHistorical ? streakSessions : deduped;
+  const strip = computeLast7DaysStrip(windowSessions, session.date, referenceDateIso);
   const windowStartIso = strip[0]?.dateIso ?? session.date;
   let trainedDays = 0;
   for (let i = 0; i < strip.length; i++) if (strip[i].hasWorkout) trainedDays++;
 
   const last7DaysMuscleSets: Partial<Record<MuscleSlug, number>> = {};
-  for (let i = 0; i < deduped.length; i++) {
-    const s = deduped[i];
+  for (let i = 0; i < windowSessions.length; i++) {
+    const s = windowSessions[i];
     if (s.date < windowStartIso || s.date > session.date) continue;
     const exList = s.exercises;
     for (let j = 0; j < exList.length; j++) {

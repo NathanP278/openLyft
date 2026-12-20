@@ -297,6 +297,104 @@ describe('buildExercisePreviewRows', () => {
       hasPr: false,
     });
   });
+
+  it('formats dbLoadSnapshot=each with ea suffix, weighted timed holds with load, and empty unilateral sets as —', () => {
+    const catalogById = new Map<string, CatalogExercise>([
+      [
+        'db-press',
+        {
+          id: 'db-press',
+          name: 'Dumbbell Press',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'chest',
+          secondaryMuscles: [],
+          equipment: 'dumbbell',
+        },
+      ],
+      [
+        'farmers-carry',
+        {
+          id: 'farmers-carry',
+          name: 'Farmers Carry',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'forearm',
+          secondaryMuscles: [],
+          equipment: 'dumbbell',
+          hold: true,
+        },
+      ],
+    ]);
+
+    const session = makeSession({
+      id: 'w-fmt-edge',
+      bodyWeightKgSnapshot: 80,
+      exercises: [
+        {
+          id: 'ex-db',
+          exerciseId: 'db-press',
+          nameSnapshot: 'Dumbbell Press',
+          dbLoadSnapshot: 'each',
+          sets: [
+            { id: 'db-1', phase: 'work', type: 'normal', weightKg: 17.5, reps: 10, done: true },
+            { id: 'db-2', phase: 'work', type: 'normal', weightKg: 20, reps: 10, done: true },
+          ],
+        },
+        {
+          id: 'ex-carry',
+          exerciseId: 'farmers-carry',
+          nameSnapshot: 'Farmers Carry',
+          dbLoadSnapshot: 'each',
+          sets: [
+            { id: 'fc-1', phase: 'work', type: 'normal', weightKg: 25, reps: null, durationSec: 45, done: true },
+          ],
+        },
+        {
+          id: 'ex-plate-hold',
+          exerciseId: 'plate-hold',
+          nameSnapshot: 'Plate Hold',
+          sets: [
+            { id: 'ph-1', phase: 'work', type: 'normal', weightKg: 40, reps: null, durationSec: 60, done: true },
+          ],
+        },
+        {
+          id: 'ex-bw-hold',
+          exerciseId: 'weighted-plank',
+          nameSnapshot: 'Weighted Plank',
+          bodyweightModeSnapshot: 'bodyweight',
+          bodyweightLoadPctSnapshot: 0.65,
+          sets: [
+            { id: 'bwh-1', phase: 'work', type: 'normal', weightKg: 10, reps: null, durationSec: 60, done: true },
+          ],
+        },
+        {
+          id: 'ex-uni-empty',
+          exerciseId: 'uni-row',
+          nameSnapshot: 'Single-Arm Row',
+          sets: [
+            {
+              id: 'ue-1',
+              phase: 'work',
+              type: 'normal',
+              done: true,
+              sides: {
+                L: { weightKg: null, reps: null, done: false },
+                R: { weightKg: null, reps: null, done: false },
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const rows = buildExercisePreviewRows(session, catalogById, 'kg');
+    expect(rows[0].bestSetLabel).toBe('20 kg ea × 10');
+    expect(rows[1].bestSetLabel).toBe('25 kg ea × 45s');
+    expect(rows[2].bestSetLabel).toBe('40 kg × 60s');
+    expect(rows[3].bestSetLabel).toBe('+10 kg (~62 kg) × 60s');
+    expect(rows[4].bestSetLabel).toBe('—');
+  });
 });
 
 describe('buildRoutineFromSession', () => {
@@ -360,8 +458,56 @@ describe('buildRoutineFromSession', () => {
     const slot1 = routine.slots[1];
     expect(slot1.exerciseId).toBe('hammer-curl');
     expect(slot1.sets).toBe(2);
+    expect(slot1.targetWeightKg).toBe(16);
     expect(slot1.setTargets).toHaveLength(2);
-    expect(slot1.setTargets?.[0].type).toBe('normal');
-    expect(slot1.setTargets?.[1].type).toBe('failure');
+    expect(slot1.setTargets?.[0]).toMatchObject({ type: 'normal', targetWeightKg: null });
+    expect(slot1.setTargets?.[1]).toMatchObject({ type: 'failure', targetWeightKg: 16 });
+  });
+
+  it('nulls swapped-out unilateral weights and guarantees at least 1 working setTarget for warmup-only exercises', () => {
+    const session = makeSession({
+      id: 'w-swap-warmup',
+      name: 'Swap & Warmup Guard',
+      exercises: [
+        {
+          id: 'ex-swap-a',
+          exerciseId: 'barbell-row',
+          nameSnapshot: 'Barbell Row',
+          sets: [{ id: 'sw-1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+        },
+        {
+          id: 'ex-swap-b',
+          exerciseId: 'cable-row',
+          nameSnapshot: 'Cable Row',
+          swappedFrom: 'barbell-row',
+          sets: [{ id: 'sw-2', phase: 'work', type: 'normal', weightKg: null, reps: 10, done: false }],
+        },
+        {
+          id: 'ex-warmup-only',
+          exerciseId: 'bench',
+          nameSnapshot: 'Bench Press',
+          sets: [
+            { id: 'wu-1', phase: 'warmup', type: 'normal', weightKg: 40, reps: 10, done: true },
+          ],
+        },
+      ],
+    });
+
+    const routine = buildRoutineFromSession(session, { order: 0, defaultRestSec: 90, now: 555 });
+    expect(routine.slots).toHaveLength(2);
+
+    // Swapped slot must never inherit barbell-row's 80 kg
+    expect(routine.slots[0].exerciseId).toBe('cable-row');
+    expect(routine.slots[0].targetWeightKg).toBeNull();
+    expect(routine.slots[0].setTargets?.every((t) => t.targetWeightKg === null)).toBe(true);
+
+    // Warmup-only slot must have sets: 1 AND a working target in setTargets
+    const warmupSlot = routine.slots[1];
+    expect(warmupSlot.warmupSets).toBe(1);
+    expect(warmupSlot.sets).toBe(1);
+    expect(warmupSlot.setTargets).toEqual([
+      { phase: 'warmup', type: 'normal', targetWeightKg: 40, repsMin: 10, repsMax: 10, targetDurationSec: null },
+      { phase: 'work', type: 'normal', targetWeightKg: null, repsMin: 8, repsMax: 12, targetDurationSec: null },
+    ]);
   });
 });

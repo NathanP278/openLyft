@@ -115,13 +115,18 @@ export default function SessionsPage() {
     return map;
   }, [allWorkouts, catalogById]);
 
+  const effectiveRoutineId =
+    selectedRoutineId === 'all' || allRoutines.some((r) => r.id === selectedRoutineId)
+      ? selectedRoutineId
+      : 'all';
+
   const filteredSessions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allWorkouts.filter((s) => {
       if (prsOnly && (prMaps.get(s.id)?.count ?? 0) <= 0) {
         return false;
       }
-      if (selectedRoutineId !== 'all' && s.routineId !== selectedRoutineId) {
+      if (effectiveRoutineId !== 'all' && s.routineId !== effectiveRoutineId) {
         return false;
       }
       if (selectedMuscle !== 'all') {
@@ -149,7 +154,7 @@ export default function SessionsPage() {
     searchQuery,
     prsOnly,
     selectedMuscle,
-    selectedRoutineId,
+    effectiveRoutineId,
     prMaps,
     distributionBySessionId,
   ]);
@@ -290,31 +295,33 @@ export default function SessionsPage() {
       </header>
 
       {/* Filter Bar */}
-      <SessionFiltersBar
-        searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          setVisibleCount(PAGE_SIZE);
-        }}
-        prsOnly={prsOnly}
-        onPrsOnlyChange={(next) => {
-          setPrsOnly(next);
-          setVisibleCount(PAGE_SIZE);
-        }}
-        selectedMuscle={selectedMuscle}
-        onMuscleChange={(muscle) => {
-          setSelectedMuscle(muscle);
-          setVisibleCount(PAGE_SIZE);
-        }}
-        selectedRoutineId={selectedRoutineId}
-        onRoutineChange={(routineId) => {
-          setSelectedRoutineId(routineId);
-          setVisibleCount(PAGE_SIZE);
-        }}
-        routines={routineFilterOptions}
-        totalCount={allWorkouts.length}
-        filteredCount={filteredSessions.length}
-      />
+      {allWorkouts.length > 0 ? (
+        <SessionFiltersBar
+          searchQuery={searchQuery}
+          onSearchChange={(q) => {
+            setSearchQuery(q);
+            setVisibleCount(PAGE_SIZE);
+          }}
+          prsOnly={prsOnly}
+          onPrsOnlyChange={(next) => {
+            setPrsOnly(next);
+            setVisibleCount(PAGE_SIZE);
+          }}
+          selectedMuscle={selectedMuscle}
+          onMuscleChange={(muscle) => {
+            setSelectedMuscle(muscle);
+            setVisibleCount(PAGE_SIZE);
+          }}
+          selectedRoutineId={effectiveRoutineId}
+          onRoutineChange={(routineId) => {
+            setSelectedRoutineId(routineId);
+            setVisibleCount(PAGE_SIZE);
+          }}
+          routines={routineFilterOptions}
+          totalCount={allWorkouts.length}
+          filteredCount={filteredSessions.length}
+        />
+      ) : null}
 
       {/* Feed List or Empty States */}
       {allWorkouts.length === 0 ? (

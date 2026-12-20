@@ -345,7 +345,9 @@ export function WorkoutDetailSheet({
               </div>
               <div className="p-3 text-center">
                 <p className="text-[11px] text-muted-foreground">PRs</p>
-                <p className="text-sm font-bold text-amber">{prCount}</p>
+                <p className={`text-sm font-bold ${prCount > 0 ? 'text-amber' : 'text-foreground'}`}>
+                  {prCount}
+                </p>
               </div>
             </div>
 
@@ -476,6 +478,7 @@ export function WorkoutDetailSheet({
                             if (s.phase !== 'warmup') workIdx += 1;
                             const badge = formatSetBadge(s, workIdx);
                             const pr = prBySetId.get(s.id);
+                            const isSkippedBilateral = !s.sides && !s.done;
                             const readout = formatSetReadout(
                               s,
                               ex,
@@ -492,7 +495,9 @@ export function WorkoutDetailSheet({
                             return (
                               <tr
                                 key={s.id}
-                                className="odd:bg-transparent even:bg-surface-sub/45"
+                                className={`odd:bg-transparent even:bg-surface-sub/45${
+                                  isSkippedBilateral ? ' opacity-60' : ''
+                                }`}
                               >
                                 <td className={`px-3 py-2 align-top font-bold ${badge.tone}`}>
                                   {badge.text}
@@ -503,6 +508,11 @@ export function WorkoutDetailSheet({
                                     {effortText ? (
                                       <span className="text-[11px] text-muted-foreground font-medium">
                                         {effortText}
+                                      </span>
+                                    ) : null}
+                                    {isSkippedBilateral ? (
+                                      <span className="inline-flex items-center rounded-full bg-surface-sub border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                        Skipped
                                       </span>
                                     ) : null}
                                   </div>

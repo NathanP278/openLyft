@@ -100,8 +100,17 @@ export function StreakFlameBadge({ weeks, theme }: StreakFlameBadgeProps) {
       <span
         aria-hidden="true"
         className={`text-lg font-bold tracking-tight -mt-1 ${
-          isLight ? 'text-[#09090B]' : 'text-[#FAFAFA]'
+          isLight
+            ? 'text-[#09090B]'
+            : isTransparent
+              ? 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]'
+              : 'text-[#FAFAFA]'
         }`}
+        style={
+          isTransparent
+            ? { textShadow: '0 1px 3px rgba(0,0,0,0.85), 0 0 2px rgba(9,9,11,0.9)' }
+            : undefined
+        }
       >
         {labelText}
       </span>

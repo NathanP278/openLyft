@@ -2,6 +2,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
+import { createDefaultUserSettings } from '@/lib/settings/modules';
 import SessionsPage from '@/app/sessions/page';
 import HomePage from '@/app/page';
 import type { CatalogExercise } from '@/types/exercise';
@@ -85,10 +86,23 @@ const MOCK_CATALOG: CatalogExercise[] = [
     secondaryMuscles: ['obliques'],
     equipment: 'bodyweight',
   },
+  {
+    id: 'single-arm-db-row',
+    name: 'Single-Arm DB Row',
+    aliases: [],
+    artSlug: 'single-arm-db-row',
+    instructions: [],
+    primaryMuscle: 'lats',
+    secondaryMuscles: ['biceps'],
+    equipment: 'dumbbell',
+    eachSideDefault: true,
+  },
 ];
 
+let mockLoadCatalogImpl: () => Promise<CatalogExercise[]> = () => Promise.resolve(MOCK_CATALOG);
+
 vi.mock('@/lib/exercises/catalog-client', () => ({
-  loadExerciseCatalog: () => Promise.resolve(MOCK_CATALOG),
+  loadExerciseCatalog: () => mockLoadCatalogImpl(),
   peekExerciseArt: () => null,
   loadExerciseArt: () => Promise.resolve(null),
 }));
@@ -107,6 +121,7 @@ function makeSession(overrides: Partial<WorkoutSession> & Pick<WorkoutSession, '
 describe('SessionsPage feed & Dashboard cleanup', () => {
   beforeEach(async () => {
     mockPush.mockReset();
+    mockLoadCatalogImpl = () => Promise.resolve(MOCK_CATALOG);
     await Promise.all([
       db.workouts.clear(),
       db.routines.clear(),
@@ -394,8 +409,14 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
       within(card).queryByTestId('body-map') ?? within(card).queryByTestId('body-map-loading');
     expect(bodyMapEl?.className).toContain('h-24!');
 
-    // Tap card body -> opens WorkoutDetailSheet in place
-    fireEvent.click(within(card).getByRole('button', { name: /View Upper Power details/i }));
+    // Tap card body -> opens WorkoutDetailSheet in place (stretched-link button has full-body focus-visible ring)
+    const cardBtn = within(card).getByRole('button', { name: /View Upper Power details/i });
+    expect(cardBtn.className).toContain('focus-visible:outline-none');
+    expect(cardBtn.className).toContain('focus-visible:after:ring-2');
+    expect(cardBtn.className).toContain('focus-visible:after:ring-inset');
+    expect(cardBtn.className).toContain('focus-visible:after:ring-ring');
+    expect(cardBtn.className).toContain('after:rounded-t-xl');
+    fireEvent.click(cardBtn);
     const detailDialog = await screen.findByRole('dialog', { name: /Workout details: Upper Power/i });
     expect(detailDialog).toBeInTheDocument();
 
@@ -513,5 +534,143 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     expect(screen.queryByText('Recent Sessions')).not.toBeInTheDocument();
     const viewSessionsLink = screen.getByRole('link', { name: /View Sessions/i });
     expect(viewSessionsLink).toHaveAttribute('href', '/sessions');
+  });
+
+  it('hides SessionFiltersBar when no workouts exist and resets dangling routine filter when routine is deleted', async () => {
+    const { unmount } = render(<SessionsPage />);
+    await waitFor(() => {
+      expect(screen.getByText('No workouts logged yet')).toBeInTheDocument();
+    });
+    expect(screen.queryByLabelText('Search sessions')).not.toBeInTheDocument();
+    unmount();
+
+    await db.routines.put({
+      id: 'rtn-temp',
+      name: 'Temp Split',
+      folderId: null,
+      order: 0,
+      slots: [],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const s1 = makeSession({
+      id: 'w-r1',
+      name: 'Temp Split',
+      routineId: 'rtn-temp',
+      date: '2026-12-18',
+      startedAt: Date.UTC(2026, 11, 18, 10, 0),
+      finishedAt: Date.UTC(2026, 11, 18, 10, 45),
+    });
+    const s2 = makeSession({
+      id: 'w-r2',
+      name: 'Freestyle Session',
+      routineId: null,
+      date: '2026-12-19',
+      startedAt: Date.UTC(2026, 11, 19, 10, 0),
+      finishedAt: Date.UTC(2026, 11, 19, 10, 45),
+    });
+    await db.workouts.bulkPut([s1, s2]);
+
+    render(<SessionsPage />);
+    await waitFor(() => {
+      expect(screen.getAllByTestId('session-feed-card')).toHaveLength(2);
+    });
+
+    const routineSelect = screen.getByLabelText('Filter by routine');
+    fireEvent.change(routineSelect, { target: { value: 'rtn-temp' } });
+    await waitFor(() => {
+      expect(screen.getAllByTestId('session-feed-card')).toHaveLength(1);
+    });
+
+    // Delete the filtered routine -> effectiveRoutineId falls back to 'all' and both sessions appear
+    await db.routines.delete('rtn-temp');
+    await waitFor(() => {
+      expect(screen.getAllByTestId('session-feed-card')).toHaveLength(2);
+    });
+  });
+
+  it('awaits exercise catalog on fast first tap of Start Routine (enabling eachSideDefault) and computes uncapped Weekly Streak beyond 60 workouts', async () => {
+    const today = new Date();
+    const toIso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    // Create 65 weekly workouts (1 per week going back 64 weeks) -> streak must be 65 (not capped at 60)
+    const manySessions: WorkoutSession[] = [];
+    for (let w = 0; w < 65; w++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - w * 7);
+      const ts = d.getTime();
+      manySessions.push(
+        makeSession({
+          id: `w-streak-${w}`,
+          name: `Week ${w}`,
+          date: toIso(d),
+          startedAt: ts,
+          finishedAt: ts + 1800_000,
+        }),
+      );
+    }
+    await db.workouts.bulkPut(manySessions);
+
+    const routineId = 'rtn-uni';
+    await db.routines.put({
+      id: routineId,
+      name: 'Unilateral Pull',
+      folderId: null,
+      order: 0,
+      slots: [
+        {
+          id: 'slot-uni',
+          exerciseId: 'single-arm-db-row',
+          nameSnapshot: 'Single-Arm DB Row',
+          sets: 2,
+          warmupSets: 0,
+          repsMin: 8,
+          repsMax: 12,
+          restSec: 90,
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await db.userSettings.put({
+      ...createDefaultUserSettings(1),
+      scheduleMode: 'rotation',
+      rotationIds: [routineId],
+      rotationIndex: 0,
+      modules: { ...createDefaultUserSettings(1).modules, recovery: false },
+    });
+
+    // Delay initial catalog mount so catalog state is still empty on first tap
+    const deferredMount: { resolve: ((items: CatalogExercise[]) => void) | null } = { resolve: null };
+    let callCount = 0;
+    mockLoadCatalogImpl = () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Promise<CatalogExercise[]>((resolve) => {
+          deferredMount.resolve = resolve;
+        });
+      }
+      return Promise.resolve(MOCK_CATALOG);
+    };
+
+    render(<HomePage />);
+
+    // Uncapped streak > 60 weeks renders 65 weeks and Best 65w
+    await waitFor(() => {
+      expect(screen.getByText('Best 65w')).toBeInTheDocument();
+    });
+
+    // Click Start Routine while mount catalog promise is still unresolved
+    const startBtn = await screen.findByRole('button', { name: /Start Unilateral Pull/i });
+    fireEvent.click(startBtn);
+
+    await waitFor(async () => {
+      const draft = await db.activeWorkout.get('current');
+      expect(draft).toBeDefined();
+      expect(draft!.exercises[0].sets[0].sides).toBeDefined();
+    });
+    expect(mockPush).toHaveBeenCalledWith('/workout');
+
+    deferredMount.resolve?.(MOCK_CATALOG);
   });
 });

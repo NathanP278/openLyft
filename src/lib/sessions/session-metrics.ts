@@ -204,9 +204,8 @@ function formatBestSetLabel(
   if (set.sides) {
     const fmtSide = (side: NonNullable<WorkoutSet['sides']>['L']): string => {
       if (!side.done) return '—';
-      if ((side.durationSec ?? 0) > 0 && (side.reps ?? 0) <= 0) {
-        return `${Math.round(side.durationSec ?? 0)}s`;
-      }
+      const r = Math.max(0, side.reps ?? 0);
+      const d = Math.max(0, side.durationSec ?? 0);
       if (isBw && bwMode) {
         const label = formatBodyweightSetLabel({
           externalWeightKg: side.weightKg ?? null,
@@ -215,25 +214,29 @@ function formatBestSetLabel(
           hasBodyweightSnapshot: Boolean(sessionBodyweightKg && sessionBodyweightKg > 0),
           unit,
         });
-        return (side.reps ?? 0) > 0 ? `${label} × ${side.reps}` : label;
+        if (r > 0) return `${label} × ${r}`;
+        if (d > 0) return `${label} × ${Math.round(d)}s`;
+        return label;
       }
       const w = side.weightKg ?? 0;
-      const r = side.reps ?? 0;
+      if (d > 0 && r <= 0) {
+        return w > 0 ? `${formatWeight(w, unit)} × ${Math.round(d)}s` : `${Math.round(d)}s`;
+      }
       if (w > 0 && r > 0) return `${formatWeight(w, unit)} × ${r}`;
-      if (r > 0) return isWeightedEquipment(equipment) ? `${r} reps` : `BW × ${r}`;
+      if (r > 0) {
+        return isWeightedEquipment(equipment) ? `${r} ${r === 1 ? 'rep' : 'reps'}` : `BW × ${r}`;
+      }
       if (w > 0) return formatWeight(w, unit);
       return '—';
     };
     const lStr = fmtSide(set.sides.L);
     const rStr = fmtSide(set.sides.R);
+    if (lStr === '—' && rStr === '—') return '—';
     return lStr === rStr ? `${lStr} / side` : `L ${lStr} · R ${rStr}`;
   }
 
   const dur = getSetDurationSec(set);
   const reps = getSetReps(set);
-  if (dur > 0 && reps <= 0) {
-    return `${Math.round(dur)}s`;
-  }
 
   if (isBw && bwMode) {
     const label = formatBodyweightSetLabel({
@@ -243,13 +246,19 @@ function formatBestSetLabel(
       hasBodyweightSnapshot: Boolean(sessionBodyweightKg && sessionBodyweightKg > 0),
       unit,
     });
-    return reps > 0 ? `${label} × ${reps}` : label;
+    if (reps > 0) return `${label} × ${reps}`;
+    if (dur > 0) return `${label} × ${Math.round(dur)}s`;
+    return label;
   }
 
   const rawW = set.weightKg ?? 0;
-  const displayW = ex.dbLoadSnapshot === 'each' ? rawW * 2 : rawW;
-  if (displayW > 0 && reps > 0) {
-    return `${formatWeight(displayW, unit)} × ${reps}`;
+  const isEach = ex.dbLoadSnapshot === 'each';
+  const loadLabel = rawW > 0 ? `${formatWeight(rawW, unit)}${isEach ? ' ea' : ''}` : null;
+  if (loadLabel && reps > 0) {
+    return `${loadLabel} × ${reps}`;
+  }
+  if (loadLabel && dur > 0) {
+    return `${loadLabel} × ${Math.round(dur)}s`;
   }
   if (reps > 0) {
     return isWeightedEquipment(equipment)
@@ -258,6 +267,9 @@ function formatBestSetLabel(
   }
   if (dur > 0) {
     return `${Math.round(dur)}s`;
+  }
+  if (loadLabel) {
+    return loadLabel;
   }
   return 'Done';
 }
@@ -361,6 +373,21 @@ function toRoutineSetTarget(s: WorkoutSet): RoutineSetTarget {
   };
 }
 
+function stripSetWeight(s: WorkoutSet): WorkoutSet {
+  return {
+    ...s,
+    weightKg: null,
+    ...(s.sides
+      ? {
+          sides: {
+            L: { ...s.sides.L, weightKg: null },
+            R: { ...s.sides.R, weightKg: null },
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Builds a reusable `Routine` from a completed `WorkoutSession`, coalescing mid-workout
  * swap splits and preserving every set's `phase` and `type` in `slot.setTargets`.
@@ -379,20 +406,21 @@ export function buildRoutineFromSession(
   }> = [];
 
   for (let i = 0; i < session.exercises.length; i++) {
-    const cur = session.exercises[i];
-    const next = session.exercises[i + 1];
-    if (next && next.swappedFrom === cur.exerciseId) {
-      coalesced.push({
-        ex: next,
-        combinedSets: [...cur.sets, ...next.sets],
-      });
+    let activeEx = session.exercises[i];
+    const combinedSets: WorkoutSet[] = [];
+    while (
+      i + 1 < session.exercises.length &&
+      session.exercises[i + 1].swappedFrom === activeEx.exerciseId
+    ) {
+      combinedSets.push(...activeEx.sets.map(stripSetWeight));
       i += 1;
-    } else {
-      coalesced.push({
-        ex: cur,
-        combinedSets: cur.sets,
-      });
+      activeEx = session.exercises[i];
     }
+    combinedSets.push(...activeEx.sets);
+    coalesced.push({
+      ex: activeEx,
+      combinedSets,
+    });
   }
 
   return {
@@ -402,10 +430,21 @@ export function buildRoutineFromSession(
     order,
     note: session.note ?? null,
     slots: coalesced.map(({ ex, combinedSets }) => {
-      const setTargets = combinedSets.map(toRoutineSetTarget);
-      const warmupTargets = setTargets.filter((t) => t.phase === 'warmup');
-      const workTargets = setTargets.filter((t) => t.phase !== 'warmup');
+      const rawTargets = combinedSets.map(toRoutineSetTarget);
+      const warmupTargets = rawTargets.filter((t) => t.phase === 'warmup');
+      const rawWorkTargets = rawTargets.filter((t) => t.phase !== 'warmup');
+      const defaultWorkTarget: RoutineSetTarget = {
+        phase: 'work',
+        type: 'normal',
+        targetWeightKg: null,
+        repsMin: 8,
+        repsMax: 12,
+        targetDurationSec: null,
+      };
+      const workTargets = rawWorkTargets.length > 0 ? rawWorkTargets : [defaultWorkTarget];
+      const setTargets = rawWorkTargets.length > 0 ? rawTargets : [...rawTargets, defaultWorkTarget];
       const firstWork = workTargets[0];
+      const firstWeightedWork = workTargets.find((t) => t.targetWeightKg != null);
       const workList = combinedSets.filter((s) => s.phase !== 'warmup');
       const firstRest = workList.find((s) => s.restSecOverride != null)?.restSecOverride;
       const isHold = Boolean(
@@ -413,7 +452,7 @@ export function buildRoutineFromSession(
           firstWork.targetDurationSec > 0 &&
           firstWork.repsMin == null,
       );
-      const workReps = workTargets
+      const workReps = rawWorkTargets
         .map((t) => t.repsMin)
         .filter((v): v is number => typeof v === 'number' && v > 0);
 
@@ -425,7 +464,7 @@ export function buildRoutineFromSession(
         warmupSets: warmupTargets.length,
         repsMin: isHold ? null : (workReps.length > 0 ? Math.min(...workReps) : 8),
         repsMax: isHold ? null : (workReps.length > 0 ? Math.max(...workReps) : 12),
-        targetWeightKg: firstWork?.targetWeightKg ?? null,
+        targetWeightKg: firstWeightedWork?.targetWeightKg ?? null,
         targetDurationSec: isHold ? (firstWork?.targetDurationSec ?? null) : null,
         restSec: firstRest ?? defaultRestSec,
         supersetGroupId: ex.supersetGroupId ?? null,

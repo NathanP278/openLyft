@@ -135,7 +135,7 @@ export function SessionFeedCard({
                   triggerHaptic(6);
                   onSelect(session);
                 }}
-                className="block max-w-full text-left focus-visible:outline-2 focus-visible:outline-ring rounded after:content-[''] after:absolute after:inset-0 cursor-pointer"
+                className="block max-w-full text-left focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring after:content-[''] after:absolute after:inset-0 after:rounded-t-xl cursor-pointer"
               >
                 <span className="block truncate">{session.name}</span>
               </button>

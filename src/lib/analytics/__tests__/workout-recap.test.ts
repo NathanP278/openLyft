@@ -519,9 +519,138 @@ describe('buildWorkoutRecap', () => {
     expect(historicalMid.streak.activeWeeklyStreak).toBe(2);
     expect(historicalMid.streak.thisWeekDays).toBe(1);
 
-    // Live (non-historical) call retains total workout count and reference-date streak
+    // Live (non-historical) call still computes workoutNumber chronologically (so reopening #1 shows #1),
+    // while streak remains anchored to the live reference date
     const liveOld = buildWorkoutRecap(olderSession, all, [], catalogMap, 4, 'kg', '2026-12-14');
-    expect(liveOld.workoutNumber).toBe(4);
+    expect(liveOld.workoutNumber).toBe(1);
     expect(liveOld.streak.activeWeeklyStreak).toBe(3);
+  });
+
+  it('formats dbLoadSnapshot=each with ea suffix, preserves weighted timed hold loads, isolates same-day historical last7Days, and computes unilateral volume as L+R', () => {
+    const sameTs = 1_765_700_000_000;
+    // Same-day morning session (s1) + later afternoon session (s2)
+    const amSession: WorkoutSession = {
+      ...makeSession('wrk-am-hist', '2026-12-14', sameTs - 10_000, [
+        {
+          id: 'ham-1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [{ id: 'sham-1', phase: 'work', type: 'normal', weightKg: 80, reps: 8, done: true }],
+        },
+      ]),
+    };
+    const pmSession: WorkoutSession = {
+      ...makeSession('wrk-pm-hist', '2026-12-14', sameTs, [
+        {
+          id: 'hpm-1',
+          exerciseId: 'barbell-bench-press',
+          nameSnapshot: 'Barbell Bench Press',
+          sets: [
+            { id: 'shpm-1', phase: 'work', type: 'normal', weightKg: 82.5, reps: 8, done: true },
+            { id: 'shpm-2', phase: 'work', type: 'normal', weightKg: 82.5, reps: 8, done: true },
+          ],
+        },
+      ]),
+    };
+
+    const histAm = buildWorkoutRecap(amSession, [amSession, pmSession], [], catalogMap, 4, 'kg', {
+      historical: true,
+    });
+    expect(histAm.workoutNumber).toBe(1);
+    // Same-day later PM session (2 chest sets) must NOT leak into AM session's historical 7-day map
+    expect(histAm.last7Days.muscleSets.chest).toBe(1);
+
+    // Dumbbell 'each' display parity + weighted timed holds + unilateral L+R volume PR
+    const prior = makeSession('wrk-par-1', '2026-12-10', sameTs - 500_000, [
+      {
+        id: 'p-db',
+        exerciseId: 'db-incline',
+        nameSnapshot: 'Incline DB Press',
+        dbLoadSnapshot: 'each',
+        sets: [{ id: 'pdb-1', phase: 'work', type: 'normal', weightKg: 17.5, reps: 10, done: true }],
+      },
+      {
+        id: 'p-uni',
+        exerciseId: 'uni-row',
+        nameSnapshot: 'Single-Arm DB Row',
+        sets: [
+          {
+            id: 'puni-1',
+            phase: 'work',
+            type: 'normal',
+            done: true,
+            sides: {
+              L: { weightKg: 20, reps: 10, done: true },
+              R: { weightKg: 20, reps: 10, done: true },
+            },
+          },
+        ],
+      },
+    ]);
+
+    const current: WorkoutSession = {
+      ...makeSession('wrk-par-2', '2026-12-14', sameTs + 10_000, [
+        {
+          id: 'c-db',
+          exerciseId: 'db-incline',
+          nameSnapshot: 'Incline DB Press',
+          dbLoadSnapshot: 'each',
+          sets: [{ id: 'cdb-1', phase: 'work', type: 'normal', weightKg: 20, reps: 10, done: true }],
+        },
+        {
+          id: 'c-carry',
+          exerciseId: 'db-carry',
+          nameSnapshot: 'Farmers Carry',
+          dbLoadSnapshot: 'each',
+          sets: [{ id: 'cc-1', phase: 'work', type: 'normal', weightKg: 25, reps: null, durationSec: 45, done: true }],
+        },
+        {
+          id: 'c-hold',
+          exerciseId: 'plate-hold',
+          nameSnapshot: 'Plate Hold',
+          sets: [{ id: 'ch-1', phase: 'work', type: 'normal', weightKg: 40, reps: null, durationSec: 60, done: true }],
+        },
+        {
+          id: 'c-bwhold',
+          exerciseId: 'weighted-plank',
+          nameSnapshot: 'Weighted Plank',
+          bodyweightModeSnapshot: 'bodyweight',
+          bodyweightLoadPctSnapshot: 0.65,
+          sets: [{ id: 'cbw-1', phase: 'work', type: 'normal', weightKg: 10, reps: null, durationSec: 60, done: true }],
+        },
+        {
+          id: 'c-uni',
+          exerciseId: 'uni-row',
+          nameSnapshot: 'Single-Arm DB Row',
+          sets: [
+            {
+              id: 'cuni-1',
+              phase: 'work',
+              type: 'normal',
+              done: true,
+              sides: {
+                // min(L, R) = 20 kg x 10 (same as prior), but L_vol + R_vol = 200 + 240 = 440 kg > 400 kg!
+                L: { weightKg: 20, reps: 10, done: true },
+                R: { weightKg: 20, reps: 12, done: true },
+              },
+            },
+          ],
+        },
+      ]),
+      bodyWeightKgSnapshot: 80,
+    };
+
+    const recap = buildWorkoutRecap(current, [prior, current], [], catalogMap, 4, 'kg', '2026-12-14');
+    expect(recap.exerciseHighlights[0].bestSetLabel).toBe('20 kg ea × 10');
+    expect(recap.exerciseHighlights[1].bestSetLabel).toBe('25 kg ea × 45s');
+    expect(recap.exerciseHighlights[2].bestSetLabel).toBe('40 kg × 60s');
+    expect(recap.exerciseHighlights[3].bestSetLabel).toBe('BW +10 kg × 60s');
+
+    // Unilateral L+R volume PR fires (+40 kg set vol) even when weaker side didn't change
+    const uniPr = recap.prs.find((p) => p.exerciseId === 'uni-row');
+    expect(uniPr).toMatchObject({
+      kind: 'volume',
+      deltaLabel: '+40 kg set vol',
+    });
   });
 });

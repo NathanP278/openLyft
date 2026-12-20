@@ -163,6 +163,17 @@ describe('ShareDeckShell, PeriodDotCalendar & StreakFlameBadge', () => {
           expect(el.style.textShadow).not.toBe('');
         });
 
+        const labelEls = screen.getAllByText(weeks === 1 ? 'week' : 'weeks');
+        expect(labelEls).toHaveLength(2);
+        labelEls.forEach((el) => {
+          if (theme === 'transparent') {
+            expect(el.className).toContain('drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]');
+            expect(el.style.textShadow).not.toBe('');
+          } else {
+            expect(el.className).not.toContain('drop-shadow');
+          }
+        });
+
         unmount();
       }
     }

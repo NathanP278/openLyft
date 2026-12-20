@@ -65,7 +65,7 @@ function StatsPageContent() {
   const setTab = (next: StatsTab) => setTabOverride({ forParam: requestedTab, tab: next });
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
-  const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [recapSession, setRecapSession] = useState<WorkoutSession | null>(null);
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [referenceNowMs] = useState<number>(() => Date.now());
@@ -116,6 +116,14 @@ function StatsPageContent() {
     return out;
   }, [effectiveSettings.dayOverrides]);
 
+  const selectedSession = useMemo(
+    () =>
+      selectedSessionId
+        ? ((sessions ?? []).find((s) => s.id === selectedSessionId) ?? null)
+        : null,
+    [selectedSessionId, sessions],
+  );
+
   const startWithGuard = async (label: string, run: () => Promise<void>) => {
     const existing = await db.activeWorkout.get('current');
     if (existing) {
@@ -126,7 +134,7 @@ function StatsPageContent() {
   };
 
   const handleEditSession = (session: WorkoutSession) => {
-    setSelectedSession(null);
+    setSelectedSessionId(null);
     void startWithGuard(`Edit ${session.name}`, async () => {
       await reopenFinishedWorkout(session.id);
       router.push('/workout');
@@ -134,7 +142,7 @@ function StatsPageContent() {
   };
 
   const handleRepeatSession = (session: WorkoutSession) => {
-    setSelectedSession(null);
+    setSelectedSessionId(null);
     void startWithGuard(`Repeat ${session.name}`, async () => {
       const base = copyWorkoutToDraft(session, {
         gymId: effectiveSettings.activeGymId,
@@ -154,7 +162,7 @@ function StatsPageContent() {
       defaultRestSec: effectiveSettings.defaultRestSec ?? 90,
     });
     await db.routines.put(routine);
-    setSelectedSession(null);
+    setSelectedSessionId(null);
     useUiStore.getState().showUndoToast(`Saved "${routine.name}" as a routine`, async () => {
       await db.routines.delete(routine.id);
     });
@@ -181,7 +189,8 @@ function StatsPageContent() {
   ]);
 
   const handleDeleteSession = async (session: WorkoutSession) => {
-    setSelectedSession(null);
+    setSelectedSessionId((prev) => (prev === session.id ? null : prev));
+    if (recapSession?.id === session.id) setRecapSession(null);
     await db.workouts.delete(session.id);
     await materializeTrainingDay(session.date);
     useUiStore.getState().showUndoToast(`Deleted "${session.name}"`, async () => {
@@ -314,7 +323,7 @@ function StatsPageContent() {
               restDays={restDays ?? []}
               scheduledRestDates={scheduledRestDates}
               referenceDateIso={todayIso}
-              onSelectSession={setSelectedSession}
+              onSelectSession={(s) => setSelectedSessionId(s.id)}
               onStartBacklogWorkout={handleStartBacklogWorkout}
               onToggleRestDay={(dateIso) => void handleToggleRestDay(dateIso)}
             />
@@ -333,16 +342,6 @@ function StatsPageContent() {
         </motion.div>
       </AnimatePresence>
 
-      <ExerciseDetailSheet
-        exerciseId={inspectExerciseId}
-        catalogById={catalogById}
-        sessions={sessions ?? []}
-        unit={effectiveSettings.weightUnit}
-        effortScale={effectiveSettings.effortScale ?? 'rir'}
-        bodyMapSex={effectiveSettings.bodyMapSex}
-        onClose={() => setInspectExerciseId(null)}
-      />
-
       <WorkoutDetailSheet
         session={selectedSession}
         allSessions={sessions ?? []}
@@ -353,15 +352,26 @@ function StatsPageContent() {
         onRepeat={handleRepeatSession}
         onSaveAsRoutine={(s) => void handleSaveSessionAsRoutine(s)}
         onShareRecap={(s) => {
-          setSelectedSession(null);
+          setSelectedSessionId(null);
           setRecapSession(s);
         }}
         onDelete={(s) => void handleDeleteSession(s)}
-        onInspectExercise={(id) => {
-          setSelectedSession(null);
-          setInspectExerciseId(id);
+        onInspectExercise={(id) => setInspectExerciseId(id)}
+        suspended={Boolean(inspectExerciseId)}
+        onClose={() => {
+          if (!inspectExerciseId) setSelectedSessionId(null);
         }}
-        onClose={() => setSelectedSession(null)}
+      />
+
+      <ExerciseDetailSheet
+        exerciseId={inspectExerciseId}
+        catalogById={catalogById}
+        sessions={sessions ?? []}
+        unit={effectiveSettings.weightUnit}
+        effortScale={effectiveSettings.effortScale ?? 'rir'}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        zIndexClass="z-[60]"
+        onClose={() => setInspectExerciseId(null)}
       />
 
       <WorkoutRecapSheet
