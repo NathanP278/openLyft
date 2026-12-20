@@ -4,6 +4,43 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-12-21
+
+Major workout-floor ergonomics and history release introducing a dedicated Hevy-style **Sessions** feed with 21-muscle granularity, automatic unilateral L/R tracking, an audible non-overtime editable rest timer, reliable unconditional set-type controls across active workouts and routines, compact drag/arrow exercise reordering, routine exercise replacement, and a dark-mode-safe post-workout streak flame badge.
+
+### Added
+
+- **Hevy-Style Sessions Feed (`src/app/sessions/page.tsx`, `src/components/sessions/`, `src/lib/sessions/session-metrics.ts`):**
+  - Added a dedicated `/sessions` feed page with reverse-chronological session preview cards displaying KPIs, vs. last-time volume delta pills, 21-muscle horizontal split bars paired with a compact `BodyMap`, clamped session notes, exercise preview rows with best-set & PR badges, and quick actions (`Repeat`, `Share Recap`, `Edit`, `Delete`).
+  - Added `SessionFiltersBar` with search (workout/exercise/note), `All` / `PRs Only` toggle, **21-muscle granular filter** (matching both primary and secondary worked muscles), and routine filtering with 20-card pagination.
+  - Added single-set Volume PR tracking (`isPrVolume`) in `computeExerciseHistory` and upgraded `WorkoutDetailSheet` with 21-muscle horizontal split bars (`Show N more` / `Show less`), exercise art & notes, zebra-striped `SET / WEIGHT & REPS` rows with inline `@ RPE` / `@ RIR`, `Weight` / `Volume` / `1RM` PR medals, violet `Superset` / `Jump Set` pills, and historical `Share Recap` parity across `/sessions` and `/stats`.
+- **Shared Workout & Routine Primitives (`src/components/workout/`):**
+  - Added `SetOptionsSheet` (all 6 set types — `Normal`, `Warmup (W)`, `Drop (D)`, `Failure (F)`, `Rest-Pause (RP)`, `Cluster (C)` — plus Duplicate, Move Up/Down, Delete Set) shared by active workouts and routine editing without any hidden Settings gating.
+  - Added `ExerciseReorderSheet` (`motion/react` `Reorder.Group` with `layoutScroll` + accessible Up/Down controls) shared by active workouts and routine editing, plus a **Replace Exercise** button on every routine slot handling rep ↔ hold conversions cleanly.
+  - Added `RestDurationPicker` (`Off`, `30s`–`5m` presets + custom minutes/seconds) wired to both `ExerciseCard`'s rest chip and the active `RestBar`.
+- **Automatic Unilateral Tracking (`src/lib/training/unilateral.ts`):**
+  - Single-side exercises (`eachSideDefault` or single-side name patterns) now automatically initialize with `L/R` sets across routines, freestyle adds, muscle-picker workouts, and mid-workout swaps, alongside an on-card `L/R` toggle that preserves already-completed sets and remembers per-exercise overrides.
+
+### Changed
+
+- **Navigation & Streamlined Dashboard (`src/components/shell/`, `src/app/page.tsx`):**
+  - Removed `Recent Sessions` from the Dashboard and rebalanced the Home bento layout with a `"View Sessions"` link; removed the 60-session cap on Dashboard Weekly Streak calculation.
+  - Updated mobile bottom navigation to `Home · Sessions · [+] · Routines · Stats`, added a 1-tap `Exercises` button beside `Settings` in the mobile top header, and added `Sessions` to the desktop sidebar, `ROUTE_ORDER`, and Command Palette.
+- **Audible, Non-Overtime Rest Timer & Safari Audio Hardening (`src/lib/pwa/timer-store.ts`, `src/lib/pwa/sound.ts`, `src/components/workout/rest-bar.tsx`, `src/components/shell/app-shell.tsx`):**
+  - Switched default rest chimes to bypass silent mode using `'transient'` audio session (ducking Spotify/Apple Music without pausing), recovered Safari `'interrupted'` `AudioContext` states with gesture-time silent-buffer unlock, removed the 2.5s late-chime cutoff, and added off-`/workout` background timer expiry chimes in `AppShell`.
+  - Eliminated `+overtime` display across `RestBar`, `PocketLock`, `LiveSessionPill`, and `DesktopTopBar`; timers now display `"Rest complete · 0:00"` and auto-clear cleanly, with accurate `holdEndsAt` / `Hold` label persistence when adjusting hold timers.
+- **Routine Per-Set Types & Divergence Integrity (`src/types/workout.ts`, `src/lib/db/backup.ts`, `src/lib/routines/divergence.ts`):**
+  - Added additive, backward-compatible `RoutineSetTarget.type?: SetType` across routines, backups, `startWorkoutFromRoutine`, `buildRoutineFromSession`, and `buildUpdatedRoutineFromDraft` (preserving per-set types and coalesced swap set counts when updating a routine post-workout).
+- **Unified Dumbbell `ea`, Timed Hold & Recap Parity (`src/lib/analytics/workout-recap.ts`, `src/lib/sessions/session-metrics.ts`):**
+  - Unified `dbLoadSnapshot === 'each'` display (`20 kg ea × 10`), weighted timed-hold display, unilateral `L + R` set volume PR calculations, and chronological historical `Share Recap` anchoring.
+
+### Fixed
+
+- **Post-Workout Weekly Streak Fire Badge (`src/components/share/streak-flame-badge.tsx`, `src/components/workout/workout-recap-sheet.tsx`, `src/lib/analytics/share-cards.ts`):**
+  - Rebuilt `StreakFlameBadge` without CSS `drop-shadow` inside the `ShareDeckShell` scroll-snap layer, using unique `useId()` SVG `<linearGradient>` fills, explicit dimensions, high-contrast HTML numeric overlay across `dark`/`light`/`transparent` themes, and explicit per-theme milestone progress bar tracks.
+- **Active Workout Mobile Hitboxes & Stacked Dialog Accessibility (`src/components/workout/set-row.tsx`, `src/components/workout/workout-detail-sheet.tsx`, `src/app/sessions/page.tsx`, `src/app/stats/page.tsx`):**
+  - Fixed mobile set-row `.touch-target::after` overlap by widening the SET column and mounting `SetOptionsSheet` via portal; fixed stacked `ExerciseDetailSheet` over `WorkoutDetailSheet` focus-trap and `Escape` handling on both `/sessions` and `/stats`.
+
 ## [0.6.5] — 2026-12-15
 
 Comprehensive codebase-wide performance overhaul delivering **8.35× faster pure-compute throughput** (with individual hot paths up to **119.4× faster**), verified with deterministic Fast Anything v3 profiling, per-call replay, fuzzing, and 95%-CI benchmarks, alongside zero-rerender workout clock isolation and batched IndexedDB materialization.
