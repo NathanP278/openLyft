@@ -287,9 +287,9 @@ describe('bodyweight logging UI, Adjust %, inline BW log & Detail views (Track 4
       />,
     );
 
-    expect(screen.getByText('BW (~51.2 kg)')).toBeInTheDocument();
-    expect(screen.getByText('+10 kg (~86 kg)')).toBeInTheDocument();
-    expect(screen.getByText('-20 kg (~56 kg)')).toBeInTheDocument();
+    expect(screen.getByText(/BW \(~51\.2 kg\) × 12 reps/)).toBeInTheDocument();
+    expect(screen.getByText(/\+10 kg \(~86 kg\) × 8 reps/)).toBeInTheDocument();
+    expect(screen.getByText(/-20 kg \(~56 kg\) × 8 reps/)).toBeInTheDocument();
     unmount();
 
     await db.workouts.put(session);

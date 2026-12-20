@@ -83,8 +83,11 @@ export interface ExerciseSessionSetEntry {
   tempo?: string | null;
   note?: string | null;
   isPrWeight: boolean;
+  isPrVolume: boolean;
   isPrE1rm: boolean;
 }
+
+export type ExerciseHistorySet = ExerciseSessionSetEntry;
 
 export interface ExerciseSessionLogEntry {
   workoutId: string;
@@ -508,6 +511,7 @@ export function computeExerciseHistory(
   const chronologicalEntries: ExerciseSessionLogEntry[] = [];
 
   let priorBestWeight: number | null = null;
+  let priorBestVolume: number | null = null;
   let priorBestE1rm: number | null = null;
 
   for (let si = 0; si < slices.length; si++) {
@@ -530,6 +534,7 @@ export function computeExerciseHistory(
 
     const sets: ExerciseSessionSetEntry[] = [];
     let peakWeightCandidate: { setIndex: number; weightKg: number; reps: number } | null = null;
+    let peakVolumeCandidate: { setIndex: number; volumeKg: number; reps: number } | null = null;
     let peakE1rmCandidate: { setIndex: number; e1rm: number; reps: number } | null = null;
 
     for (let ei = 0; ei < matching.length; ei++) {
@@ -609,6 +614,7 @@ export function computeExerciseHistory(
           tempo: s.tempo ?? null,
           note: s.note ?? null,
           isPrWeight: false,
+          isPrVolume: false,
           isPrE1rm: false,
         });
 
@@ -647,6 +653,30 @@ export function computeExerciseHistory(
             peakWeightCandidate = { setIndex, weightKg: roundedWeight, reps: eff.reps };
           }
 
+          const setVol = s.sides
+            ? round2(
+                (s.sides.L.done
+                  ? (bwOpts
+                      ? computeEffectiveLoadKg(s.sides.L.weightKg, bwOpts)
+                      : Math.max(0, s.sides.L.weightKg ?? 0)) * Math.max(0, s.sides.L.reps ?? 0)
+                  : 0) +
+                  (s.sides.R.done
+                    ? (bwOpts
+                        ? computeEffectiveLoadKg(s.sides.R.weightKg, bwOpts)
+                        : Math.max(0, s.sides.R.weightKg ?? 0)) * Math.max(0, s.sides.R.reps ?? 0)
+                    : 0),
+              )
+            : round2(eff.weightKg * eff.reps);
+
+          if (
+            setVol > 0 &&
+            (!peakVolumeCandidate ||
+              setVol > peakVolumeCandidate.volumeKg ||
+              (setVol === peakVolumeCandidate.volumeKg && eff.reps > peakVolumeCandidate.reps))
+          ) {
+            peakVolumeCandidate = { setIndex, volumeKg: setVol, reps: eff.reps };
+          }
+
           const e1rm = estimate1RM(eff.weightKg, eff.reps, eff.rir);
           if (e1rm !== null) {
             if (bestE1rmKg === null || e1rm > bestE1rmKg) {
@@ -676,6 +706,13 @@ export function computeExerciseHistory(
         sets[peakWeightCandidate.setIndex].isPrWeight = true;
       }
       if (
+        peakVolumeCandidate &&
+        priorBestVolume !== null &&
+        peakVolumeCandidate.volumeKg > priorBestVolume
+      ) {
+        sets[peakVolumeCandidate.setIndex].isPrVolume = true;
+      }
+      if (
         peakE1rmCandidate &&
         priorBestE1rm !== null &&
         peakE1rmCandidate.e1rm > priorBestE1rm
@@ -689,6 +726,12 @@ export function computeExerciseHistory(
       (priorBestWeight === null || peakWeightCandidate.weightKg > priorBestWeight)
     ) {
       priorBestWeight = peakWeightCandidate.weightKg;
+    }
+    if (
+      peakVolumeCandidate &&
+      (priorBestVolume === null || peakVolumeCandidate.volumeKg > priorBestVolume)
+    ) {
+      priorBestVolume = peakVolumeCandidate.volumeKg;
     }
     if (
       peakE1rmCandidate &&

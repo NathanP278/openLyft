@@ -12,7 +12,9 @@ import {
   triggerHaptic,
   usePillLayoutId,
 } from '@/lib/motion';
-import { db, generateId } from '@/lib/db/openlyft-db';
+import { db } from '@/lib/db/openlyft-db';
+import { buildWorkoutRecap } from '@/lib/analytics/workout-recap';
+import { buildRoutineFromSession } from '@/lib/sessions/session-metrics';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import {
@@ -31,10 +33,11 @@ import { MuscleRecoveryPanel } from '@/components/stats/muscle-recovery-panel';
 import { BodyMetricsPanel } from '@/components/stats/body-metrics-panel';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
+import { WorkoutRecapSheet } from '@/components/workout/workout-recap-sheet';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import type { BodyMapMode } from '@/components/muscles/body-map';
 import type { CatalogExercise } from '@/types/exercise';
-import type { Routine, WorkoutSession } from '@/types/workout';
+import type { WorkoutSession } from '@/types/workout';
 
 type StatsTab = 'overview' | 'calendar' | 'muscles' | 'body';
 
@@ -63,6 +66,7 @@ function StatsPageContent() {
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
+  const [recapSession, setRecapSession] = useState<WorkoutSession | null>(null);
   const [pendingAction, setPendingAction] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [referenceNowMs] = useState<number>(() => Date.now());
 
@@ -144,77 +148,37 @@ function StatsPageContent() {
   };
 
   const handleSaveSessionAsRoutine = async (session: WorkoutSession) => {
-    const now = Date.now();
     const existingCount = await db.routines.count();
-    // Coalesce mid-workout swap splits before generating routine slots
-    const coalesced: Array<{
-      ex: WorkoutSession['exercises'][number];
-      workSets: number;
-      warmupSets: number;
-    }> = [];
-    for (let i = 0; i < session.exercises.length; i++) {
-      const cur = session.exercises[i];
-      const next = session.exercises[i + 1];
-      if (next && next.swappedFrom === cur.exerciseId) {
-        coalesced.push({
-          ex: next,
-          workSets:
-            cur.sets.filter((s) => s.phase !== 'warmup').length +
-            next.sets.filter((s) => s.phase !== 'warmup').length,
-          warmupSets:
-            cur.sets.filter((s) => s.phase === 'warmup').length +
-            next.sets.filter((s) => s.phase === 'warmup').length,
-        });
-        i += 1;
-      } else {
-        coalesced.push({
-          ex: cur,
-          workSets: cur.sets.filter((s) => s.phase !== 'warmup').length,
-          warmupSets: cur.sets.filter((s) => s.phase === 'warmup').length,
-        });
-      }
-    }
-
-    const routine: Routine = {
-      id: generateId('rtn'),
-      name: session.name || 'Saved Routine',
-      folderId: null,
+    const routine = buildRoutineFromSession(session, {
       order: existingCount,
-      note: session.note ?? null,
-      slots: coalesced.map(({ ex, workSets, warmupSets }) => {
-        const workList = ex.sets.filter((s) => s.phase !== 'warmup');
-        const firstWork = workList[0];
-        const firstDur = firstWork?.sides
-          ? (firstWork.sides.L.durationSec ?? firstWork.sides.R.durationSec ?? null)
-          : (firstWork?.durationSec ?? null);
-        const firstReps = firstWork?.sides
-          ? (firstWork.sides.L.reps ?? firstWork.sides.R.reps ?? null)
-          : (firstWork?.reps ?? null);
-        const isHold = firstDur != null && firstDur > 0 && firstReps == null;
-        const firstRest = workList.find((s) => s.restSecOverride != null)?.restSecOverride;
-        return {
-          id: generateId('slot'),
-          exerciseId: ex.exerciseId,
-          nameSnapshot: ex.nameSnapshot,
-          sets: Math.max(1, workSets),
-          warmupSets,
-          repsMin: isHold ? null : (firstReps ?? 8),
-          repsMax: isHold ? null : (firstReps ?? 12),
-          targetDurationSec: isHold ? firstDur : null,
-          restSec: firstRest ?? effectiveSettings.defaultRestSec ?? 90,
-          supersetGroupId: ex.supersetGroupId ?? null,
-          supersetMode: ex.supersetMode ?? null,
-        };
-      }),
-      createdAt: now,
-      updatedAt: now,
-    };
+      defaultRestSec: effectiveSettings.defaultRestSec ?? 90,
+    });
     await db.routines.put(routine);
     setSelectedSession(null);
     useUiStore.getState().showUndoToast(`Saved "${routine.name}" as a routine`, async () => {
       await db.routines.delete(routine.id);
     });
   };
+
+  const historicalRecap = useMemo(() => {
+    if (!recapSession) return null;
+    return buildWorkoutRecap(
+      recapSession,
+      sessions ?? [],
+      restDays ?? [],
+      catalogById,
+      effectiveSettings.weeklyWorkoutGoal ?? 4,
+      effectiveSettings.weightUnit,
+      { historical: true },
+    );
+  }, [
+    recapSession,
+    sessions,
+    restDays,
+    catalogById,
+    effectiveSettings.weeklyWorkoutGoal,
+    effectiveSettings.weightUnit,
+  ]);
 
   const handleDeleteSession = async (session: WorkoutSession) => {
     setSelectedSession(null);
@@ -388,12 +352,26 @@ function StatsPageContent() {
         onEdit={handleEditSession}
         onRepeat={handleRepeatSession}
         onSaveAsRoutine={(s) => void handleSaveSessionAsRoutine(s)}
+        onShareRecap={(s) => {
+          setSelectedSession(null);
+          setRecapSession(s);
+        }}
         onDelete={(s) => void handleDeleteSession(s)}
         onInspectExercise={(id) => {
           setSelectedSession(null);
           setInspectExerciseId(id);
         }}
         onClose={() => setSelectedSession(null)}
+      />
+
+      <WorkoutRecapSheet
+        open={Boolean(recapSession)}
+        session={recapSession}
+        recap={historicalRecap}
+        unit={effectiveSettings.weightUnit}
+        bodyMapSex={effectiveSettings.bodyMapSex}
+        isHistorical
+        onDone={() => setRecapSession(null)}
       />
 
       <ActiveSessionConflictDialog

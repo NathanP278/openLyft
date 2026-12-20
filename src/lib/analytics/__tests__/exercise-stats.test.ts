@@ -425,6 +425,127 @@ describe('computeExerciseHistory', () => {
     const summary = computeExerciseSummary('lat-raise', sessions);
     expect(summary.historyPoints[0].totalReps).toBe(29);
   });
+
+  it('stamps isPrVolume on the set beating all prior sessions single-set working volume (including unilateral combined volume)', () => {
+    const sessions: WorkoutSession[] = [
+      makeSession({
+        id: 'v1',
+        date: '2026-12-01',
+        finishedAt: 100,
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'bench',
+            nameSnapshot: 'Bench',
+            sets: [
+              { id: 'v1-s1', phase: 'work', type: 'normal', weightKg: 100, reps: 5, done: true }, // vol 500
+            ],
+          },
+        ],
+      }),
+      makeSession({
+        id: 'v2',
+        date: '2026-12-04',
+        finishedAt: 200,
+        exercises: [
+          {
+            id: 'e2',
+            exerciseId: 'bench',
+            nameSnapshot: 'Bench',
+            sets: [
+              // Lighter weight & lower e1RM than 100x5 (e1RM ~116.67 vs 80x10 ~106.67), but higher single-set volume (800 > 500)
+              { id: 'v2-s1', phase: 'work', type: 'normal', weightKg: 70, reps: 10, done: true }, // vol 700
+              { id: 'v2-s2', phase: 'work', type: 'normal', weightKg: 80, reps: 10, done: true }, // vol 800 -> volume PR
+            ],
+          },
+        ],
+      }),
+      makeSession({
+        id: 'v3',
+        date: '2026-12-08',
+        finishedAt: 300,
+        exercises: [
+          {
+            id: 'e3',
+            exerciseId: 'bench',
+            nameSnapshot: 'Bench',
+            sets: [
+              // Equal to prior peak volume (800) -> NOT a new volume PR
+              { id: 'v3-s1', phase: 'work', type: 'normal', weightKg: 80, reps: 10, done: true },
+            ],
+          },
+        ],
+      }),
+    ];
+
+    const res = computeExerciseHistory('bench', sessions);
+    const s1 = res.entries.find((e) => e.workoutId === 'v1')!.sets;
+    expect(s1[0].isPrVolume).toBe(false);
+
+    const s2 = res.entries.find((e) => e.workoutId === 'v2')!.sets;
+    expect(s2.find((s) => s.id === 'v2-s1')?.isPrVolume).toBe(false);
+    expect(s2.find((s) => s.id === 'v2-s2')?.isPrVolume).toBe(true);
+    expect(s2.find((s) => s.id === 'v2-s2')?.isPrWeight).toBe(false);
+    expect(s2.find((s) => s.id === 'v2-s2')?.isPrE1rm).toBe(false);
+
+    const s3 = res.entries.find((e) => e.workoutId === 'v3')!.sets;
+    expect(s3[0].isPrVolume).toBe(false);
+
+    // Unilateral combined working volume (L + R)
+    const uniSessions: WorkoutSession[] = [
+      makeSession({
+        id: 'uv1',
+        date: '2026-12-01',
+        finishedAt: 100,
+        exercises: [
+          {
+            id: 'eu1',
+            exerciseId: 'split-squat',
+            nameSnapshot: 'Split Squat',
+            sets: [
+              {
+                id: 'u1',
+                phase: 'work',
+                type: 'normal',
+                done: true,
+                sides: {
+                  L: { weightKg: 20, reps: 8, done: true },
+                  R: { weightKg: 20, reps: 8, done: true },
+                }, // combined vol = 320
+              },
+            ],
+          },
+        ],
+      }),
+      makeSession({
+        id: 'uv2',
+        date: '2026-12-05',
+        finishedAt: 200,
+        exercises: [
+          {
+            id: 'eu2',
+            exerciseId: 'split-squat',
+            nameSnapshot: 'Split Squat',
+            sets: [
+              {
+                id: 'u2',
+                phase: 'work',
+                type: 'normal',
+                done: true,
+                sides: {
+                  L: { weightKg: 20, reps: 8, done: true },
+                  R: { weightKg: 20, reps: 12, done: true },
+                }, // combined vol = 400 > 320
+              },
+            ],
+          },
+        ],
+      }),
+    ];
+    const uRes = computeExerciseHistory('split-squat', uniSessions);
+    expect(uRes.entries.find((e) => e.workoutId === 'uv1')!.sets[0].isPrVolume).toBe(false);
+    expect(uRes.entries.find((e) => e.workoutId === 'uv2')!.sets[0].isPrVolume).toBe(true);
+  });
 });
 
 describe('computeRepMaxLadder', () => {
