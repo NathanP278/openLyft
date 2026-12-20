@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
+import { RestDurationPicker } from '@/components/workout/rest-duration-picker';
 import { SetRow, type PreviousSetHint } from '@/components/workout/set-row';
 import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { formatWeight, lbToKg, type WeightUnit } from '@/lib/units';
@@ -34,13 +35,16 @@ export interface ExerciseCardProps {
   prevHints: PreviousSetHint[];
   showEffort: boolean;
   effortScale: EffortScale;
-  showIntensifiers: boolean;
+  showIntensifiers?: boolean;
   /** Plan 03 plugs stateless progression target + DP plate delta / pin stack readout here */
   contextStrip?: React.ReactNode;
   restTimerSec?: number | null;
+  isUnilateral?: boolean;
   pinnedExerciseNote?: string;
   routineSlotNote?: string | null;
   warmupHint?: string | null;
+  onToggleUnilateral?: () => void;
+  onChangeRestTimerSec?: (nextSec: number) => void;
   onToggleRestTimer?: () => void;
   onSavePinnedExerciseNote?: (note: string) => void;
   onChangeSessionNote?: (note: string) => void;
@@ -152,9 +156,12 @@ export function ExerciseCard({
   showIntensifiers,
   contextStrip,
   restTimerSec,
+  isUnilateral = false,
   pinnedExerciseNote = '',
   routineSlotNote = null,
   warmupHint = null,
+  onToggleUnilateral,
+  onChangeRestTimerSec,
   onToggleRestTimer,
   onSavePinnedExerciseNote,
   onChangeSessionNote,
@@ -176,6 +183,7 @@ export function ExerciseCard({
   const allDone =
     exercise.sets.length > 0 && exercise.sets.every((s) => s.done);
   const [manualToggle, setManualToggle] = useState<boolean | null>(null);
+  const [restPickerOpen, setRestPickerOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [adjustPctOpen, setAdjustPctOpen] = useState(false);
   const [pctDraft, setPctDraft] = useState<string>('');
@@ -338,6 +346,7 @@ export function ExerciseCard({
   };
 
   return (
+    <>
     <section
       data-testid={`exercise-card-${exercise.id}`}
       data-collapsed="false"
@@ -395,10 +404,31 @@ export function ExerciseCard({
 
         <div className="flex items-center justify-between sm:justify-end gap-1 sm:gap-1.5 w-full sm:w-auto shrink-0">
           <div className="flex items-center gap-1">
-            {onToggleRestTimer ? (
+            {onToggleUnilateral ? (
               <button
                 type="button"
-                onClick={onToggleRestTimer}
+                onClick={onToggleUnilateral}
+                aria-label={`Unilateral L/R for ${exercise.nameSnapshot}`}
+                aria-pressed={Boolean(isUnilateral)}
+                className={`touch-target h-8 inline-flex items-center rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  isUnilateral
+                    ? 'bg-cobalt/15 border border-cobalt/40 text-cobalt'
+                    : 'liquid-pill-glass text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                L/R
+              </button>
+            ) : null}
+            {(onChangeRestTimerSec || onToggleRestTimer) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onChangeRestTimerSec) {
+                    setRestPickerOpen(true);
+                  } else {
+                    onToggleRestTimer?.();
+                  }
+                }}
                 aria-label={`Rest Timer for ${exercise.nameSnapshot}: ${formatRestChip(restTimerSec)}`}
                 className={`touch-target h-8 inline-flex items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-surface-elevated transition-colors ${
                   restTimerSec && restTimerSec > 0
@@ -668,8 +698,8 @@ export function ExerciseCard({
       <div
         className={`grid gap-1 sm:gap-2 px-1 sm:px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
           showEffort
-            ? 'grid-cols-[30px_minmax(52px,1fr)_54px_46px_36px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_96px_76px_56px_46px]'
-            : 'grid-cols-[30px_minmax(64px,1fr)_64px_54px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_104px_82px_46px]'
+            ? 'grid-cols-[36px_minmax(48px,1fr)_54px_46px_36px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_96px_76px_56px_46px]'
+            : 'grid-cols-[36px_minmax(58px,1fr)_64px_54px_34px] sm:grid-cols-[42px_minmax(110px,1fr)_104px_82px_46px]'
         }`}
       >
         <span className="text-center">SET</span>
@@ -736,5 +766,20 @@ export function ExerciseCard({
         ) : null}
       </div>
     </section>
+
+    {onChangeRestTimerSec ? (
+      <RestDurationPicker
+        open={restPickerOpen}
+        title={`Rest Timer · ${exercise.nameSnapshot}`}
+        valueSec={restTimerSec ?? null}
+        allowOff
+        onSelect={(sec) => {
+          onChangeRestTimerSec(sec);
+          setRestPickerOpen(false);
+        }}
+        onClose={() => setRestPickerOpen(false)}
+      />
+    ) : null}
+    </>
   );
 }

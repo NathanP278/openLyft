@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { Trophy, X } from 'lucide-react';
+import { ArrowUpDown, Trophy, X } from 'lucide-react';
 import {
   PR_BANNER_VARIANTS,
   isTestEnvironment,
@@ -15,8 +15,10 @@ import { detectLiveSetPrs, type LivePrHit } from '@/lib/analytics/live-prs';
 import { buildWorkoutRecap } from '@/lib/analytics/workout-recap';
 import { generateWarmupRamp } from '@/lib/training/warmups';
 import { resolveExerciseBodyweightMeta } from '@/lib/training/bodyweight-load';
+import { convertExerciseUnilateral, resolveIsUnilateral } from '@/lib/training/unilateral';
 import {
   attachLatestBodyweightSnapshots,
+  reorderExercises,
   reorderSets,
   startFreestyleWorkout,
   swapActiveExercise,
@@ -45,6 +47,7 @@ import { FinishSheet } from '@/components/workout/finish-sheet';
 import { WorkoutRecapSheet } from '@/components/workout/workout-recap-sheet';
 import { ExercisePickerSheet } from '@/components/exercises/exercise-picker-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
+import { ExerciseReorderSheet } from '@/components/workout/exercise-reorder-sheet';
 import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
 import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import {
@@ -88,6 +91,7 @@ export function WorkoutStage() {
   } | null>(null);
   const [inspectExerciseId, setInspectExerciseId] = useState<string | null>(null);
   const [muscleSheetOpen, setMuscleSheetOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
   const [livePrToast, setLivePrToast] = useState<LivePrHit | null>(null);
   const [warmupHints, setWarmupHints] = useState<Record<string, string>>({});
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -365,10 +369,11 @@ export function WorkoutStage() {
   };
 
   const handlePickExercise = async (exercise: CatalogExercise) => {
-    const bwMeta = resolveExerciseBodyweightMeta(exercise, configById.get(exercise.id) ?? null);
+    const exConfig = configById.get(exercise.id) ?? null;
+    const bwMeta = resolveExerciseBodyweightMeta(exercise, exConfig);
     await mutateDraft((cur) => {
       if (pickerMode === 'add') {
-        const added = appendExerciseToDraft(cur, exercise);
+        const added = appendExerciseToDraft(cur, exercise, getNowMs(), exConfig);
         return {
           ...added,
           exercises: added.exercises.map((item, idx) =>
@@ -386,7 +391,8 @@ export function WorkoutStage() {
         const swappedRaw = swapActiveExercise(cur, pickerMode, {
           exerciseId: exercise.id,
           name: exercise.name,
-          dbLoadSnapshot: exercise.dbLoadDefault,
+          dbLoadSnapshot: exConfig?.dbLoad ?? exercise.dbLoadDefault,
+          isUnilateral: resolveIsUnilateral(exercise, exConfig),
         });
         const targetIdx = swappedRaw.exercises.findIndex(
           (ex, i) => i >= pickerMode && ex.exerciseId === exercise.id && ex.sets.some((s) => !s.done),
@@ -451,28 +457,60 @@ export function WorkoutStage() {
     setPickerMode(null);
   };
 
-  const handleToggleExerciseRestTimer = async (exIdx: number) => {
-    const defaultRest = effectiveSettings.defaultRestSec ?? 90;
-    await mutateDraft((cur) => {
-      const ex = cur.exercises[exIdx];
-      if (!ex) return cur;
-      const currentRest =
-        ex.sets.find((s) => s.phase !== 'warmup')?.restSecOverride ?? defaultRest;
-      const nextRest = currentRest > 0 ? 0 : defaultRest;
+  const handleChangeExerciseRestTimer = async (exIdx: number, nextSec: number) => {
+    const clamped = Math.max(0, Math.round(nextSec));
+    const cur = latestDraftRef.current ?? draft;
+    const targetEx = cur?.exercises[exIdx];
+    await mutateDraft((d) => {
+      const ex = d.exercises[exIdx];
+      if (!ex) return d;
       return {
-        ...cur,
-        exercises: cur.exercises.map((item, idx) =>
+        ...d,
+        exercises: d.exercises.map((item, idx) =>
           idx !== exIdx
             ? item
             : {
                 ...item,
                 sets: item.sets.map((s) =>
-                  s.phase === 'warmup' ? s : { ...s, restSecOverride: nextRest },
+                  s.phase === 'warmup' ? s : { ...s, restSecOverride: clamped },
                 ),
               },
         ),
         updatedAt: getNowMs(),
       };
+    });
+    if (targetEx && clamped > 0) {
+      const existingCfg =
+        (await db.exerciseConfigs.get(targetEx.exerciseId)) ??
+        configById.get(targetEx.exerciseId);
+      await db.exerciseConfigs.put({
+        ...(existingCfg ?? { id: targetEx.exerciseId }),
+        id: targetEx.exerciseId,
+        restSec: clamped,
+        updatedAt: getNowMs(),
+      });
+    }
+  };
+
+  const handleToggleExerciseUnilateral = async (exIdx: number, nextUnilateral: boolean) => {
+    const cur = latestDraftRef.current ?? draft;
+    const targetEx = cur?.exercises[exIdx];
+    if (!targetEx) return;
+    await mutateDraft((d) => ({
+      ...d,
+      exercises: d.exercises.map((item, idx) =>
+        idx === exIdx ? convertExerciseUnilateral(item, nextUnilateral) : item,
+      ),
+      updatedAt: getNowMs(),
+    }));
+    const existingCfg =
+      (await db.exerciseConfigs.get(targetEx.exerciseId)) ??
+      configById.get(targetEx.exerciseId);
+    await db.exerciseConfigs.put({
+      ...(existingCfg ?? { id: targetEx.exerciseId }),
+      id: targetEx.exerciseId,
+      eachSide: nextUnilateral,
+      updatedAt: getNowMs(),
     });
   };
 
@@ -768,6 +806,19 @@ export function WorkoutStage() {
         </div>
       ) : (
       <div className="space-y-3">
+        {draft.exercises.length >= 2 ? (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => setReorderOpen(true)}
+              aria-label="Reorder exercises"
+              className="touch-target h-8 px-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reorder</span>
+            </button>
+          </div>
+        ) : null}
         {draft.exercises.map((ex, exIdx) => {
           const exMeta = catalogById.get(ex.exerciseId);
           const exConfig = configById.get(ex.exerciseId) ?? null;
@@ -779,8 +830,14 @@ export function WorkoutStage() {
           const prevCompletedWeight = getSetWeight(lastDone);
           const exRestTimerSec =
             ex.sets.find((s) => s.phase !== 'warmup')?.restSecOverride ??
+            exConfig?.restSec ??
             effectiveSettings.defaultRestSec ??
             90;
+          const convertibleSets = ex.sets.filter((s) => !s.done && !s.halfDone);
+          const exIsUnilateral =
+            convertibleSets.length > 0
+              ? convertibleSets.some((s) => Boolean(s.sides))
+              : resolveIsUnilateral(exMeta ?? { name: ex.nameSnapshot }, exConfig);
           const occurrenceIdx = draft.exercises
             .slice(0, exIdx)
             .filter((prevEx) => prevEx.exerciseId === ex.exerciseId).length;
@@ -807,6 +864,7 @@ export function WorkoutStage() {
             effortScale={effortScale}
             showIntensifiers={effectiveSettings.modules.intensifiers}
             restTimerSec={exRestTimerSec}
+            isUnilateral={exIsUnilateral}
             pinnedExerciseNote={pinnedNoteByExerciseId.get(ex.exerciseId) ?? ''}
             routineSlotNote={resolvedRoutineSlotNote}
             warmupHint={warmupHints[ex.id] ?? null}
@@ -862,7 +920,8 @@ export function WorkoutStage() {
                 updatedAt: now,
               }));
             }}
-            onToggleRestTimer={() => void handleToggleExerciseRestTimer(exIdx)}
+            onToggleUnilateral={() => void handleToggleExerciseUnilateral(exIdx, !exIsUnilateral)}
+            onChangeRestTimerSec={(nextSec) => void handleChangeExerciseRestTimer(exIdx, nextSec)}
             onSavePinnedExerciseNote={(noteText) => {
               void db.exerciseNotes.put({
                 exerciseId: ex.exerciseId,
@@ -936,7 +995,14 @@ export function WorkoutStage() {
                 );
               }
             }}
-            onAddSet={() => void mutateDraft((cur) => appendSetToExercise(cur, exIdx))}
+            onAddSet={() =>
+              void mutateDraft((cur) =>
+                appendSetToExercise(cur, exIdx, getNowMs(), {
+                  isUnilateral: exIsUnilateral,
+                  restSec: exRestTimerSec,
+                }),
+              )
+            }
             onSwapExercise={() => setPickerMode(exIdx)}
             onInspectExercise={() => setInspectExerciseId(ex.exerciseId)}
             onRemoveExercise={() => {
@@ -970,7 +1036,7 @@ export function WorkoutStage() {
       </div>
 
       <RestBar
-        respectSilentSwitch={effectiveSettings.audioRespectSilentSwitch}
+        respectSilentSwitch={false}
         onAdjustTimer={(endsAt, durationSec) => {
           void mutateDraft((cur) => ({
             ...cur,
@@ -1075,6 +1141,25 @@ export function WorkoutStage() {
         distribution={liveDistribution}
         sex={effectiveSettings.bodyMapSex}
         onClose={() => setMuscleSheetOpen(false)}
+      />
+
+      <ExerciseReorderSheet
+        open={reorderOpen && draft.exercises.length >= 2}
+        items={draft.exercises.map((ex) => {
+          const exMeta = catalogById.get(ex.exerciseId);
+          const workingCount = ex.sets.filter((s) => s.phase !== 'warmup').length;
+          return {
+            id: ex.id,
+            name: ex.nameSnapshot,
+            artSlug: exMeta?.artSlug,
+            subtitle: `${workingCount} working ${workingCount === 1 ? 'set' : 'sets'}`,
+            supersetGroupId: ex.supersetGroupId,
+          };
+        })}
+        onSave={(orderedIds) => {
+          void mutateDraft((cur) => reorderExercises(cur, orderedIds, getNowMs()));
+        }}
+        onClose={() => setReorderOpen(false)}
       />
     </div>
   );

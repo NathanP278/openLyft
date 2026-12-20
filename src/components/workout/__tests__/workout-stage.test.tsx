@@ -1,11 +1,12 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { WorkoutStage } from '@/components/workout/workout-stage';
 import { MuscleDistributionSheet } from '@/components/workout/muscle-distribution-sheet';
 import { PocketLock } from '@/components/workout/pocket-lock';
 import { RestBar } from '@/components/workout/rest-bar';
 import { useTimerStore } from '@/lib/pwa/timer-store';
+import { useUiStore } from '@/stores/ui-store';
 import * as soundLib from '@/lib/pwa/sound';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
 import { cacheDb, db } from '@/lib/db/openlyft-db';
@@ -23,11 +24,13 @@ describe('WorkoutStage & PocketLock integration', () => {
   beforeEach(async () => {
     mockPush.mockReset();
     useTimerStore.getState().skipTimer();
+    useUiStore.getState().dismissUndoToast();
     await db.activeWorkout.clear();
     await db.workouts.clear();
     await db.trainingDays.clear();
     await db.routines.clear();
     await db.userSettings.clear();
+    await db.exerciseConfigs.clear();
     await cacheDb.exercises.clear();
 
     await cacheDb.exercises.put({
@@ -557,5 +560,195 @@ describe('WorkoutStage & PocketLock integration', () => {
     expect(header.className).toContain('sticky');
     expect(header.className).toContain('top-[env(safe-area-inset-top)]');
     expect(header.className).toContain('z-20');
+  });
+
+  it('opens SetOptionsSheet with all 6 set types even when intensifiers module is false, updates badge to F, and deletes set with Undo toast', async () => {
+    const defaults = createDefaultUserSettings(100);
+    await db.userSettings.put({
+      ...defaults,
+      modules: { ...defaults.modules, intensifiers: false },
+    });
+
+    render(<WorkoutStage />);
+
+    const set1Badge = await screen.findByRole('button', { name: /set 1 options/i });
+    expect(set1Badge).toHaveTextContent('1');
+    expect(set1Badge.className).not.toContain('touch-target');
+    fireEvent.click(set1Badge);
+
+    const dialog = await screen.findByRole('dialog', { name: /set 1/i });
+    expect(dialog.closest('.overflow-hidden')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: /normal/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /warmup/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /drop/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /failure/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /rest-pause/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /cluster/i })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /failure/i }));
+
+    await waitFor(async () => {
+      expect(screen.queryByRole('dialog', { name: /set 1/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /set 1 options/i })).toHaveTextContent('F');
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets[0].type).toBe('failure');
+    });
+
+    // Re-open Set 1 options and delete the set -> triggers Undo toast
+    fireEvent.click(screen.getByRole('button', { name: /set 1 options/i }));
+    const deleteDialog = await screen.findByRole('dialog', { name: /set 1/i });
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: /delete set/i }));
+
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets).toHaveLength(1);
+      expect(useUiStore.getState().undoToast?.message).toMatch(/removed set 1/i);
+    });
+  });
+
+  it('opens RestDurationPicker from ExerciseCard rest chip, persists positive restSec in exerciseConfigs, and keeps Off session-only', async () => {
+    render(<WorkoutStage />);
+
+    const restChip = await screen.findByRole('button', {
+      name: /rest timer for barbell bench press: 1min 30s/i,
+    });
+    fireEvent.click(restChip);
+
+    const picker = await screen.findByRole('dialog', {
+      name: /rest timer · barbell bench press/i,
+    });
+    expect(picker.closest('.overflow-hidden')).toBeNull();
+    fireEvent.click(within(picker).getByRole('button', { name: /^2m$/i }));
+
+    await waitFor(async () => {
+      expect(
+        screen.getByRole('button', { name: /rest timer for barbell bench press: 2min/i }),
+      ).toHaveTextContent('2min');
+      const cfg = await db.exerciseConfigs.get('barbell-bench-press');
+      expect(cfg?.restSec).toBe(120);
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets[0].restSecOverride).toBe(120);
+    });
+
+    // Selecting Off updates chip and draft sets to 0 without overwriting persisted exerciseConfigs.restSec
+    fireEvent.click(
+      screen.getByRole('button', { name: /rest timer for barbell bench press: 2min/i }),
+    );
+    const pickerAgain = await screen.findByRole('dialog', {
+      name: /rest timer · barbell bench press/i,
+    });
+    fireEvent.click(within(pickerAgain).getByRole('button', { name: /^off$/i }));
+
+    await waitFor(async () => {
+      expect(
+        screen.getByRole('button', { name: /rest timer for barbell bench press: off/i }),
+      ).toHaveTextContent('Off');
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets[0].restSecOverride).toBe(0);
+      const cfg = await db.exerciseConfigs.get('barbell-bench-press');
+      expect(cfg?.restSec).toBe(120);
+    });
+  });
+
+  it('toggles L/R unilateral mode on ExerciseCard, persists eachSide in exerciseConfigs, and creates unilateral sets on Add Set', async () => {
+    render(<WorkoutStage />);
+
+    const lrToggle = await screen.findByRole('button', {
+      name: /unilateral l\/r for barbell bench press/i,
+    });
+    expect(lrToggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(lrToggle);
+
+    await waitFor(async () => {
+      expect(lrToggle).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /set 1 l weight/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /set 1 r weight/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /complete set 1 side l/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /complete set 1 side r/i })).toBeInTheDocument();
+      const cfg = await db.exerciseConfigs.get('barbell-bench-press');
+      expect(cfg?.eachSide).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /add set/i }));
+
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets).toHaveLength(3);
+      expect(updated?.exercises[0].sets[2].sides).toBeTruthy();
+      expect(screen.getByRole('button', { name: /complete set 3 side l/i })).toBeInTheDocument();
+    });
+  });
+
+  it('creates a unilateral set when L/R is toggled on after all prior bilateral sets are completed', async () => {
+    const cur = (await db.activeWorkout.get('current'))!;
+    cur.exercises[0].sets = [
+      { id: 's1', phase: 'work', type: 'normal', weightKg: 60, reps: 10, done: true, restSecOverride: 90 },
+    ];
+    await db.activeWorkout.put(cur);
+
+    render(<WorkoutStage />);
+
+    // Completed exercise starts collapsed -> expand it
+    const expandBtn = await screen.findByRole('button', { name: /barbell bench press/i });
+    fireEvent.click(expandBtn);
+
+    const lrToggle = await screen.findByRole('button', {
+      name: /unilateral l\/r for barbell bench press/i,
+    });
+    fireEvent.click(lrToggle);
+
+    await waitFor(async () => {
+      const cfg = await db.exerciseConfigs.get('barbell-bench-press');
+      expect(cfg?.eachSide).toBe(true);
+      expect(lrToggle).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /add set/i }));
+
+    await waitFor(async () => {
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises[0].sets).toHaveLength(2);
+      // Completed set 1 stays bilateral; new set 2 is unilateral
+      expect(updated?.exercises[0].sets[0].sides).toBeFalsy();
+      expect(updated?.exercises[0].sets[1].sides).toBeTruthy();
+    });
+  });
+
+  it('reorders exercises via ExerciseReorderSheet and persists the new order in IndexedDB', async () => {
+    await cacheDb.exercises.put({
+      id: 'barbell-row',
+      name: 'Barbell Row',
+      aliases: [],
+      instructions: [],
+      primaryMuscle: 'upper-back',
+      secondaryMuscles: ['lats'],
+      equipment: 'barbell',
+    });
+
+    const cur = (await db.activeWorkout.get('current'))!;
+    cur.exercises.push({
+      id: 'wex_2',
+      exerciseId: 'barbell-row',
+      nameSnapshot: 'Barbell Row',
+      sets: [
+        { id: 'r1', phase: 'work', type: 'normal', weightKg: 70, reps: 10, done: false, restSecOverride: 90 },
+      ],
+    });
+    await db.activeWorkout.put(cur);
+
+    render(<WorkoutStage />);
+
+    const reorderBtn = await screen.findByRole('button', { name: /reorder exercises/i });
+    fireEvent.click(reorderBtn);
+
+    const dialog = await screen.findByRole('dialog', { name: /reorder exercises/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /move barbell row up/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /save order/i }));
+
+    await waitFor(async () => {
+      expect(screen.queryByRole('dialog', { name: /reorder exercises/i })).not.toBeInTheDocument();
+      const updated = await db.activeWorkout.get('current');
+      expect(updated?.exercises.map((e) => e.id)).toEqual(['wex_2', 'wex_1']);
+    });
   });
 });

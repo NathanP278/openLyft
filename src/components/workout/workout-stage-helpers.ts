@@ -115,24 +115,34 @@ export function appendSetToExercise(
   const ex = draft.exercises[exIdx];
   if (!ex) return draft;
   const last = ex.sets[ex.sets.length - 1];
-  const useUnilateral = last ? Boolean(last.sides) : Boolean(opts?.isUnilateral);
+  const useUnilateral =
+    opts?.isUnilateral !== undefined ? opts.isUnilateral : Boolean(last?.sides);
+  const lastWeightKg = last?.sides
+    ? (last.sides.L.weightKg ?? last.sides.R.weightKg ?? null)
+    : (last?.weightKg ?? null);
+  const lastReps = last?.sides
+    ? (last.sides.L.reps ?? last.sides.R.reps ?? 10)
+    : (last?.reps ?? 10);
+  const lastDurationSec = last?.sides
+    ? (last.sides.L.durationSec ?? last.sides.R.durationSec ?? null)
+    : (last?.durationSec ?? null);
   const fresh = {
     id: generateId('set'),
     phase: 'work' as const,
     type: 'normal' as const,
-    weightKg: useUnilateral ? null : (last?.weightKg ?? null),
-    reps: useUnilateral ? null : (last?.reps ?? 10),
-    durationSec: useUnilateral ? null : (last?.durationSec ?? null),
+    weightKg: useUnilateral ? null : lastWeightKg,
+    reps: useUnilateral ? null : lastReps,
+    durationSec: useUnilateral ? null : lastDurationSec,
     done: false,
     halfDone: false,
-    sides: last?.sides
-      ? {
-          L: { ...last.sides.L, done: false, weightOrigin: 'plan' as const },
-          R: { ...last.sides.R, done: false, weightOrigin: 'plan' as const },
-        }
-      : useUnilateral
-        ? buildUnilateralSides(null, 10, null, 'plan')
-        : null,
+    sides: useUnilateral
+      ? last?.sides
+        ? {
+            L: { ...last.sides.L, done: false, weightOrigin: 'plan' as const },
+            R: { ...last.sides.R, done: false, weightOrigin: 'plan' as const },
+          }
+        : buildUnilateralSides(lastWeightKg, lastReps, lastDurationSec, 'plan')
+      : null,
     restSecOverride: last?.restSecOverride ?? opts?.restSec ?? null,
     weightOrigin: 'plan' as const,
   };
