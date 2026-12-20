@@ -115,15 +115,6 @@ export default function SessionsPage() {
     return map;
   }, [allWorkouts, catalogById]);
 
-  const volumeDeltaBySessionId = useMemo(() => {
-    const map = new Map<string, { pct: number; previousDate: string } | null>();
-    for (let i = 0; i < allWorkouts.length; i++) {
-      const s = allWorkouts[i];
-      map.set(s.id, computeSessionVolumeDelta(s, allWorkouts));
-    }
-    return map;
-  }, [allWorkouts]);
-
   const filteredSessions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allWorkouts.filter((s) => {
@@ -167,6 +158,15 @@ export default function SessionsPage() {
     () => filteredSessions.slice(0, visibleCount),
     [filteredSessions, visibleCount],
   );
+
+  const volumeDeltaBySessionId = useMemo(() => {
+    const map = new Map<string, { pct: number; previousDate: string } | null>();
+    for (let i = 0; i < visibleSessions.length; i++) {
+      const s = visibleSessions[i];
+      map.set(s.id, computeSessionVolumeDelta(s, allWorkouts));
+    }
+    return map;
+  }, [visibleSessions, allWorkouts]);
 
   const previewRowsBySessionId = useMemo(() => {
     const map = new Map<string, ReturnType<typeof buildExercisePreviewRows>>();
@@ -425,7 +425,9 @@ export default function SessionsPage() {
         onShareRecap={handleShareRecap}
         onDelete={(s) => void handleDeleteSession(s)}
         onInspectExercise={(exerciseId) => setInspectedExerciseId(exerciseId)}
-        onClose={() => setSelectedSessionId(null)}
+        onClose={() => {
+          if (!inspectedExerciseId) setSelectedSessionId(null);
+        }}
       />
 
       {/* Historical Workout Recap Sheet */}

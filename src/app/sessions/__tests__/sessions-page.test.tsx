@@ -387,10 +387,27 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     render(<SessionsPage />);
     const card = await screen.findByTestId('session-feed-card');
 
+    // Semantic heading remains accessible (stretched-link button lives inside <h2>, not wrapping it)
+    const heading = within(card).getByRole('heading', { level: 2 });
+    expect(heading).toHaveTextContent('Upper Power');
+    const bodyMapEl =
+      within(card).queryByTestId('body-map') ?? within(card).queryByTestId('body-map-loading');
+    expect(bodyMapEl?.className).toContain('h-24!');
+
     // Tap card body -> opens WorkoutDetailSheet in place
     fireEvent.click(within(card).getByRole('button', { name: /View Upper Power details/i }));
     const detailDialog = await screen.findByRole('dialog', { name: /Workout details: Upper Power/i });
     expect(detailDialog).toBeInTheDocument();
+
+    // Inspect an exercise inside WorkoutDetailSheet -> pressing Escape closes only ExerciseDetailSheet
+    fireEvent.click(within(detailDialog).getByRole('button', { name: /Barbell Bench Press/i }));
+    const exerciseDialog = await screen.findByRole('dialog', { name: /Barbell Bench Press/i });
+    expect(exerciseDialog).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Barbell Bench Press/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog', { name: /Workout details: Upper Power/i })).toBeInTheDocument();
 
     // Close detail sheet
     fireEvent.click(screen.getByRole('button', { name: 'Close workout details' }));

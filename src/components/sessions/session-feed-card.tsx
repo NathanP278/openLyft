@@ -122,21 +122,23 @@ export function SessionFeedCard({
       data-testid="session-feed-card"
       className="surface-glass-card rounded-xl overflow-hidden flex flex-col"
     >
-      {/* Clickable Card Body — opens WorkoutDetailSheet in place */}
-      <button
-        type="button"
-        aria-label={`View ${session.name} details`}
-        onClick={() => {
-          triggerHaptic(6);
-          onSelect(session);
-        }}
-        className="w-full text-left p-4 sm:p-5 space-y-4 hover:bg-surface-elevated/35 transition-colors block cursor-pointer"
-      >
+      {/* Card Body — stretched-link button inside <h2> keeps full semantic structure */}
+      <div className="relative p-4 sm:p-5 space-y-4 hover:bg-surface-elevated/35 transition-colors cursor-pointer">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
-              {session.name}
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground min-w-0">
+              <button
+                type="button"
+                aria-label={`View ${session.name} details`}
+                onClick={() => {
+                  triggerHaptic(6);
+                  onSelect(session);
+                }}
+                className="block max-w-full text-left focus-visible:outline-2 focus-visible:outline-ring rounded after:content-[''] after:absolute after:inset-0 cursor-pointer"
+              >
+                <span className="block truncate">{session.name}</span>
+              </button>
             </h2>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
               <span>{dateTimeLabel}</span>
@@ -219,18 +221,20 @@ export function SessionFeedCard({
                 <div
                   key={bar.slug}
                   data-testid="feed-muscle-bar"
-                  className="grid grid-cols-[minmax(0,92px)_1fr_34px] items-center gap-2 text-xs tabular-nums"
+                  className="space-y-1 tabular-nums"
                 >
-                  <span className="font-medium text-foreground truncate">{bar.label}</span>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground truncate">{bar.label}</span>
+                    <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                      {bar.pct}%
+                    </span>
+                  </div>
                   <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
                     <div
                       className="h-full rounded-full bg-cobalt"
                       style={{ width: `${Math.min(100, Math.max(5, bar.pct))}%` }}
                     />
                   </div>
-                  <span className="text-right text-[11px] font-semibold text-muted-foreground">
-                    {bar.pct}%
-                  </span>
                 </div>
               ))}
               {extraMuscleCount > 0 ? (
@@ -246,7 +250,7 @@ export function SessionFeedCard({
                 size="compact"
                 sex={bodyMapSex}
                 values={distribution.mapValues}
-                className="w-[104px] shrink-0 [&>div]:h-24!"
+                className="w-[104px] h-24! shrink-0 [&>div]:h-24!"
               />
             </div>
           </div>
@@ -316,7 +320,7 @@ export function SessionFeedCard({
             ) : null}
           </div>
         ) : null}
-      </button>
+      </div>
 
       {/* Footer Quick Actions — outside clickable card body */}
       <div className="border-t border-border/70 px-3 sm:px-4 py-2 bg-surface-sub/40 flex items-center justify-between gap-1.5 flex-wrap">
