@@ -218,6 +218,7 @@ function ExerciseReorderSheetContent({
 
         <Reorder.Group
           axis="y"
+          layoutScroll
           values={draftItems}
           onReorder={setDraftItems}
           className="space-y-1.5 overflow-y-auto overscroll-contain flex-1 min-h-0 m-0 p-0"
