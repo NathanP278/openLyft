@@ -6,10 +6,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
 import {
   LayoutGrid,
+  ScrollText,
   ClipboardList,
   Plus,
   TrendingUp,
-  Dumbbell,
 } from 'lucide-react';
 import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
 
@@ -25,12 +25,12 @@ interface NavItem {
 
 const NAV_ITEMS_LEFT: NavItem[] = [
   { label: 'Home', href: '/', icon: LayoutGrid },
-  { label: 'Routines', href: '/routines', icon: ClipboardList },
+  { label: 'Sessions', href: '/sessions', icon: ScrollText },
 ];
 
 const NAV_ITEMS_RIGHT: NavItem[] = [
+  { label: 'Routines', href: '/routines', icon: ClipboardList },
   { label: 'Stats', href: '/stats', icon: TrendingUp },
-  { label: 'Exercises', href: '/exercises', icon: Dumbbell },
 ];
 
 export function BottomNav({ onQuickStart }: BottomNavProps) {

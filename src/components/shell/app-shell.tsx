@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LayoutGroup, MotionConfig } from 'motion/react';
-import { Activity, Monitor, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
+import { Activity, Dumbbell, Monitor, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
 import { BottomNav } from './bottom-nav';
 import { CommandPalette } from './command-palette';
 import { DesktopSidebar } from './desktop-sidebar';
@@ -385,7 +385,7 @@ function AppShellInner({ children }: AppShellProps) {
               />
             )}
 
-            {/* Mobile top header with brand mark & Settings icon */}
+            {/* Mobile top header with brand mark, Exercises & Settings icons */}
             {!isWorkoutRoute && (
               <header className="lg:hidden h-14 border-b border-border flex items-center justify-between px-4 sm:px-6 shrink-0">
                 <Link
@@ -401,14 +401,24 @@ function AppShellInner({ children }: AppShellProps) {
                   </span>
                 </Link>
 
-                <Link
-                  href="/settings"
-                  onClick={() => triggerHaptic(8)}
-                  aria-label="Settings"
-                  className="touch-target tactile-press w-9 h-9 rounded-lg liquid-pill-glass flex items-center justify-center text-muted-foreground hover:text-foreground"
-                >
-                  <Settings className="w-4 h-4" aria-hidden="true" />
-                </Link>
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href="/exercises"
+                    onClick={() => triggerHaptic(8)}
+                    aria-label="Exercises"
+                    className="touch-target tactile-press w-9 h-9 rounded-lg liquid-pill-glass flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <Dumbbell className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href="/settings"
+                    onClick={() => triggerHaptic(8)}
+                    aria-label="Settings"
+                    className="touch-target tactile-press w-9 h-9 rounded-lg liquid-pill-glass flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <Settings className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </div>
               </header>
             )}
 

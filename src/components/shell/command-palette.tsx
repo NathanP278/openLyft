@@ -10,6 +10,7 @@ import {
   Monitor,
   Moon,
   Play,
+  ScrollText,
   Search,
   Settings,
   Sun,
@@ -81,6 +82,14 @@ export function CommandPalette() {
         keywords: 'dashboard start overview today',
         icon: LayoutGrid,
         run: navigate('/'),
+      },
+      {
+        id: 'go-sessions',
+        label: 'Sessions',
+        section: 'Navigate',
+        keywords: 'history feed log workouts past recap prs',
+        icon: ScrollText,
+        run: navigate('/sessions'),
       },
       {
         id: 'go-routines',

@@ -4,10 +4,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { db } from '@/lib/db/openlyft-db';
 import { useUiStore } from '@/stores/ui-store';
 import { BottomNav } from '@/components/shell/bottom-nav';
+import { DesktopSidebar } from '@/components/shell/desktop-sidebar';
 import { AppShell } from '@/components/shell/app-shell';
 import { PwaRegister } from '@/components/shell/pwa-register';
 import { UndoToast } from '@/components/shell/undo-toast';
 import { OnboardingWizardGate } from '@/components/onboarding/onboarding-wizard-gate';
+import { ROUTE_ORDER } from '@/lib/motion';
 import {
   ONBOARDING_DISMISSED_KEY,
   ONBOARDING_DRAFT_KEY,
@@ -40,20 +42,62 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
     ]);
   });
 
-  it('renders 4 mobile BottomNav tabs + quick start FAB and hides cleanly on /workout', () => {
+  it('renders 4 mobile BottomNav tabs (Home, Sessions, Routines, Stats) + quick start FAB and hides cleanly on /workout', () => {
     const { rerender } = render(<BottomNav />);
     expect(screen.getByTestId('bottom-nav')).toBeInTheDocument();
     // BottomNav outer wrapper stays at z-30 so z-50 modals never render behind it
     expect(screen.getByTestId('bottom-nav').closest('.mobile-bottom-chrome')?.className).toContain('z-30');
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Sessions' })).toHaveAttribute('href', '/sessions');
     expect(screen.getByRole('link', { name: 'Routines' })).toHaveAttribute('href', '/routines');
     expect(screen.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/stats');
-    expect(screen.getByRole('link', { name: 'Exercises' })).toHaveAttribute('href', '/exercises');
+    expect(screen.queryByRole('link', { name: 'Exercises' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quick start workout' })).toBeInTheDocument();
 
     mockPathname = '/workout';
     rerender(<BottomNav />);
     expect(screen.queryByTestId('bottom-nav')).not.toBeInTheDocument();
+  });
+
+  it('renders DesktopSidebar with Home, Sessions, Routines, Exercises, Stats, and Settings, and mobile header with Exercises beside Settings', () => {
+    window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    const { unmount } = render(<DesktopSidebar />);
+    const sidebar = screen.getByTestId('desktop-sidebar');
+    const sidebarLinks = Array.from(sidebar.querySelectorAll('nav a')).map((a) => ({
+      text: a.textContent?.trim(),
+      href: a.getAttribute('href'),
+    }));
+    expect(sidebarLinks).toEqual([
+      { text: 'Home', href: '/' },
+      { text: 'Sessions', href: '/sessions' },
+      { text: 'Routines', href: '/routines' },
+      { text: 'Exercises', href: '/exercises' },
+      { text: 'Stats', href: '/stats' },
+      { text: 'Settings', href: '/settings' },
+    ]);
+    unmount();
+
+    expect(ROUTE_ORDER).toEqual([
+      '/',
+      '/sessions',
+      '/routines',
+      '/workout',
+      '/stats',
+      '/exercises',
+      '/settings',
+    ]);
+
+    render(
+      <AppShell>
+        <div>Body</div>
+      </AppShell>,
+    );
+    const mobileHeader = document.querySelector('header.lg\\:hidden');
+    expect(mobileHeader).not.toBeNull();
+    const exercisesLink = mobileHeader!.querySelector('a[aria-label="Exercises"]');
+    const settingsLink = mobileHeader!.querySelector('a[aria-label="Settings"]');
+    expect(exercisesLink).toHaveAttribute('href', '/exercises');
+    expect(settingsLink).toHaveAttribute('href', '/settings');
   });
 
   it('triggers UndoToast callback via Cmd/Ctrl+Z and dismisses cleanly', async () => {
@@ -182,6 +226,7 @@ describe('Liquid Glass shell ergonomics & onboarding', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const palette = await screen.findByTestId('command-palette');
     expect(palette.className).toContain('z-[60]');
+    expect(palette).toHaveTextContent('Sessions');
     expect(
       launcher.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

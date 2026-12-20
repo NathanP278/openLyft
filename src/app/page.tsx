@@ -8,25 +8,23 @@ import {
   Activity,
   CalendarCheck,
   ChevronRight,
-  Copy,
   Dumbbell,
   Flame,
   Play,
   Plus,
   Scale,
+  ScrollText,
   Target,
 } from 'lucide-react';
-import { db, generateId } from '@/lib/db/openlyft-db';
+import { db } from '@/lib/db/openlyft-db';
 import { loadExerciseCatalog } from '@/lib/exercises/catalog-client';
 import { getNextScheduledRoutine, rescheduleDay } from '@/lib/routines/schedule';
 import {
   attachLatestBodyweightSnapshots,
-  copyWorkoutToDraft,
-  reopenFinishedWorkout,
   startFreestyleWorkout,
   startWorkoutFromRoutine,
 } from '@/lib/workout/session-engine';
-import { computeWorkingVolumeKg, countWorkingSets, materializeTrainingDay } from '@/lib/workout/training-days';
+import { countWorkingSets } from '@/lib/workout/training-days';
 import { computeWeeklyStreak } from '@/lib/analytics/streaks';
 import { computeMuscleRecovery } from '@/lib/training/recovery';
 import { createDefaultUserSettings } from '@/lib/settings/modules';
@@ -40,10 +38,9 @@ import { BodyMap } from '@/components/muscles/body-map';
 import { SevenDayStrip } from '@/components/muscles/seven-day-strip';
 import { ActiveSessionConflictDialog } from '@/components/workout/active-session-conflict-dialog';
 import { useWorkoutLauncher } from '@/components/workout/workout-launcher-context';
-import { WorkoutDetailSheet } from '@/components/workout/workout-detail-sheet';
 import { useUiStore } from '@/stores/ui-store';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
-import type { Routine, WorkoutSession } from '@/types/workout';
+import type { Routine } from '@/types/workout';
 
 function getStartOfWeekIso(now: Date = new Date()): string {
   const d = new Date(now);
@@ -57,7 +54,6 @@ export default function HomePage() {
   const { openMusclePicker } = useWorkoutLauncher();
   const [catalog, setCatalog] = useState<CatalogExercise[]>([]);
   const [homeSelectedMuscle, setHomeSelectedMuscle] = useState<MuscleSlug | null>(null);
-  const [selectedSession, setSelectedSession] = useState<WorkoutSession | null>(null);
   const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [recoveryNowMs] = useState<number>(() => Date.now());
 
@@ -236,84 +232,24 @@ export default function HomePage() {
     });
   };
 
-  const handleContinueWorkout = async (workoutId: string) => {
-    setSelectedSession(null);
-    await startWithGuard('Reopen Workout', async () => {
-      await reopenFinishedWorkout(workoutId);
-      router.push('/workout');
-    });
-  };
-
-  const handleRepeatSession = (session: WorkoutSession) => {
-    setSelectedSession(null);
-    void startWithGuard(`Copy ${session.name}`, async () => {
-      const cfgMap = new Map((exerciseConfigs ?? []).map((c) => [c.id, c]));
-      const base = copyWorkoutToDraft(session, {
-        gymId: effectiveSettings.activeGymId,
-      });
-      const draft = await attachLatestBodyweightSnapshots(base, {
-        catalogMap: catalog.length > 0 ? catalogById : undefined,
-        configs: (exerciseConfigs ?? []).length > 0 ? cfgMap : undefined,
-      });
-      await db.activeWorkout.put(draft);
-      router.push('/workout');
-    });
-  };
-
-  const handleSaveSessionAsRoutine = async (session: WorkoutSession) => {
-    const now = Date.now();
-    const existingCount = await db.routines.count();
-    const routine: Routine = {
-      id: generateId('rtn'),
-      name: session.name || 'Saved Routine',
-      folderId: null,
-      order: existingCount,
-      note: session.note ?? null,
-      slots: session.exercises.map((ex) => {
-        const workSets = ex.sets.filter((s) => s.phase !== 'warmup');
-        const warmupSets = ex.sets.filter((s) => s.phase === 'warmup').length;
-        const firstWork = workSets[0];
-        return {
-          id: generateId('slot'),
-          exerciseId: ex.exerciseId,
-          nameSnapshot: ex.nameSnapshot,
-          sets: Math.max(1, workSets.length),
-          warmupSets,
-          repsMin: firstWork?.reps ?? 8,
-          repsMax: firstWork?.reps ?? 12,
-          restSec: effectiveSettings.defaultRestSec ?? 90,
-          supersetGroupId: ex.supersetGroupId ?? null,
-          supersetMode: ex.supersetMode ?? null,
-        };
-      }),
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.routines.put(routine);
-    setSelectedSession(null);
-    useUiStore.getState().showUndoToast(`Saved "${routine.name}" as a routine`, async () => {
-      await db.routines.delete(routine.id);
-    });
-  };
-
-  const handleDeleteSession = async (session: WorkoutSession) => {
-    setSelectedSession(null);
-    await db.workouts.delete(session.id);
-    await materializeTrainingDay(session.date);
-    useUiStore.getState().showUndoToast(`Deleted "${session.name}"`, async () => {
-      await db.workouts.put({ ...session, updatedAt: Date.now() });
-      await materializeTrainingDay(session.date);
-    });
-  };
-
   return (
     <div className="space-y-6 min-w-0">
       {/* Page Title */}
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
-        <p className="text-xs text-muted-foreground">
-          Your scheduled session and 7-day volume snapshot.
-        </p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
+          <p className="text-xs text-muted-foreground">
+            Your scheduled session and 7-day volume snapshot.
+          </p>
+        </div>
+        <Link
+          href="/sessions"
+          className="touch-target inline-flex items-center gap-1.5 px-3 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-foreground shrink-0"
+        >
+          <ScrollText className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+          <span>View Sessions</span>
+          <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+        </Link>
       </header>
 
       {/* 4-Card KPI Strip — equal-height aligned baselines */}
@@ -404,286 +340,206 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Main 2-Column Bento — stretched columns eliminate vertical dead space */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        {/* Left Column: Scheduled / Active Session + Recent Sessions */}
-        <div className="xl:col-span-7 min-w-0 flex flex-col gap-5">
-          {/* Primary Session Card — single unified action bar */}
-          <section className="surface-glass-card rounded-xl p-5 sm:p-6 space-y-4">
-            {activeDraft ? (
-              <div className="space-y-1">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                  {activeDraft.name}
-                </h2>
-                <p className="text-xs text-emerald font-medium tabular-nums">
-                  Session in progress · {activeDraft.exercises.length} exercises ·{' '}
-                  {countWorkingSets(activeDraft)} working sets logged
-                </p>
-              </div>
-            ) : nextRoutine ? (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                    {nextRoutine.name}
-                  </h2>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    Scheduled today · {nextRoutine.slots.length} exercises
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {nextRoutine.slots.map((s) => s.nameSnapshot).join(' · ')}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                  {(routines?.length ?? 0) === 0 ? 'Ready to lift.' : 'Scheduled Rest Day'}
-                </h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {(routines?.length ?? 0) === 0
-                    ? 'Pick a ready-made starter split in Routines, or jump straight into a freestyle session.'
-                    : 'Recovery builds strength. Start a freestyle or targeted session anytime.'}
-                </p>
-              </div>
-            )}
-
-            {/* Unified Action Row */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {activeDraft ? (
-                <Link
-                  href="/workout"
-                  className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  <span>Resume Workout</span>
-                </Link>
-              ) : nextRoutine ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleStartRoutine(nextRoutine)}
-                    className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    <span>Start {nextRoutine.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleRestToday()}
-                    className="touch-target inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    <span>Rest Today</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleStartFreestyle()}
-                    className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
-                    <span>Freestyle Workout</span>
-                  </button>
-                  <Link
-                    href="/routines"
-                    className="touch-target inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
-                  >
-                    <Dumbbell className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Browse Routines</span>
-                  </Link>
-                </>
-              )}
-
-              <div className="flex items-center gap-1 sm:ml-auto">
-                {activeDraft || nextRoutine ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleStartFreestyle()}
-                    className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                    <span>Freestyle</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => openMusclePicker()}
-                  className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
-                >
-                  <Target className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
-                  <span>Pick Muscles</span>
-                </button>
-              </div>
+      {/* Primary Session Card — full-width hero above balanced 7-day snapshot */}
+      <section className="surface-glass-card rounded-xl p-5 sm:p-6 space-y-4">
+        {activeDraft ? (
+          <div className="space-y-1">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              {activeDraft.name}
+            </h2>
+            <p className="text-xs text-emerald font-medium tabular-nums">
+              Session in progress · {activeDraft.exercises.length} exercises ·{' '}
+              {countWorkingSets(activeDraft)} working sets logged
+            </p>
+          </div>
+        ) : nextRoutine ? (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+                {nextRoutine.name}
+              </h2>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Scheduled today · {nextRoutine.slots.length} exercises
+              </span>
             </div>
-          </section>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {nextRoutine.slots.map((s) => s.nameSnapshot).join(' · ')}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              {(routines?.length ?? 0) === 0 ? 'Ready to lift.' : 'Scheduled Rest Day'}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {(routines?.length ?? 0) === 0
+                ? 'Pick a ready-made starter split in Routines, or jump straight into a freestyle session.'
+                : 'Recovery builds strength. Start a freestyle or targeted session anytime.'}
+            </p>
+          </div>
+        )}
 
-          {/* Recent Sessions Card — flex-1 fills left stack height cleanly */}
-          <section className="surface-glass-card rounded-xl overflow-hidden flex-1 flex flex-col">
-            <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-foreground">Recent Sessions</h2>
-              <Link
-                href="/stats?tab=calendar"
-                className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 transition-colors"
+        {/* Unified Action Row */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {activeDraft ? (
+            <Link
+              href="/workout"
+              className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>Resume Workout</span>
+            </Link>
+          ) : nextRoutine ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleStartRoutine(nextRoutine)}
+                className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
               >
-                <span>Calendar</span>
-                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span>Start {nextRoutine.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRestToday()}
+                className="touch-target inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                <span>Rest Today</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleStartFreestyle()}
+                className="touch-target inline-flex items-center gap-2 px-4 py-2.5 rounded-lg liquid-pill-primary text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
+                <span>Freestyle Workout</span>
+              </button>
+              <Link
+                href="/routines"
+                className="touch-target inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
+              >
+                <Dumbbell className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Browse Routines</span>
               </Link>
-            </div>
+            </>
+          )}
 
-            {(workouts?.length ?? 0) === 0 ? (
-              <div className="flex-1 px-5 py-8 flex flex-col items-center justify-center text-center space-y-1">
-                <p className="text-sm font-medium text-foreground">No workouts logged yet</p>
-                <p className="text-xs text-muted-foreground">
-                  Completed sessions will appear here with volume and set summaries.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-border">
-                {(workouts ?? []).slice(0, 4).map((session) => (
-                  <div
-                    key={session.id}
-                    className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-surface-elevated/50 transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSession(session)}
-                      className="min-w-0 flex-1 text-left space-y-0.5 touch-target"
-                    >
-                      <p className="text-sm font-semibold text-foreground truncate">
-                        {session.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground tabular-nums truncate">
-                        {session.date} · {countWorkingSets(session)} sets ·{' '}
-                        {formatWeight(computeWorkingVolumeKg(session), effectiveSettings.weightUnit)} ·{' '}
-                        {Math.max(1, Math.round(session.durationSec / 60))}m
-                      </p>
-                    </button>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        aria-label={`Copy ${session.name}`}
-                        title={`Copy ${session.name}`}
-                        onClick={() => handleRepeatSession(session)}
-                        className="touch-target h-8 px-2 sm:px-2.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground inline-flex items-center justify-center gap-1"
-                      >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Copy</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleContinueWorkout(session.id)}
-                        className="touch-target h-8 px-2.5 sm:px-3 rounded-lg liquid-pill-glass text-xs font-medium text-foreground"
-                      >
-                        Continue
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <div className="flex items-center gap-1 sm:ml-auto">
+            {activeDraft || nextRoutine ? (
+              <button
+                type="button"
+                onClick={() => void handleStartFreestyle()}
+                className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                <span>Freestyle</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => openMusclePicker()}
+              className="touch-target inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors"
+            >
+              <Target className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+              <span>Pick Muscles</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Last 7 Days Muscle Map + Top Muscles Breakdown */}
+      <section className="min-w-0 surface-glass-card rounded-xl p-5 sm:p-6 flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Last 7 Days</h2>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {last7Sessions.length > 0
+                ? `${last7Sessions.length} ${last7Sessions.length === 1 ? 'session' : 'sessions'} · ${last7Distribution.totalWeightedSets} weighted sets`
+                : 'Complete a workout to light up your muscle map'}
+            </p>
+          </div>
+          <Link
+            href="/stats?tab=muscles"
+            className="touch-target inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground shrink-0"
+          >
+            <span>Muscle Stats</span>
+            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+          </Link>
         </div>
 
-        {/* Right Column: Last 7 Days Muscle Map + Top Muscles Breakdown */}
-        <section className="xl:col-span-5 min-w-0 surface-glass-card rounded-xl p-5 flex flex-col justify-between gap-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Last 7 Days</h2>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {last7Sessions.length > 0
-                  ? `${last7Sessions.length} ${last7Sessions.length === 1 ? 'session' : 'sessions'} · ${last7Distribution.totalWeightedSets} weighted sets`
-                  : 'Complete a workout to light up your muscle map'}
-              </p>
-            </div>
-            <Link
-              href="/stats?tab=muscles"
-              className="touch-target inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg liquid-pill-glass text-xs font-medium text-foreground shrink-0"
-            >
-              <span>Muscle Stats</span>
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
-            </Link>
+        <SevenDayStrip days={sevenDayStrip} className="w-full max-w-md mx-auto" />
+
+        <div
+          className={
+            last7Distribution.rows.length > 0
+              ? 'grid grid-cols-1 md:grid-cols-2 gap-6 items-center'
+              : 'flex justify-center'
+          }
+        >
+          <div className="flex justify-center">
+            <BodyMap
+              mode="volume"
+              size="default"
+              sex={effectiveSettings.bodyMapSex}
+              values={last7Distribution.mapValues}
+              valueLabels={last7ValueLabels}
+              selected={homeSelectedMuscle ? [homeSelectedMuscle] : undefined}
+              onSelectMuscle={(slug) =>
+                setHomeSelectedMuscle((prev) => (prev === slug ? null : slug))
+              }
+              className="w-full max-w-[300px]"
+            />
           </div>
 
-          <SevenDayStrip days={sevenDayStrip} className="w-full max-w-sm mx-auto" />
-
-          {/* Tablet (md–lg) uses side-by-side 2-col layout; desktop (xl) stacks inside full-height rail */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-5 items-center flex-1">
-            <div className="flex justify-center">
-              <BodyMap
-                mode="volume"
-                size="default"
-                sex={effectiveSettings.bodyMapSex}
-                values={last7Distribution.mapValues}
-                valueLabels={last7ValueLabels}
-                selected={homeSelectedMuscle ? [homeSelectedMuscle] : undefined}
-                onSelectMuscle={(slug) =>
-                  setHomeSelectedMuscle((prev) => (prev === slug ? null : slug))
-                }
-                className="w-full max-w-[300px]"
-              />
-            </div>
-
-            {last7Distribution.rows.length > 0 ? (
-              <div className="border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5 xl:border-l-0 xl:border-t xl:pl-0 xl:pt-4 space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <span>Top Muscles (7d)</span>
-                  <span>Sets</span>
-                </div>
-                <div className="space-y-2">
-                  {last7Distribution.rows.slice(0, 5).map((row) => {
-                    const isSelected = homeSelectedMuscle === row.slug;
-                    const setsText = Number.isInteger(row.sets)
-                      ? String(row.sets)
-                      : row.sets.toFixed(1);
-                    return (
-                      <button
-                        key={row.slug}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() =>
-                          setHomeSelectedMuscle((prev) => (prev === row.slug ? null : row.slug))
-                        }
-                        className={`w-full text-left rounded-lg px-2 py-1 -mx-2 space-y-1 transition-colors ${
-                          isSelected
-                            ? 'bg-cobalt/12 ring-1 ring-cobalt/40'
-                            : 'hover:bg-surface-elevated/60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-medium text-foreground truncate">{row.label}</span>
-                          <span className="font-semibold text-foreground tabular-nums shrink-0">
-                            {setsText}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
-                          <div
-                            className="h-full w-full origin-left rounded-full bg-cobalt transition-transform duration-300"
-                            style={{ transform: `scaleX(${Math.max(0.05, row.normalized).toFixed(3)})` }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+          {last7Distribution.rows.length > 0 ? (
+            <div className="border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span>Top Muscles (7d)</span>
+                <span>Sets</span>
               </div>
-            ) : null}
-          </div>
-        </section>
-      </div>
-
-      <WorkoutDetailSheet
-        session={selectedSession}
-        allSessions={workouts ?? []}
-        catalogById={catalogById}
-        unit={effectiveSettings.weightUnit}
-        effortScale={effectiveSettings.effortScale}
-        onEdit={(s) => void handleContinueWorkout(s.id)}
-        onRepeat={handleRepeatSession}
-        onSaveAsRoutine={(s) => void handleSaveSessionAsRoutine(s)}
-        onDelete={(s) => void handleDeleteSession(s)}
-        onClose={() => setSelectedSession(null)}
-      />
+              <div className="space-y-2">
+                {last7Distribution.rows.slice(0, 5).map((row) => {
+                  const isSelected = homeSelectedMuscle === row.slug;
+                  const setsText = Number.isInteger(row.sets)
+                    ? String(row.sets)
+                    : row.sets.toFixed(1);
+                  return (
+                    <button
+                      key={row.slug}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setHomeSelectedMuscle((prev) => (prev === row.slug ? null : row.slug))
+                      }
+                      className={`w-full text-left rounded-lg px-2 py-1 -mx-2 space-y-1 transition-colors ${
+                        isSelected
+                          ? 'bg-cobalt/12 ring-1 ring-cobalt/40'
+                          : 'hover:bg-surface-elevated/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-foreground truncate">{row.label}</span>
+                        <span className="font-semibold text-foreground tabular-nums shrink-0">
+                          {setsText}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[var(--surface-track)] overflow-hidden">
+                        <div
+                          className="h-full w-full origin-left rounded-full bg-cobalt transition-transform duration-300"
+                          style={{ transform: `scaleX(${Math.max(0.05, row.normalized).toFixed(3)})` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </section>
 
       <ActiveSessionConflictDialog
         open={Boolean(pendingStart)}

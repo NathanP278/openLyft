@@ -241,6 +241,7 @@ export const PR_BANNER_VARIANTS = {
 
 export const ROUTE_ORDER = [
   '/',
+  '/sessions',
   '/routines',
   '/workout',
   '/stats',

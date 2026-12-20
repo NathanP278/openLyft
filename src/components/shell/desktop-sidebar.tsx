@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 import {
   LayoutGrid,
+  ScrollText,
   ClipboardList,
   TrendingUp,
   Dumbbell,
@@ -25,6 +26,7 @@ interface SidebarNavItem {
 
 const PRIMARY_NAV_ITEMS: SidebarNavItem[] = [
   { label: 'Home', href: '/', icon: LayoutGrid },
+  { label: 'Sessions', href: '/sessions', icon: ScrollText },
   { label: 'Routines', href: '/routines', icon: ClipboardList },
   { label: 'Exercises', href: '/exercises', icon: Dumbbell },
   { label: 'Stats', href: '/stats', icon: TrendingUp },
