@@ -63,9 +63,15 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    const probePushStatus = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
       try {
-        const res = await fetch('/api/push/status', { cache: 'no-store' });
+        const res = await fetch('/api/push/status', {
+          cache: 'no-store',
+          ...(controller ? { signal: controller.signal } : {}),
+        });
         if (!res.ok || !active) return;
         const data = (await res.json()) as { supported?: boolean; publicKey?: string | null };
         if (active && data.supported) {
@@ -73,10 +79,16 @@ export function ModulesPanel({ settings }: ModulesPanelProps) {
         }
       } catch {
         // Keep hidden when offline or unsupported
+      } finally {
+        if (timeoutId !== null) clearTimeout(timeoutId);
       }
-    })();
+    };
+    void probePushStatus();
+    const onOnline = () => void probePushStatus();
+    window.addEventListener('online', onOnline);
     return () => {
       active = false;
+      window.removeEventListener('online', onOnline);
     };
   }, []);
 

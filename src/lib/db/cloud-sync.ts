@@ -156,15 +156,25 @@ async function sendMutationToCentralDb(payload: {
   values?: unknown[]; keys?: string[]; deletedAt?: number;
 }): Promise<void> {
   if (isLocalOnlyMode()) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    lsSet(DIRTY_SYNC_KEY, '1');
+    return;
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 10_000) : null;
   try {
     const res = await fetch('/api/db/sync', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'mutate', ...payload }),
+      ...(controller ? { signal: controller.signal } : {}),
     });
     if (res.status === 401) { lsSet(DIRTY_SYNC_KEY, '1'); setSyncAuthLocked(true); return; }
     if (!res.ok) { lsSet(DIRTY_SYNC_KEY, '1'); return; }
     setSyncAuthLocked(false);
   } catch { lsSet(DIRTY_SYNC_KEY, '1'); }
+  finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+  }
 }
 
 export function pushMutationToCentralDb(payload: {
@@ -402,15 +412,20 @@ async function runSyncWithServer(
   if (needsPush) {
     const entries = await Promise.all(ALL_DEXIE_SYNC_TABLES.map((t) => dbInstance[t].toArray()));
     const tables = Object.fromEntries(ALL_DEXIE_SYNC_TABLES.map((t, i) => [t, entries[i]]));
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15_000) : null;
     let res: Response;
     try {
       res = await fetch('/api/db/sync', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'sync', mode: effectivePushMode, tables }),
+        ...(controller ? { signal: controller.signal } : {}),
       });
     } catch (err) {
       lsSet(DIRTY_SYNC_KEY, '1');
       throw err;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
     if (res.status === 401) { lsSet(DIRTY_SYNC_KEY, '1'); setSyncAuthLocked(true); throw new SyncAuthError(); }
     if (!res.ok) { lsSet(DIRTY_SYNC_KEY, '1'); throw new Error(`Central DB sync failed (${res.status})`); }
@@ -422,7 +437,18 @@ async function runSyncWithServer(
       if (effectivePushMode === 'replace') lsDel(PENDING_REPLACE_SYNC_KEY);
     }
   } else {
-    const res = await fetch('/api/db/sync', { method: 'GET', headers: { 'Cache-Control': 'no-cache' } });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15_000) : null;
+    let res: Response;
+    try {
+      res = await fetch('/api/db/sync', {
+        method: 'GET',
+        headers: { 'Cache-Control': 'no-cache' },
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    }
     if (res.status === 401) { setSyncAuthLocked(true); throw new SyncAuthError(); }
     if (!res.ok) throw new Error(`Central DB fetch failed (${res.status})`);
     data = (await res.json()) as SyncApiResponse;

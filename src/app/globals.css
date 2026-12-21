@@ -185,7 +185,8 @@
     transition: none !important;
   }
   select { vertical-align: middle; }
-  button, [role="button"], [role="tab"], nav { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable="true"], [contenteditable=""], pre, code { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
   button, a, [role="button"], [role="tab"], input, select, textarea, label, .touch-target { touch-action: manipulation; }
   img, a { -webkit-user-drag: none; }
   a { text-underline-offset: 3px; }

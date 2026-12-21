@@ -1,9 +1,29 @@
 'use client';
 
 import React, { useEffect, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 import { Share, X } from 'lucide-react';
+import {
+  handleSwBroadcastStatus,
+  initInstallPromptListener,
+  requestPersistentStorage,
+  warmOfflineCacheFromClient,
+  type SwOfflineStatus,
+} from '@/lib/pwa/offline-readiness';
 
 const IOS_NUDGE_DISMISSED_KEY = 'openlyft_ios_a2hs_dismissed_v1';
+const CHUNK_RECOVERY_KEY = 'openlyft_chunk_recovery_ts';
+const CHUNK_RECOVERY_COOLDOWN_MS = 15_000;
+const ROUTES_TO_PREFETCH = [
+  '/',
+  '/sessions',
+  '/routines',
+  '/workout',
+  '/stats',
+  '/exercises',
+  '/settings',
+] as const;
+
 const iosNudgeListeners = new Set<() => void>();
 let iosNudgeDismissedInMemory = false;
 
@@ -77,7 +97,42 @@ function getIosNudgeSnapshot(): boolean {
   return isIosSafariTab();
 }
 
+function isChunkLoadFailure(err: unknown): boolean {
+  const msg =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : '';
+  const name =
+    err && typeof err === 'object' && 'name' in err
+      ? String((err as { name?: unknown }).name ?? '')
+      : '';
+  return (
+    name === 'ChunkLoadError' ||
+    /ChunkLoadError|Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module/i.test(
+      msg
+    )
+  );
+}
+
+function trySafeChunkRecovery(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const now = Date.now();
+    const last = Number(window.sessionStorage?.getItem(CHUNK_RECOVERY_KEY) ?? '0');
+    if (Number.isFinite(last) && now - last < CHUNK_RECOVERY_COOLDOWN_MS) {
+      return;
+    }
+    window.sessionStorage?.setItem(CHUNK_RECOVERY_KEY, String(now));
+    window.location.reload();
+  } catch {
+    // Ignore reload/storage errors
+  }
+}
+
 export function PwaRegister() {
+  const router = useRouter();
   const isOffline = useSyncExternalStore(
     subscribeOnlineStatus,
     getOfflineSnapshot,
@@ -90,12 +145,99 @@ export function PwaRegister() {
   );
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
+    if (typeof window === 'undefined') return;
+    const cleanupInstallPrompt = initInstallPromptListener();
+
+    // Protect IndexedDB + Cache Storage from browser eviction
+    void requestPersistentStorage();
+
+    // Auto-recover cleanly if a lazy chunk fails during an offline/deploy transition
+    const onWindowError = (event: ErrorEvent) => {
+      if (isChunkLoadFailure(event.error ?? event.message)) {
+        trySafeChunkRecovery();
+      }
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isChunkLoadFailure(event.reason)) {
+        trySafeChunkRecovery();
+      }
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+
+    const prefetchAllRoutes = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (typeof router?.prefetch !== 'function') return;
+      for (const route of ROUTES_TO_PREFETCH) {
+        try {
+          router.prefetch(route);
+        } catch {
+          // Ignore prefetch errors in restricted environments
+        }
+      }
+    };
+
+    if (!navigator.serviceWorker) {
+      return () => {
+        cleanupInstallPrompt();
+        window.removeEventListener('error', onWindowError);
+        window.removeEventListener('unhandledrejection', onUnhandledRejection);
+      };
+    }
+
+    let cancelled = false;
+    let registrationRef: ServiceWorkerRegistration | null = null;
+
+    const triggerWarm = () => {
+      if (cancelled) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      void warmOfflineCacheFromClient(false).then(() => {
+        if (!cancelled) prefetchAllRoutes();
+      });
+    };
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; status?: SwOfflineStatus } | null;
+      if (data?.type === 'OFFLINE_CACHE_STATUS' && data.status) {
+        handleSwBroadcastStatus(data.status);
+      }
+    };
+
+    const onControllerChange = () => {
+      triggerWarm();
+    };
+
+    const onOnline = () => {
+      void registrationRef?.update?.().catch(() => undefined);
+      triggerWarm();
+    };
+
+    navigator.serviceWorker.addEventListener?.('message', onSwMessage);
+    navigator.serviceWorker.addEventListener?.('controllerchange', onControllerChange);
+    window.addEventListener('online', onOnline);
+
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((reg) => {
+        if (cancelled) return;
+        registrationRef = reg;
+        void reg.update?.().catch(() => undefined);
+        triggerWarm();
+      })
+      .catch((err) => {
         console.debug('Service Worker registration skipped/failed:', err);
       });
-    }
-  }, []);
+
+    return () => {
+      cancelled = true;
+      cleanupInstallPrompt();
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+      window.removeEventListener('online', onOnline);
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
+      navigator.serviceWorker?.removeEventListener?.('controllerchange', onControllerChange);
+    };
+  }, [router]);
 
   const dismissIosNudge = () => {
     try {

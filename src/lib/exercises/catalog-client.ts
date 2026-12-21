@@ -173,6 +173,15 @@ export async function loadExerciseCatalog(): Promise<CatalogExercise[]> {
       // Proceed to network tier if IndexedDB read fails
     }
 
+    if (
+      cached.length > 0 &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false
+    ) {
+      catalogMemoryCache = cached;
+      return cached;
+    }
+
     const manifest = await fetchManifest(
       cached.length > 0 ? CACHED_MANIFEST_TIMEOUT_MS : undefined
     );
@@ -254,6 +263,26 @@ export async function loadExerciseArt(slug: string): Promise<string[] | null> {
       }
     } catch {
       // Fall through to network tier on IndexedDB errors
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (typeof caches !== 'undefined' && typeof window !== 'undefined') {
+        try {
+          const hit = await caches.match(
+            new URL(`/art/${encodeURIComponent(clean)}.json`, window.location.origin).href
+          );
+          if (hit && hit.ok) {
+            const payload = (await hit.json()) as { frames?: unknown };
+            if (isValidFrames(payload?.frames)) {
+              setArtInMemory(clean, payload.frames);
+              return payload.frames;
+            }
+          }
+        } catch {
+          // Ignore cache inspection failures
+        }
+      }
+      return null;
     }
 
     try {

@@ -4,6 +4,39 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2] — 2026-12-22
+
+Delivers a 100% offline-first PWA architecture (`sw.js` v2 + build-time precache manifest + Offline Vault settings), near-instant `0ms` returning boot & stale-while-revalidate navigation, batched IndexedDB dashboard/workout queries, Lie-Fi network hardening, and native-app UI polish by disabling accidental text selection across chrome.
+
+### Added
+
+- **100% Offline-First PWA Architecture (`public/sw.js`, `scripts/build-sw-precache.ts`, `src/lib/pwa/precache-manifest.ts`, `src/app/sw-manifest.json/route.ts`):**
+  - Added a post-build precache manifest generator (`public/sw-precache-manifest.json`, gitignored) and dynamic `GET /sw-manifest.json` route enumerating all 7 routes, core assets, and static Next.js build chunks with a config-aware `buildId`.
+  - Upgraded Service Worker to `v2` with isolated versioned caches (`openlyft-shell-v2`, `openlyft-rsc-v2`, `openlyft-art-v2`), atomic build-version swaps, captive-portal HTML/asset poisoning guards, query-parameter route normalization, CSS/HTML subresource discovery, and `WARM_OFFLINE_CACHE` / `GET_OFFLINE_STATUS` messaging.
+  - Upgraded `src/app/manifest.ts` and `next.config.ts` with `id`, `scope`, `display_override`, maskable 512px icon, app shortcuts, and `Cache-Control: no-cache` headers for `/sw.js`, `/sw-manifest.json`, and `/manifest.webmanifest`.
+- **Offline Readiness Engine & Vault UI (`src/lib/pwa/offline-readiness.ts`, `src/components/settings/offline-art-panel.tsx`, `src/components/shell/pwa-register.tsx`):**
+  - Added persistent storage requests (`navigator.storage.persist()`), Service Worker cache health inspection, `beforeinstallprompt` install support, automatic chunk-error recovery, and an upgraded Settings **Offline Vault & Exercise Art** panel with one-tap full offline vault warming.
+
+### Changed
+
+- **Instant `0ms` Boot Screen & Stale-While-Revalidate Navigation (`src/components/shell/app-boot-gate.tsx`, `src/app/boot-splash.css`, `public/sw.js`):**
+  - Eliminated artificial splash hold (`MIN_HOLD_MS = 0`, `CONFIRM_MS = 35/20`, `EXIT_MS = 120/60`, `FETCH_TIMEOUT_MS = 1200`) with optimistic `0ms` launch for returning, offline, and Local-Only devices while silently rechecking auth in the background.
+  - Switched HTML route navigations in `sw.js` to `0ms` stale-while-revalidate with `1000ms` Lie-Fi network timeouts, and reduced idle catalog warm-up delay in `AppShell` from `1500ms` to `200ms`.
+- **Batched IndexedDB Queries & Faster Workout Floor (`src/app/page.tsx`, `src/components/workout/workout-stage.tsx`):**
+  - Collapsed 10 separate `useLiveQuery` subscriptions on Home into a single parallel `Promise.all` transaction with in-memory `todayRestEntry` derivation.
+  - Batched 5 reference `useLiveQuery` calls in `WorkoutStage` and consolidated `combinedCatalog` + `catalogById` into a single pass.
+- **Native-App UI Feel (`src/app/globals.css`):**
+  - Disabled accidental UI text selection globally (`user-select: none` on `html, body`) while preserving text selection inside inputs, textareas, `[contenteditable]`, `pre`, and `code`.
+
+### Fixed
+
+- **Offline & Lie-Fi Hardening (`src/lib/exercises/catalog-client.ts`, `src/lib/db/cloud-sync.ts`, `src/lib/suite/auto-sync.ts`, `src/components/settings/modules-panel.tsx`, `src/lib/backup/webdav.ts`):**
+  - Added `0ms` offline catalog fast-path (skipping doomed offline `/art/*.json` fetches), immediate offline dirty-flagging with `10s`/`15s` `AbortController` timeouts on cloud sync and WebDAV backups, and `5s` timeouts with `online` auto-reprobe on suite/push status checks.
+- **Workout Wake Lock Thrashing (`src/components/workout/workout-stage.tsx`):**
+  - Narrowed Wake Lock effect dependencies to `[hasActiveDraft, ...]` instead of re-acquiring on every set/draft mutation.
+- **Service Worker Unmount Safety (`src/components/shell/pwa-register.tsx`):**
+  - Guarded `navigator.serviceWorker` access and listener cleanup on insecure origins and test environments.
+
 ## [0.7.1] — 2026-12-21
 
 Adds **Neck** (`neck`) as the 22nd trainable muscle across the entire anatomy map, recovery engine, catalog, import/export pipelines, and UI, along with 17 curated neck exercises and edge-case fixes for non-bodyweight equipment labels, Garmin `.fit` classification, and recovery panel selection.

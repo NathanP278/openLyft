@@ -116,19 +116,19 @@
 }
 
 .boot-splash-enter {
-  animation: boot-splash-enter 220ms var(--ease-out-quart) both;
+  animation: boot-splash-enter 90ms var(--ease-out-quart) both;
 }
 
 .boot-splash-exit {
-  animation: boot-splash-exit 440ms var(--ease-out-quart) forwards;
+  animation: boot-splash-exit 120ms var(--ease-out-quart) forwards;
 }
 
 .boot-page-reveal {
-  animation: boot-page-reveal 440ms var(--ease-out-quart) both;
+  animation: boot-page-reveal 140ms var(--ease-out-quart) both;
 }
 
 .boot-emblem-enter {
-  animation: boot-emblem-enter 420ms var(--ease-out-quint) both;
+  animation: boot-emblem-enter 140ms var(--ease-out-quint) both;
 }
 
 .boot-arc-sweep {
@@ -172,11 +172,11 @@
 }
 
 .boot-copy-enter {
-  animation: boot-copy-enter 320ms var(--ease-out-quart) 80ms both;
+  animation: boot-copy-enter 110ms var(--ease-out-quart) 20ms both;
 }
 
 .animate-check-pop {
-  animation: check-pop 260ms var(--ease-out-quint) both;
+  animation: check-pop 110ms var(--ease-out-quint) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -191,7 +191,7 @@
   }
 
   .boot-splash-exit {
-    animation: boot-splash-exit-reduced 130ms ease forwards;
+    animation: boot-splash-exit-reduced 60ms ease forwards;
   }
 
   .boot-arc-sweep,

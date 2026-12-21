@@ -57,33 +57,67 @@ export default function HomePage() {
   const [pendingStart, setPendingStart] = useState<{ label: string; run: () => Promise<void> } | null>(null);
   const [recoveryNowMs] = useState<number>(() => Date.now());
 
-  const settings = useLiveQuery(() => db.userSettings.get('active'), []);
-  const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
-  const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().toArray(),
-    [],
-    [],
-  );
-  const restDays = useLiveQuery(() => db.restDays.toArray(), [], []);
-  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
-  const trainingDays = useLiveQuery(() => db.trainingDays.toArray(), [], []);
-  const latestWeight = useLiveQuery(async () => {
-    const newest = await db.weightLogs.orderBy('date').reverse().first();
-    if (!newest) return undefined;
-    const sameDay = await db.weightLogs.where('date').equals(newest.date).toArray();
-    if (sameDay.length <= 1) return sameDay[0] ?? newest;
-    sameDay.sort((a, b) => {
-      if (a.recordedAt !== b.recordedAt) {
-        const ar = a.recordedAt ?? '';
-        const br = b.recordedAt ?? '';
-        return br < ar ? -1 : br > ar ? 1 : 0;
+  const homeData = useLiveQuery(async () => {
+    const [
+      settingsRow,
+      routinesRows,
+      workoutsRows,
+      restDaysRows,
+      customExercisesRows,
+      trainingDaysRows,
+      newestWeight,
+      activeDraftRow,
+      exerciseConfigsRows,
+    ] = await Promise.all([
+      db.userSettings.get('active'),
+      db.routines.orderBy('order').toArray(),
+      db.workouts.orderBy('startedAt').reverse().toArray(),
+      db.restDays.toArray(),
+      db.customExercises.toArray(),
+      db.trainingDays.toArray(),
+      db.weightLogs.orderBy('date').reverse().first(),
+      db.activeWorkout.get('current'),
+      db.exerciseConfigs.toArray(),
+    ]);
+
+    let latestWeightRow = newestWeight;
+    if (newestWeight) {
+      const sameDay = await db.weightLogs.where('date').equals(newestWeight.date).toArray();
+      if (sameDay.length > 1) {
+        sameDay.sort((a, b) => {
+          if (a.recordedAt !== b.recordedAt) {
+            const ar = a.recordedAt ?? '';
+            const br = b.recordedAt ?? '';
+            return br < ar ? -1 : br > ar ? 1 : 0;
+          }
+          return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+        });
+        latestWeightRow = sameDay[0];
       }
-      return (b.createdAt ?? 0) - (a.createdAt ?? 0);
-    });
-    return sameDay[0];
+    }
+
+    return {
+      settings: settingsRow,
+      routines: routinesRows,
+      workouts: workoutsRows,
+      restDays: restDaysRows,
+      customExercises: customExercisesRows,
+      trainingDays: trainingDaysRows,
+      latestWeight: latestWeightRow,
+      activeDraft: activeDraftRow,
+      exerciseConfigs: exerciseConfigsRows,
+    };
   }, []);
-  const activeDraft = useLiveQuery(() => db.activeWorkout.get('current'), []);
-  const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
+
+  const settings = homeData?.settings;
+  const routines = homeData?.routines;
+  const workouts = homeData?.workouts;
+  const restDays = homeData?.restDays;
+  const customExercises = homeData?.customExercises;
+  const trainingDays = homeData?.trainingDays;
+  const latestWeight = homeData?.latestWeight;
+  const activeDraft = homeData?.activeDraft;
+  const exerciseConfigs = homeData?.exerciseConfigs;
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +137,10 @@ export default function HomePage() {
   );
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const weekStartIso = useMemo(() => getStartOfWeekIso(), []);
-  const todayRestEntry = useLiveQuery(() => db.restDays.get(todayIso), [todayIso]);
+  const todayRestEntry = useMemo(
+    () => (restDays ?? []).find((r) => r.date === todayIso),
+    [restDays, todayIso],
+  );
 
   const nextRoutine = useMemo(
     () => (todayRestEntry ? null : getNextScheduledRoutine(effectiveSettings, routines ?? [], todayIso)),

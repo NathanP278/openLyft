@@ -115,21 +115,15 @@ describe('AppBootGate & BootSplashOverlay', () => {
       </AppBootGate>
     );
 
-    expect(screen.getByTestId('boot-splash-overlay')).toBeInTheDocument();
-    expect(screen.queryByTestId('app-content')).toBeNull();
-
-    // Advance past reduced-motion MIN_HOLD_MS (100ms) -> confirmed
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120);
-    });
-
+    // Zero-hold Local-Only Mode confirms immediately at t=0ms without calling /api/auth/sync-session
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('boot-splash-overlay')).toBeInTheDocument();
     expect(screen.getByText('Local-Only Mode')).toBeInTheDocument();
     expect(screen.getByTestId('app-content')).toBeInTheDocument();
 
-    // Advance past CONFIRM_MS (60ms) + EXIT_MS (130ms) -> ready
+    // Advance past CONFIRM_REDUCED_MS (20ms) + EXIT_REDUCED_MS (60ms) -> ready
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
+      await vi.advanceTimersByTimeAsync(120);
     });
 
     expect(screen.queryByTestId('boot-splash-overlay')).toBeNull();
@@ -268,7 +262,7 @@ describe('AppBootGate & BootSplashOverlay', () => {
     expect(screen.queryByTestId('boot-splash-overlay')).toBeNull();
   });
 
-  it('aborts hanging GET /api/auth/sync-session after 3s timeout, shows "Offline · Local Mode", and reveals children', async () => {
+  it('aborts hanging GET /api/auth/sync-session after 1.2s timeout, shows "Offline · Local Mode", and reveals children', async () => {
     vi.useFakeTimers();
     let aborted = false;
 
@@ -291,16 +285,16 @@ describe('AppBootGate & BootSplashOverlay', () => {
     expect(screen.getByTestId('boot-splash-overlay')).toBeInTheDocument();
     expect(screen.queryByTestId('app-content')).toBeNull();
 
-    // Still pending at 2.9s
+    // Still pending at 1.1s
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2900);
+      await vi.advanceTimersByTimeAsync(1100);
     });
     expect(aborted).toBe(false);
     expect(screen.queryByTestId('app-content')).toBeNull();
 
-    // Crosses 3000ms abort timeout -> enters confirmed with "Offline · Local Mode"
+    // Crosses 1200ms abort timeout -> enters confirmed with "Offline · Local Mode"
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(150);
+      await vi.advanceTimersByTimeAsync(110);
     });
 
     expect(aborted).toBe(true);
@@ -310,7 +304,7 @@ describe('AppBootGate & BootSplashOverlay', () => {
 
     // Finishes dissolve into ready
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
+      await vi.advanceTimersByTimeAsync(120);
     });
 
     expect(screen.queryByTestId('boot-splash-overlay')).toBeNull();
@@ -327,14 +321,14 @@ describe('AppBootGate & BootSplashOverlay', () => {
     );
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(120);
+      await vi.advanceTimersByTimeAsync(10);
     });
 
     expect(screen.getByText('Offline · Local Mode')).toBeInTheDocument();
     expect(screen.getByTestId('app-content')).toBeInTheDocument();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
+      await vi.advanceTimersByTimeAsync(120);
     });
 
     expect(screen.queryByTestId('boot-splash-overlay')).toBeNull();

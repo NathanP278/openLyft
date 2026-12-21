@@ -59,6 +59,10 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
     return FILE_ONLY_STATUS;
   }
 
+  if (isOffline()) {
+    return cachedStatus ?? FILE_ONLY_STATUS;
+  }
+
   if (!forceRefresh && cachedStatus !== null) {
     return cachedStatus;
   }
@@ -73,8 +77,13 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
   }
   const generation = statusCacheGeneration;
   const promise: Promise<SuiteBridgeStatus> = (async (): Promise<SuiteBridgeStatus> => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
     try {
-      const res = await fetch('/api/suite/status', { cache: 'no-store' });
+      const res = await fetch('/api/suite/status', {
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
       if (!res.ok) {
         if (forceRefresh && generation === statusCacheGeneration) {
           cachedStatus = null;
@@ -91,6 +100,8 @@ export async function getSuiteStatus(forceRefresh = false): Promise<SuiteBridgeS
         cachedStatus = null;
       }
       return FILE_ONLY_STATUS;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
   })().finally(() => {
     if (inFlightStatus === promise) {

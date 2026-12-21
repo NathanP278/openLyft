@@ -321,10 +321,10 @@ function AppShellInner({ children }: AppShellProps) {
       }
     };
     if (typeof win.requestIdleCallback === 'function') {
-      const id = win.requestIdleCallback(triggerWarm, { timeout: 1500 });
+      const id = win.requestIdleCallback(triggerWarm, { timeout: 200 });
       return () => win.cancelIdleCallback?.(id);
     }
-    const id = window.setTimeout(triggerWarm, 1500);
+    const id = window.setTimeout(triggerWarm, 200);
     return () => window.clearTimeout(id);
   }, []);
 

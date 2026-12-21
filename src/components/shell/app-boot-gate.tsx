@@ -19,13 +19,47 @@ export interface AppBootGateProps {
 
 type BootPhase = 'checking' | 'locked' | 'confirmed' | 'revealing' | 'ready';
 
-const MIN_HOLD_MS = 560;
-const MIN_HOLD_REDUCED_MS = 100;
-const CONFIRM_MS = 240;
-const CONFIRM_REDUCED_MS = 60;
-const EXIT_MS = 440;
-const EXIT_REDUCED_MS = 130;
-const FETCH_TIMEOUT_MS = 3000;
+const MIN_HOLD_MS = 0;
+const MIN_HOLD_REDUCED_MS = 0;
+const CONFIRM_MS = 35;
+const CONFIRM_REDUCED_MS = 20;
+const EXIT_MS = 120;
+const EXIT_REDUCED_MS = 60;
+const FETCH_TIMEOUT_MS = 1200;
+const BOOT_VERIFIED_SESSION_KEY = 'openlyft_boot_verified_v1';
+const BOOT_OK_LOCAL_KEY = 'openlyft_boot_ok_v1';
+
+function hasFastBootEligibility(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isLocalOnlyMode()) return true;
+  try {
+    if (window.sessionStorage?.getItem(BOOT_VERIFIED_SESSION_KEY) === '1') return true;
+    if (window.localStorage?.getItem(BOOT_OK_LOCAL_KEY) === '1') return true;
+  } catch {
+    // Ignore restricted storage errors
+  }
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function markBootSessionVerified(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.setItem(BOOT_VERIFIED_SESSION_KEY, '1');
+    window.localStorage?.setItem(BOOT_OK_LOCAL_KEY, '1');
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
+
+function clearBootVerifiedMarker(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage?.removeItem(BOOT_VERIFIED_SESSION_KEY);
+    window.localStorage?.removeItem(BOOT_OK_LOCAL_KEY);
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -82,6 +116,9 @@ export function AppBootGate({
       const exitMs = reduced ? EXIT_REDUCED_MS : EXIT_MS;
 
       const enterConfirmed = () => {
+        if (!forceGate) {
+          markBootSessionVerified();
+        }
         setStatusLabel(label);
         setPhaseSync('confirmed');
         scheduleTimer(() => {
@@ -98,7 +135,7 @@ export function AppBootGate({
         enterConfirmed();
       }
     },
-    [scheduleTimer, setPhaseSync]
+    [forceGate, scheduleTimer, setPhaseSync]
   );
 
   useEffect(() => {
@@ -121,6 +158,46 @@ export function AppBootGate({
     const getRemainingHold = () => Math.max(0, minHoldMs - (Date.now() - startedAt));
 
     async function runBootCheck() {
+      if (!forceGate && hasFastBootEligibility()) {
+        setSyncAuthLocked(false);
+        await Promise.resolve();
+        if (cancelled) return;
+        setPhaseSync('ready');
+        // Optimistic background verification: if server rotated passphrase, lock immediately
+        if (
+          !isLocalOnlyMode() &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false)
+        ) {
+          void (async () => {
+            const bgController = new AbortController();
+            const bgTimer = setTimeout(() => bgController.abort(), FETCH_TIMEOUT_MS);
+            try {
+              const res = await fetch('/api/auth/sync-session', {
+                method: 'GET',
+                cache: 'no-store',
+                signal: bgController.signal,
+              });
+              if (!res.ok || cancelled) return;
+              const bgData = (await res.json()) as {
+                authRequired?: boolean;
+                authenticated?: boolean;
+              };
+              if (!cancelled && bgData.authRequired === true && bgData.authenticated === false) {
+                clearBootVerifiedMarker();
+                setSyncAuthLocked(true);
+                setStatusLabel('Passphrase Required');
+                setPhaseSync('locked');
+              }
+            } catch {
+              // Offline or unreachable -> remain in ready local mode
+            } finally {
+              clearTimeout(bgTimer);
+            }
+          })();
+        }
+        return;
+      }
+
       if (isLocalOnlyMode()) {
         setSyncAuthLocked(false);
         if (!cancelled) {
@@ -174,6 +251,7 @@ export function AppBootGate({
       }
 
       if (data.authRequired === true && data.authenticated === false) {
+        clearBootVerifiedMarker();
         setSyncAuthLocked(true);
         setStatusLabel('Passphrase Required');
         setPhaseSync('locked');
@@ -197,7 +275,7 @@ export function AppBootGate({
       controller.abort();
       clearAllTimers();
     };
-  }, [clearAllTimers, setPhaseSync, shouldBypass, startRevealTransition]);
+  }, [clearAllTimers, forceGate, setPhaseSync, shouldBypass, startRevealTransition]);
 
   const handleUnlocked = useCallback(() => {
     if (phaseRef.current !== 'locked') return;

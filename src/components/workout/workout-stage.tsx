@@ -130,19 +130,32 @@ export function WorkoutStage() {
   }, [draft]);
 
   const settings = useLiveQuery(() => db.userSettings.get('active'), []);
-  const workouts = useLiveQuery(
-    () => db.workouts.orderBy('startedAt').reverse().toArray(),
-    [],
-    [],
-  );
-  const exerciseNotes = useLiveQuery(() => db.exerciseNotes.toArray(), [], []);
-  const restDays = useLiveQuery(() => db.restDays.toArray(), [], []);
+  const refData = useLiveQuery(async () => {
+    const [workoutsRows, exerciseNotesRows, restDaysRows, exerciseConfigsRows, customExercisesRows] =
+      await Promise.all([
+        db.workouts.orderBy('startedAt').reverse().toArray(),
+        db.exerciseNotes.toArray(),
+        db.restDays.toArray(),
+        db.exerciseConfigs.toArray(),
+        db.customExercises.toArray(),
+      ]);
+    return {
+      workouts: workoutsRows,
+      exerciseNotes: exerciseNotesRows,
+      restDays: restDaysRows,
+      exerciseConfigs: exerciseConfigsRows,
+      customExercises: customExercisesRows,
+    };
+  }, []);
+  const workouts = refData?.workouts;
+  const exerciseNotes = refData?.exerciseNotes;
+  const restDays = refData?.restDays;
+  const exerciseConfigs = refData?.exerciseConfigs;
+  const customExercises = refData?.customExercises;
   const sourceRoutine = useLiveQuery(
     () => (draft?.routineId ? db.routines.get(draft.routineId) : undefined),
     [draft?.routineId],
   );
-  const exerciseConfigs = useLiveQuery(() => db.exerciseConfigs.toArray(), [], []);
-  const customExercises = useLiveQuery(() => db.customExercises.toArray(), [], []);
   const activeGym = useLiveQuery(
     () => (settings?.activeGymId ? db.gymProfiles.get(settings.activeGymId) : undefined),
     [settings?.activeGymId],
@@ -195,25 +208,21 @@ export function WorkoutStage() {
     }
   }, [draft, hydrateFromDraft]);
 
+  const hasActiveDraft = Boolean(draft);
   useEffect(() => {
-    if (!draft || !effectiveSettings.wakeLockEnabled) return;
+    if (!hasActiveDraft || !effectiveSettings.wakeLockEnabled) return;
     void acquireWakeLock('workout');
     return () => {
       void releaseWakeLock('workout');
     };
-  }, [draft, effectiveSettings.wakeLockEnabled]);
+  }, [hasActiveDraft, effectiveSettings.wakeLockEnabled]);
 
-  const combinedCatalog = useMemo(() => {
+  const { combinedCatalog, catalogById } = useMemo(() => {
     const map = new Map<string, CatalogExercise>();
     for (const c of catalog) map.set(c.id, c);
     for (const c of customExercises ?? []) map.set(c.id, c);
-    return Array.from(map.values());
+    return { combinedCatalog: Array.from(map.values()), catalogById: map };
   }, [catalog, customExercises]);
-
-  const catalogById = useMemo(
-    () => new Map(combinedCatalog.map((c) => [c.id, c])),
-    [combinedCatalog],
-  );
 
   const customPhotoById = useMemo(() => {
     const map = new Map<string, string>();

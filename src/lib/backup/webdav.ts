@@ -165,11 +165,14 @@ function createDavClient(cfg: WebdavConfig, fetchFn: typeof fetch = fetch) {
     const targetUrl = name === null ? base : `${base}${encodeURIComponent(name)}`;
     const headers: Record<string, string> = { Authorization: auth };
     if (contentType) headers['Content-Type'] = contentType;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15_000) : null;
     try {
       return await fetchFn(targetUrl, {
         method,
         headers,
         ...(body !== undefined ? { body } : {}),
+        ...(controller ? { signal: controller.signal } : {}),
       });
     } catch {
       throw new WebdavError(
@@ -177,6 +180,8 @@ function createDavClient(cfg: WebdavConfig, fetchFn: typeof fetch = fetch) {
         0,
         'Could not reach WebDAV server. Ensure the server allows browser CORS for this origin.',
       );
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
   };
 

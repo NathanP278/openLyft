@@ -1,6 +1,6 @@
 {
   "name": "openlyft",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "100% free, open-source, offline-first strength and hypertrophy training PWA with 900+ exercises, 22-muscle recovery maps, plate math, and optional self-hosted sync.",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://github.com/NathanP278/openLyft#readme",
@@ -29,7 +29,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && tsx scripts/build-sw-precache.ts",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
