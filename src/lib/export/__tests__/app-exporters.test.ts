@@ -285,4 +285,47 @@ describe('two-way workout CSV exporters & tolerant round-trip dedup', () => {
     expect(strongRes.importedWorkouts).toBe(0);
     expect(strongRes.skippedDuplicates).toBe(1);
   });
+
+  it('round-trips Neck exercises through FitNotes CSV export and import with neck primaryMuscleHint', () => {
+    const neckCatalog: CatalogExercise[] = [
+      ...CATALOG,
+      {
+        id: 'lying-plate-neck-flexion',
+        name: 'Lying Plate Neck Flexion',
+        aliases: ['Neck Curl'],
+        instructions: [],
+        primaryMuscle: 'neck',
+        secondaryMuscles: [],
+        equipment: 'other',
+      },
+    ];
+    const neckCatalogMap = new Map(neckCatalog.map((c) => [c.id, c]));
+    const neckSession: WorkoutSession = {
+      id: 'wrk_neck',
+      date: '2026-12-12',
+      startedAt: new Date(2026, 11, 12, 10, 0, 0).getTime(),
+      finishedAt: new Date(2026, 11, 12, 10, 30, 0).getTime(),
+      durationSec: 1800,
+      pausedSec: 0,
+      name: 'Neck Focus',
+      exercises: [
+        {
+          id: 'ex_neck',
+          exerciseId: 'lying-plate-neck-flexion',
+          nameSnapshot: 'Lying Plate Neck Flexion',
+          sets: [{ id: 'sn1', phase: 'work', type: 'normal', weightKg: 10, reps: 15, done: true }],
+        },
+      ],
+      createdAt: 1000,
+      updatedAt: 2000,
+    };
+
+    const csv = exportFitNotesCsv([neckSession], 'kg', neckCatalogMap);
+    expect(csv).toContain(',Neck,');
+
+    const parsed = detectAndParseImport({ fileName: 'fitnotes-neck.csv', text: csv }, neckCatalog);
+    expect(parsed.format).toBe('fitnotes-csv');
+    expect(parsed.workouts[0].exercises[0].primaryMuscleHint).toBe('neck');
+    expect(parsed.exerciseMatches[0].matchedExerciseId).toBe('lying-plate-neck-flexion');
+  });
 });

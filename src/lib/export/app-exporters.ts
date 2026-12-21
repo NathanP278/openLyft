@@ -25,6 +25,7 @@ const MUSCLE_TO_FITNOTES_CATEGORY: Record<MuscleSlug, string> = {
   'side-delts': 'Shoulders',
   'rear-delts': 'Shoulders',
   trapezius: 'Back',
+  neck: 'Neck',
   'upper-back': 'Back',
   lats: 'Back',
   'lower-back': 'Back',

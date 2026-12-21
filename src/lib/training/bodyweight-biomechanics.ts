@@ -516,6 +516,24 @@ export const CATALOG_BIOMECHANICS_MAP: Record<string, BodyweightBiomechanics> = 
     '~30% BW — prone simultaneous limb and upper-thoracic extension against gravity.',
   ),
 
+  // === 8b. Cervical / Neck bodyweight lifts & holds (de Leva, 1996: head + neck ~8.1% BW) ===
+  ...group(
+    [
+      'lying-bodyweight-neck-flexion',
+      'lying-bodyweight-neck-extension',
+      'side-lying-bodyweight-neck-flexion',
+    ],
+    0.08,
+    'bodyweight',
+    '~8% BW — supine/prone/side-lying cervical lift moving head and neck segment mass (~8.1% BW, de Leva, 1996).',
+  ),
+  ...group(
+    ['neck-bridge'],
+    0.55,
+    'bodyweight',
+    '~55% BW held — supine/prone wrestler neck bridge supporting trunk and pelvis between head and feet.',
+  ),
+
   // === 9. Calisthenics isometric holds (effective load held; excluded from rep-tonnage) ===
   ...group(
     ['plank', 'weighted-front-plank', 'plank-jack', 'plank-shoulder-tap', 'bear-plank'],
@@ -662,6 +680,7 @@ export const CATALOG_BIOMECHANICS_MAP: Record<string, BodyweightBiomechanics> = 
       'fire-hydrant',
       'forearm-wall-slide',
       'hip-airplane',
+      'isometric-neck-hold',
       'leg-swings',
       'lying-bent-knee-tibialis-press',
       'prone-t-raise',

@@ -1,4 +1,4 @@
-import { MUSCLES_21, MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { MUSCLES_22, MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import {
   effectiveSetWeightAndReps,
   estimate1RM,
@@ -61,18 +61,18 @@ function inferSetEffortWeight(
   return rirWeightFor(null);
 }
 
-const MUSCLE_COUNT = MUSCLES_21.length;
-const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const MUSCLE_COUNT = MUSCLES_22.length;
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_22.map((m, i) => [m, i]));
 const HALF_LIFE_HOURS = Float64Array.from(
-  MUSCLES_21,
+  MUSCLES_22,
   (m) => MUSCLE_METADATA[m].recoveryHalfLifeHours,
 );
 const LN2_OVER_HALF_LIFE = Float64Array.from(
-  MUSCLES_21,
+  MUSCLES_22,
   (m) => Math.LN2 / MUSCLE_METADATA[m].recoveryHalfLifeHours,
 );
 const DEFAULT_WEEKLY_TARGETS = Float64Array.from(
-  MUSCLES_21,
+  MUSCLES_22,
   (m) => MUSCLE_METADATA[m].weeklyTargetSets,
 );
 
@@ -121,7 +121,7 @@ function getPrecomputedExerciseMuscles(meta: CatalogExercise): PrecomputedExerci
 }
 
 /**
- * Computes 21-muscle ACWR-modulated fatigue decay and weekly hard-set landmarks.
+ * Computes 22-muscle ACWR-modulated fatigue decay and weekly hard-set landmarks.
  * - Warm-up sets are strictly excluded.
  * - Primary muscle receives 1.0 credit; secondary muscles receive `secondaryWeight` (default 0.5).
  * - Uses novice prior (4 sets/wk) and ACWR clamp [0.5, 2.0] so fatigue stays finite in [0, 1].
@@ -334,7 +334,7 @@ export function computeMuscleRecovery(
 
   const output = {} as Record<MuscleSlug, MuscleRecoveryState>;
   for (let i = 0; i < MUSCLE_COUNT; i++) {
-    const slug = MUSCLES_21[i];
+    const slug = MUSCLES_22[i];
     const target = weeklyTargets[slug] ?? DEFAULT_WEEKLY_TARGETS[i];
     const rawDecayed = decayedLoad[i];
 

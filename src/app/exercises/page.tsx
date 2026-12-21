@@ -19,7 +19,7 @@ import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { GymProfileSheet } from '@/components/settings/gym-profile-sheet';
 import { ExerciseDetailSheet } from '@/components/stats/exercise-detail-sheet';
 import {
-  MUSCLES_21,
+  MUSCLES_22,
   type CatalogExercise,
   type CustomExercise,
   type EquipmentKind,
@@ -353,7 +353,7 @@ export default function ExercisesPage() {
                 className="liquid-input-well h-9 px-3 rounded-lg text-xs font-medium text-foreground cursor-pointer"
               >
                 <option value="">All Muscles</option>
-                {MUSCLES_21.map((m) => (
+                {MUSCLES_22.map((m) => (
                   <option key={m} value={m}>
                     {MUSCLE_METADATA[m].label}
                   </option>

@@ -4,7 +4,7 @@ import {
   computeLast7DaysStrip,
   computeMuscleSetDistribution,
 } from '@/lib/muscles/distribution';
-import { MUSCLES_21 } from '@/lib/muscles/muscles';
+import { MUSCLES_22 } from '@/lib/muscles/muscles';
 import type { CatalogExercise } from '@/types/exercise';
 import type { WorkoutExercise, WorkoutSession } from '@/types/workout';
 
@@ -33,6 +33,18 @@ const catalog = new Map<string, CatalogExercise>([
       instructions: [],
     },
   ],
+  [
+    'neck-curl',
+    {
+      id: 'neck-curl',
+      name: 'Lying Plate Neck Flexion',
+      aliases: [],
+      primaryMuscle: 'neck',
+      secondaryMuscles: [],
+      equipment: 'other',
+      instructions: [],
+    },
+  ],
 ]);
 
 function makeSession(overrides: Partial<WorkoutSession> = {}): WorkoutSession {
@@ -52,11 +64,11 @@ function makeSession(overrides: Partial<WorkoutSession> = {}): WorkoutSession {
 }
 
 describe('RADAR_AXES', () => {
-  it('is an exact bijection of MUSCLES_21 with zero orphans and zero duplicates', () => {
+  it('is an exact bijection of MUSCLES_22 with zero orphans and zero duplicates', () => {
     const mapped = RADAR_AXES.flatMap((axis) => axis.muscles);
-    expect(mapped).toHaveLength(MUSCLES_21.length);
-    expect(new Set(mapped).size).toBe(MUSCLES_21.length);
-    for (const slug of MUSCLES_21) {
+    expect(mapped).toHaveLength(MUSCLES_22.length);
+    expect(new Set(mapped).size).toBe(MUSCLES_22.length);
+    for (const slug of MUSCLES_22) {
       expect(mapped).toContain(slug);
     }
   });
@@ -85,6 +97,26 @@ describe('computeMuscleSetDistribution', () => {
     expect(res.radarGroups.back).toBe(3);
     expect(res.radarGroups.arms).toBe(2);
     expect(res.totalWeightedSets).toBe(5);
+
+    const neckRes = computeMuscleSetDistribution(
+      [
+        {
+          id: 'e-neck',
+          exerciseId: 'neck-curl',
+          nameSnapshot: 'Lying Plate Neck Flexion',
+          sets: [
+            { id: 'n1', phase: 'work', type: 'normal', weightKg: 10, reps: 15, done: true },
+            { id: 'n2', phase: 'work', type: 'normal', weightKg: 10, reps: 15, done: true },
+          ],
+        },
+      ],
+      catalog,
+    );
+    expect(neckRes.rows).toEqual([
+      { slug: 'neck', label: 'Neck', sets: 2, normalized: 1 },
+    ]);
+    expect(neckRes.mapValues.neck).toBe(1);
+    expect(neckRes.radarGroups.back).toBe(2);
   });
 
   it('normalizes against weeklyGoals (clamped 0..1) and guards zero targets without NaN', () => {

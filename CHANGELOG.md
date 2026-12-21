@@ -4,6 +4,34 @@ All notable changes to **openLyft** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] — 2026-12-21
+
+Adds **Neck** (`neck`) as the 22nd trainable muscle across the entire anatomy map, recovery engine, catalog, import/export pipelines, and UI, along with 17 curated neck exercises and edge-case fixes for non-bodyweight equipment labels, Garmin `.fit` classification, and recovery panel selection.
+
+### Added
+
+- **22-Muscle Model with Neck (`MUSCLES_22`, `src/types/exercise.ts`, `src/lib/muscles/`):**
+  - Added `'neck'` to `MUSCLES_22`, `MUSCLE_METADATA` (`label: 'Neck'`, `region: 'pull'`, `weeklyTargetSets: 6`, `recoveryHalfLifeHours: 24`, `isMinor: true`), `MUSCLE_REGIONS.pull`, and `RADAR_AXES` (`back`).
+  - Promoted `neck` out of `INERT_BODY_PARTS` so existing front and back SVG contours render as an interactive, heat-mapped muscle on both male and female silhouettes across `<BodyMap />` and share-card Canvas exports.
+- **17 Curated Neck Exercises & Biomechanics (`public/data/exercises-v1.json.gz`, `public/data/catalog-manifest.json`, `src/lib/training/bodyweight-biomechanics.ts`):**
+  - Added 17 neck exercises spanning plate, neck harness, cable, resistance band, dumbbell (`dbLoadDefault: 'total'`), 4-way machine, bodyweight, isometric hold, and wrestler's neck bridge (917 total exercises, zero name/alias collisions, refreshed manifest checksum).
+  - Added de Leva (1996) bodyweight load entries for supine/prone/side-lying bodyweight neck lifts (~8% BW) and neck bridge (~55% BW), with `isometric-neck-hold` excluded from rep-tonnage.
+- **Import / Export & Unilateral Support:**
+  - Added FitNotes CSV export (`'Neck'`), Garmin `.fit` export (`26`), CSV/FitNotes import hints (`neck`, `neck flexors`, `neck extensors`, `cervical`, `sternocleidomastoid`, `splenius`), `'harness'` / `'neck harness'` equipment matching, and unilateral detection for lateral/side-lying neck lifts.
+
+### Fixed
+
+- **Non-Bodyweight Equipment Labels (`src/lib/exercises/format.ts`, `set-row.tsx`, `workout-detail-sheet.tsx`, `exercise-detail-sheet.tsx`, `session-metrics.ts`):**
+  - Added `isBodyweightEquipment(equipment)` so `band` and `other` (plate/harness) exercises logged without external weight render as `N reps` / `Unweighted` instead of `"BW × N"` / `"Bodyweight"`.
+- **Garmin `.fit` Neck Curl Classification (`src/lib/export/fit-export.ts`):**
+  - Prevented `/curl/` from hijacking neck curls into Bicep Curl (`7`) by matching neck lifts (excluding behind-neck pulldowns/presses) to `26`.
+- **Recovery Panel Minor Muscle Selection (`src/components/stats/muscle-recovery-panel.tsx`):**
+  - Tapping a minor or unranked muscle like Neck on the `<BodyMap />` while `Show all` is collapsed now immediately reveals and highlights its recovery card in the grid.
+
+### Changed
+
+- Updated analytics, recovery, routine muscle maps, Zod backup schemas, UI filters/pickers, metadata copy, tests, and `README.md` from `MUSCLES_21` / `21-muscle` to `MUSCLES_22` / `22-muscle`.
+
 ## [0.7.0] — 2026-12-21
 
 Major workout-floor ergonomics and history release introducing a dedicated Hevy-style **Sessions** feed with 21-muscle granularity, automatic unilateral L/R tracking, an audible non-overtime editable rest timer, reliable unconditional set-type controls across active workouts and routines, compact drag/arrow exercise reordering, routine exercise replacement, and a dark-mode-safe post-workout streak flame badge.

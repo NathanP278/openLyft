@@ -6,7 +6,7 @@ export interface FeatureModules {
   equipmentMath: boolean; // Gym profiles, DP plate deltas, machine pin stacks, dumbbell racks
   unilateral: boolean; // L/R split sets, switch-sides timer, paired-dumbbell 2x toggle
   intensifiers: boolean; // Dropsets, rest-pause/myo-reps, clusters, tempo, 0-rep fail sets
-  recovery: boolean; // 21-muscle ACWR fatigue decay, readiness %, weekly hard-set targets
+  recovery: boolean; // 22-muscle ACWR fatigue decay, readiness %, weekly hard-set targets
   calisthenics: boolean; // Timed holds clock, assisted exercises, 31-exercise progression ladders
 }
 

@@ -1,7 +1,7 @@
 import {
   getBodyBaseArtUrl,
   INERT_BODY_PARTS,
-  MUSCLES_21,
+  MUSCLES_22,
   MUSCLE_METADATA,
   splitBodyPaths,
   type BodySex,
@@ -382,14 +382,14 @@ function drawSingleBodyView(
         for (const part of INERT_BODY_PARTS) {
           for (const d of viewData.inert[part] ?? []) clipComposite.addPath(new Path2D(d));
         }
-        for (const slug of MUSCLES_21) {
+        for (const slug of MUSCLES_22) {
           for (const d of viewData.p[slug] ?? []) clipComposite.addPath(new Path2D(d));
         }
         octx.clip(clipComposite);
       }
 
       octx.globalCompositeOperation = isLight ? 'multiply' : 'color';
-      for (const slug of MUSCLES_21) {
+      for (const slug of MUSCLES_22) {
         const val = values[slug] ?? 0;
         if (val <= 0) continue;
         const alpha = 0.35 + Math.min(1, val) * 0.57;
@@ -445,7 +445,7 @@ function drawSingleBodyView(
     }
   }
 
-  for (const slug of MUSCLES_21) {
+  for (const slug of MUSCLES_22) {
     const val = values[slug] ?? 0;
     if (val > 0) {
       const alpha = 0.45 + Math.min(1, val) * 0.50;

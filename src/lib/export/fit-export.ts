@@ -74,6 +74,7 @@ const CATEGORY_BY_NAME: Array<[RegExp, number]> = [
   [/hyperextension|back extension/, 13],
   [/lateral raise|side raise|front raise|rear delt|reverse fly/, 14],
   [/\bfly|flye|crossover|pec deck/, 9],
+  [/^(?!.*behind[\s-]+neck).*\bneck\b/, 26],
   [/curl/, 7],
   [/lunge|split squat|step ?up/, 17],
   [/clean|snatch|jerk/, 18],
@@ -93,12 +94,12 @@ const CATEGORY_BY_NAME: Array<[RegExp, number]> = [
 
 const CATEGORY_BY_MUSCLE: Partial<Record<MuscleSlug, number>> = {
   chest: 0, 'front-delts': 24, 'side-delts': 14, 'rear-delts': 14,
-  lats: 21, 'upper-back': 23, trapezius: 26, 'lower-back': 13,
+  lats: 21, 'upper-back': 23, trapezius: 26, neck: 26, 'lower-back': 13,
   biceps: 7, triceps: 30, forearm: 7, abs: 6, obliques: 6,
   quadriceps: 28, hamstring: 15, gluteal: 10, calves: 1,
 };
 
-function fitCategoryFor(name: string, primaryMuscle?: MuscleSlug): number {
+export function fitCategoryFor(name: string, primaryMuscle?: MuscleSlug): number {
   const lower = name.toLowerCase();
   for (const [re, cat] of CATEGORY_BY_NAME) {
     if (re.test(lower)) return cat;

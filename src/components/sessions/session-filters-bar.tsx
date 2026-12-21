@@ -128,7 +128,7 @@ export function SessionFiltersBar({
         </div>
       </div>
 
-      {/* Row 2: 21-Muscle Granular Filter + Optional Routine Filter + Results / Clear */}
+      {/* Row 2: 22-Muscle Granular Filter + Optional Routine Filter + Results / Clear */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-52">
           <Filter

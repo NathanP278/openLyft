@@ -332,7 +332,7 @@ export default function SessionsPage() {
           <div className="space-y-1 max-w-sm">
             <h2 className="text-base font-semibold text-foreground">No workouts logged yet</h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Finish a workout to see your session feed with 21-muscle splits, volume deltas, and
+              Finish a workout to see your session feed with 22-muscle splits, volume deltas, and
               shareable recaps.
             </p>
           </div>

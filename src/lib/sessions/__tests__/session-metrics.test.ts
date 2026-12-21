@@ -510,4 +510,74 @@ describe('buildRoutineFromSession', () => {
       { phase: 'work', type: 'normal', targetWeightKg: null, repsMin: 8, repsMax: 12, targetDurationSec: null },
     ]);
   });
+
+  it('never labels non-bodyweight equipment (band/other) as BW when logged without external weight', () => {
+    const neckCatalog = new Map<string, CatalogExercise>([
+      [
+        'band-neck-extension',
+        {
+          id: 'band-neck-extension',
+          name: 'Band Neck Extension',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'neck',
+          secondaryMuscles: ['trapezius'],
+          equipment: 'band',
+        },
+      ],
+      [
+        'lying-plate-neck-flexion',
+        {
+          id: 'lying-plate-neck-flexion',
+          name: 'Lying Plate Neck Flexion',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'neck',
+          secondaryMuscles: [],
+          equipment: 'other',
+        },
+      ],
+      [
+        'lying-bodyweight-neck-flexion',
+        {
+          id: 'lying-bodyweight-neck-flexion',
+          name: 'Lying Bodyweight Neck Flexion',
+          aliases: [],
+          instructions: [],
+          primaryMuscle: 'neck',
+          secondaryMuscles: [],
+          equipment: 'bodyweight',
+        },
+      ],
+    ]);
+
+    const session = makeSession({
+      id: 's-neck-fmt',
+      exercises: [
+        {
+          id: 'e-band',
+          exerciseId: 'band-neck-extension',
+          nameSnapshot: 'Band Neck Extension',
+          sets: [{ id: 'sb1', phase: 'work', type: 'normal', weightKg: null, reps: 15, done: true }],
+        },
+        {
+          id: 'e-plate',
+          exerciseId: 'lying-plate-neck-flexion',
+          nameSnapshot: 'Lying Plate Neck Flexion',
+          sets: [{ id: 'sp1', phase: 'work', type: 'normal', weightKg: 0, reps: 12, done: true }],
+        },
+        {
+          id: 'e-bw',
+          exerciseId: 'lying-bodyweight-neck-flexion',
+          nameSnapshot: 'Lying Bodyweight Neck Flexion',
+          sets: [{ id: 'sbw1', phase: 'work', type: 'normal', weightKg: null, reps: 20, done: true }],
+        },
+      ],
+    });
+
+    const rows = buildExercisePreviewRows(session, neckCatalog, 'kg');
+    expect(rows[0].bestSetLabel).toBe('15 reps');
+    expect(rows[1].bestSetLabel).toBe('12 reps');
+    expect(rows[2].bestSetLabel).toBe('BW × 20');
+  });
 });

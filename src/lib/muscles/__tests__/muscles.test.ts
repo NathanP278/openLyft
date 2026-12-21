@@ -5,27 +5,29 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import {
   INERT_BODY_PARTS,
-  MUSCLES_21,
+  MUSCLES_22,
   MUSCLE_METADATA,
   getBodyBaseArtUrl,
   splitBodyPaths,
 } from '@/lib/muscles/muscles';
 import { BodyMap } from '@/components/muscles/body-map';
 
-describe('21-muscle geometry mapping', () => {
-  it('resolves non-empty SVG paths for all 21 muscles across male and female views', async () => {
+describe('22-muscle geometry mapping', () => {
+  it('resolves non-empty SVG paths for all 22 muscles across male and female views', async () => {
     const geom = await splitBodyPaths();
     for (const sex of ['male', 'female'] as const) {
       const present = new Set([
         ...Object.keys(geom[sex].front.p),
         ...Object.keys(geom[sex].back.p),
       ]);
-      for (const slug of MUSCLES_21) {
+      for (const slug of MUSCLES_22) {
         expect(present.has(slug), `${sex} missing ${slug}`).toBe(true);
         const frontPaths = geom[sex].front.p[slug] ?? [];
         const backPaths = geom[sex].back.p[slug] ?? [];
         expect(frontPaths.length + backPaths.length).toBeGreaterThan(0);
       }
+      expect(geom[sex].front.p.neck?.length).toBeGreaterThan(0);
+      expect(geom[sex].back.p.neck?.length).toBeGreaterThan(0);
     }
   });
 
@@ -43,9 +45,10 @@ describe('21-muscle geometry mapping', () => {
         ...Object.keys(geom[sex].front.inert),
         ...Object.keys(geom[sex].back.inert),
       ]);
-      for (const part of ['head', 'hair', 'neck', 'hands', 'feet'] as const) {
+      for (const part of ['head', 'hair', 'hands', 'feet'] as const) {
         expect(inertCombined.has(part)).toBe(true);
       }
+      expect(inertCombined.has('neck')).toBe(false);
     }
   });
 
@@ -204,12 +207,15 @@ describe('<BodyMap />', () => {
     expect(sideDeltsBtn).toHaveAttribute('aria-pressed', 'false');
 
     const latsBtn = screen.getByRole('button', { name: MUSCLE_METADATA.lats.label });
+    const neckBtn = screen.getByRole('button', { name: MUSCLE_METADATA.neck.label });
     fireEvent.click(chestBtn);
     fireEvent.keyDown(sideDeltsBtn, { key: 'Enter' });
     fireEvent.keyDown(latsBtn, { key: ' ' });
+    fireEvent.click(neckBtn);
 
     expect(onSelectMuscle).toHaveBeenNthCalledWith(1, 'chest');
     expect(onSelectMuscle).toHaveBeenNthCalledWith(2, 'side-delts');
     expect(onSelectMuscle).toHaveBeenNthCalledWith(3, 'lats');
+    expect(onSelectMuscle).toHaveBeenNthCalledWith(4, 'neck');
   });
 });

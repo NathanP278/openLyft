@@ -27,7 +27,7 @@ import { computeMuscleSetDistribution } from '@/lib/muscles/distribution';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
-import { isWeightedEquipment } from '@/lib/exercises/format';
+import { isBodyweightEquipment } from '@/lib/exercises/format';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import type { SessionPrSummary, SetPrFlags } from '@/lib/sessions/session-metrics';
 import type { BodyweightMode, CatalogExercise, CustomExercise, EquipmentKind } from '@/types/exercise';
@@ -83,10 +83,9 @@ function formatSetWeight(
       unit,
     });
   }
-  if (kg == null || (kg <= 0 && isWeightedEquipment(equipment))) {
-    return isWeightedEquipment(equipment) ? null : 'BW';
+  if (kg == null || kg <= 0) {
+    return isBodyweightEquipment(equipment) ? 'BW' : null;
   }
-  if (kg <= 0) return 'BW';
   const val = unit === 'lb' ? round2(kgToLb(kg)) : round2(kg);
   return `${val} ${unit}`;
 }
@@ -351,7 +350,7 @@ export function WorkoutDetailSheet({
               </div>
             </div>
 
-            {/* 21-Muscle Granular Horizontal Split Bars */}
+            {/* 22-Muscle Granular Horizontal Split Bars */}
             {muscleSplits.length > 0 ? (
               <section
                 data-testid="muscle-split-section"

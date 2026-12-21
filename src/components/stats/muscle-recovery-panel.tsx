@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SPRING_PILL, triggerHaptic, usePillLayoutId } from '@/lib/motion';
-import { MUSCLES_21, MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { MUSCLES_22, MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import {
   computeLast7DaysStrip,
   computeMuscleSetDistribution,
@@ -80,7 +80,7 @@ export function MuscleRecoveryPanel({
 
   const mergedWeeklyGoals = useMemo(() => {
     const out: Partial<Record<MuscleSlug, number>> = {};
-    for (const slug of MUSCLES_21) {
+    for (const slug of MUSCLES_22) {
       out[slug] = weeklyGoals[slug] ?? MUSCLE_METADATA[slug].weeklyTargetSets;
     }
     return out;
@@ -104,7 +104,7 @@ export function MuscleRecoveryPanel({
       return weekDistribution.mapValues;
     }
     const values: Partial<Record<MuscleSlug, number>> = {};
-    for (const slug of MUSCLES_21) {
+    for (const slug of MUSCLES_22) {
       const state = recoveryMap[slug];
       if (mode === 'recovery') {
         values[slug] = state.fatigue;
@@ -122,7 +122,7 @@ export function MuscleRecoveryPanel({
     const out: Partial<Record<MuscleSlug, string>> = {};
     if (mode === 'volume') {
       const rowBySlug = new Map(weekDistribution.rows.map((r) => [r.slug, r]));
-      for (const slug of MUSCLES_21) {
+      for (const slug of MUSCLES_22) {
         const row = rowBySlug.get(slug);
         const sets = row?.sets ?? 0;
         const target = row?.target ?? mergedWeeklyGoals[slug];
@@ -133,7 +133,7 @@ export function MuscleRecoveryPanel({
       }
       return out;
     }
-    for (const slug of MUSCLES_21) {
+    for (const slug of MUSCLES_22) {
       const state = recoveryMap[slug];
       if (mode === 'recovery') {
         out[slug] = `${state.readinessPct}% ready${state.hoursToReady > 0 ? ` · ${state.hoursToReady}h` : ''}`;
@@ -150,7 +150,7 @@ export function MuscleRecoveryPanel({
   }, [mode, weekDistribution.rows, mergedWeeklyGoals, recoveryMap]);
 
   const ranked = useMemo(() => {
-    return MUSCLES_21.map((slug) => recoveryMap[slug])
+    return MUSCLES_22.map((slug) => recoveryMap[slug])
       .filter((m) => showAll || !MUSCLE_METADATA[m.slug].isMinor || m.weeklyHardSets > 0)
       .sort((a, b) =>
         mode === 'recovery'
@@ -159,9 +159,18 @@ export function MuscleRecoveryPanel({
       );
   }, [recoveryMap, mode, showAll]);
 
+  const visibleCards = useMemo(() => {
+    const base = showAll ? ranked : ranked.slice(0, 12);
+    if (!selectedMuscle || base.some((item) => item.slug === selectedMuscle)) {
+      return base;
+    }
+    const selectedState = recoveryMap[selectedMuscle];
+    return selectedState ? [selectedState, ...base] : base;
+  }, [showAll, ranked, selectedMuscle, recoveryMap]);
+
   const untrainedMajorMuscles = useMemo(() => {
     const trainedSlugs = new Set(weekDistribution.rows.map((r) => r.slug));
-    return MUSCLES_21.filter((slug) => !MUSCLE_METADATA[slug].isMinor && !trainedSlugs.has(slug));
+    return MUSCLES_22.filter((slug) => !MUSCLE_METADATA[slug].isMinor && !trainedSlugs.has(slug));
   }, [weekDistribution.rows]);
 
   const toggleMuscle = (slug: MuscleSlug) => {
@@ -293,7 +302,7 @@ export function MuscleRecoveryPanel({
                     <div className="bg-surface-sub px-3.5 py-2.5">
                       <p className="text-[11px] text-muted-foreground">Muscles Hit</p>
                       <p className="text-base font-bold text-foreground">
-                        {weekDistribution.rows.length} / 21
+                        {weekDistribution.rows.length} / {MUSCLES_22.length}
                       </p>
                     </div>
                   </div>
@@ -338,7 +347,7 @@ export function MuscleRecoveryPanel({
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {(showAll ? ranked : ranked.slice(0, 12)).map((item) => {
+                  {visibleCards.map((item) => {
                     const isSelected = selectedMuscle === item.slug;
                     const overdueRatio =
                       item.daysSinceTrained === null
@@ -418,7 +427,7 @@ export function MuscleRecoveryPanel({
                   onClick={() => setShowAll((v) => !v)}
                   className="touch-target px-3.5 py-2 rounded-lg liquid-pill-glass text-xs font-medium text-muted-foreground hover:text-foreground"
                 >
-                  {showAll ? 'Show top muscles' : 'Show all 21 muscles'}
+                  {showAll ? 'Show top muscles' : `Show all ${MUSCLES_22.length} muscles`}
                 </button>
               </div>
             )}

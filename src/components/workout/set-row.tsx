@@ -11,7 +11,7 @@ import {
   triggerHaptic,
   usePrefersReducedMotion,
 } from '@/lib/motion';
-import { isWeightedEquipment } from '@/lib/exercises/format';
+import { isBodyweightEquipment } from '@/lib/exercises/format';
 import { formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { SetOptionsSheet } from '@/components/workout/set-options-sheet';
 import type { BodyweightMode, EquipmentKind } from '@/types/exercise';
@@ -128,9 +128,9 @@ export function SetRow({
           })} × ${prevHint.reps ?? '—'}`
         : prevHasPositiveWeight
           ? `${formatWeightNumber(prevHint.weightKg!, unit)} ${unit} × ${prevHint.reps ?? '—'}`
-          : isWeightedEquipment(equipment)
-            ? `${prevHint.reps ?? '—'} reps`
-            : `BW × ${prevHint.reps ?? '—'}`
+          : isBodyweightEquipment(equipment)
+            ? `BW × ${prevHint.reps ?? '—'}`
+            : `${prevHint.reps ?? '—'} reps`
       : '—';
 
   const effectiveRir =

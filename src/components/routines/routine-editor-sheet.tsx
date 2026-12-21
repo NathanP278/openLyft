@@ -763,7 +763,7 @@ function RoutineEditorSheetInner({
                 <div className="surface-glass-card rounded-xl p-6 text-center space-y-2">
                   <p className="text-sm font-medium text-foreground">No exercises yet</p>
                   <p className="text-xs text-muted-foreground">
-                    Add exercises first — your 21-muscle volume balance updates live below.
+                    Add exercises first — your 22-muscle volume balance updates live below.
                   </p>
                 </div>
               ) : (
@@ -1136,7 +1136,7 @@ function RoutineEditorSheetInner({
               )}
             </section>
 
-            {/* Collapsible Live 21-Muscle Heatmap */}
+            {/* Collapsible Live 22-Muscle Heatmap */}
             <section
               data-testid="routine-live-heatmap"
               className="surface-glass-card rounded-xl p-4 space-y-3"

@@ -1,4 +1,4 @@
-import { MUSCLES_21, MUSCLE_LABELS, type MuscleSlug } from '@/lib/muscles/muscles';
+import { MUSCLES_22, MUSCLE_LABELS, type MuscleSlug } from '@/lib/muscles/muscles';
 import { getTodayIsoDate } from '@/lib/units';
 import type { CatalogExercise } from '@/types/exercise';
 import type { WorkoutExercise, WorkoutSession } from '@/types/workout';
@@ -13,7 +13,7 @@ export const RADAR_AXES: readonly {
   {
     key: 'back',
     label: 'Back',
-    muscles: ['lats', 'upper-back', 'trapezius', 'lower-back'],
+    muscles: ['lats', 'upper-back', 'trapezius', 'neck', 'lower-back'],
   },
   {
     key: 'chest',
@@ -97,10 +97,10 @@ function toLocalIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-const MUSCLE_COUNT = MUSCLES_21.length;
-const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const MUSCLE_COUNT = MUSCLES_22.length;
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_22.map((m, i) => [m, i]));
 const MUSCLE_LABEL_RANK: Record<string, number> = (() => {
-  const sorted = [...MUSCLES_21].sort((a, b) => MUSCLE_LABELS[a].localeCompare(MUSCLE_LABELS[b]));
+  const sorted = [...MUSCLES_22].sort((a, b) => MUSCLE_LABELS[a].localeCompare(MUSCLE_LABELS[b]));
   const ranks: Record<string, number> = {};
   for (let i = 0; i < sorted.length; i++) ranks[sorted[i]] = i;
   return ranks;
@@ -221,7 +221,7 @@ export function computeMuscleSetDistribution(
   const mapValues: Partial<Record<MuscleSlug, number>> = {};
 
   for (let i = 0; i < MUSCLE_COUNT; i++) {
-    const slug = MUSCLES_21[i];
+    const slug = MUSCLES_22[i];
     const sets = rounded[i];
     const rawGoal = weeklyGoals?.[slug];
     const hasValidGoal = typeof rawGoal === 'number' && Number.isFinite(rawGoal) && rawGoal > 0;

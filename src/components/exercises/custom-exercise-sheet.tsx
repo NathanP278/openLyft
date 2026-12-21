@@ -16,7 +16,7 @@ import {
 import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { GlassSwitch } from '@/components/ui/glass-switch';
 import {
-  MUSCLES_21,
+  MUSCLES_22,
   type BodyweightMode,
   type CustomExercise,
   type EquipmentKind,
@@ -367,7 +367,7 @@ function CustomExerciseSheetInner({
                 onChange={(e) => handlePrimaryChange(e.target.value as MuscleSlug)}
                 className="liquid-input-well w-full px-3 py-2 rounded-lg text-xs text-foreground"
               >
-                {MUSCLES_21.map((m) => (
+                {MUSCLES_22.map((m) => (
                   <option key={m} value={m}>
                     {MUSCLE_METADATA[m].label}
                   </option>
@@ -407,7 +407,7 @@ function CustomExerciseSheetInner({
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {MUSCLES_21.filter((m) => m !== primaryMuscle).map((slug) => {
+              {MUSCLES_22.filter((m) => m !== primaryMuscle).map((slug) => {
                 const active = secondaryMuscles.includes(slug);
                 return (
                   <button

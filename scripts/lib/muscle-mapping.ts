@@ -35,6 +35,12 @@ export const OPENGYM_MUSCLE_ALIAS: Record<string, MuscleSlug | null> = {
   traps: 'trapezius',
   trapezius: 'trapezius',
   'levator scapulae': 'trapezius',
+  neck: 'neck',
+  'neck flexors': 'neck',
+  'neck extensors': 'neck',
+  cervical: 'neck',
+  splenius: 'neck',
+  sternocleidomastoid: 'neck',
   spine: 'lower-back',
   'lower back': 'lower-back',
   'lower-back': 'lower-back',
@@ -61,7 +67,6 @@ export const OPENGYM_MUSCLE_ALIAS: Record<string, MuscleSlug | null> = {
   feet: null,
   hands: null,
   'ankle stabilizers': null,
-  sternocleidomastoid: null,
   'cardiovascular system': null,
 };
 
@@ -102,16 +107,17 @@ export const UNDERREPRESENTED_MUSCLES = new Set<MuscleSlug>([
   'tibialis',
   'serratus',
   'lower-back',
+  'neck',
 ]);
 
 export const EACH_SIDE_RE =
-  /\b(single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral|bulgarian|split squat|lunge|step[- ]?up|side plank|suitcase|concentration curl|kickback|bayesian|pistol|shrimp|cossack|archer)\b/i;
+  /\b(single[- ]?(arm|leg)|one[- ]?(arm|leg)|unilateral|bulgarian|split squat|lunge|step[- ]?up|side plank|suitcase|concentration curl|kickback|bayesian|pistol|shrimp|cossack|archer|lateral neck|side[- ]?lying.*neck)\b/i;
 
 export const HOLD_NAME_RE =
   /\b(hold|plank|wall sit|l-sit|dead hang|arch hang|farmer.?s? (walk|carry)|suitcase carry|isometric|bridge hold|hang)\b/i;
 
 const DB_TOTAL_RE =
-  /\b(goblet|pullover|sumo squat|french press|two[- ]?hand|woodchop|russian twist|halo|svend)\b/i;
+  /\b(goblet|pullover|sumo squat|french press|two[- ]?hand|woodchop|russian twist|halo|svend|neck)\b/i;
 
 const CARDIO_NAME_RE =
   /treadmill|elliptical|stationary bike|air bike|assault bike|rowing machine|stair|skierg|vertical climber|outdoor run|outdoor cycling|outdoor walk|outdoor hike|swim\b/i;
@@ -154,6 +160,9 @@ export function mapGymManeMuscle(
     if (/\bserratus\b/i.test(name)) return { slug: 'serratus' };
     if (/\bhip flexor\b/i.test(name)) return { slug: 'hip-flexors' };
     if (/\badductor|groin|copenhagen\b/i.test(name)) return { slug: 'adductors' };
+    if (/\bneck (curl|flexion|extension|bridge|raise|harness|hold|isometric|lateral)\b|\blateral neck\b|\bwrestler.?s? bridge\b/i.test(name)) {
+      return { slug: 'neck' };
+    }
   }
   switch (raw) {
     case 'chest':
@@ -168,6 +177,8 @@ export function mapGymManeMuscle(
     }
     case 'trapezius':
       return { slug: 'trapezius' };
+    case 'neck':
+      return { slug: 'neck' };
     case 'lowerback':
       return { slug: 'lower-back' };
     case 'biceps':

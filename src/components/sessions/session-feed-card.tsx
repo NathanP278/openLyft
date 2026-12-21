@@ -213,7 +213,7 @@ export function SessionFeedCard({
           </div>
         </div>
 
-        {/* 21-Muscle Granular Split + Compact Body Map */}
+        {/* 22-Muscle Granular Split + Compact Body Map */}
         {muscleBars.length > 0 ? (
           <div className="flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-surface-sub/45 px-3.5 py-2.5">
             <div className="flex-1 min-w-0 space-y-2">

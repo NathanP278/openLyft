@@ -1,6 +1,6 @@
 import { computeExerciseHistory } from '@/lib/analytics/exercise-stats';
 import { generateId } from '@/lib/db/openlyft-db';
-import { isWeightedEquipment } from '@/lib/exercises/format';
+import { isBodyweightEquipment } from '@/lib/exercises/format';
 import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
 import { effectiveSetWeightAndReps } from '@/lib/training/effort';
 import { formatWeight, type WeightUnit } from '@/lib/units';
@@ -224,7 +224,7 @@ function formatBestSetLabel(
       }
       if (w > 0 && r > 0) return `${formatWeight(w, unit)} × ${r}`;
       if (r > 0) {
-        return isWeightedEquipment(equipment) ? `${r} ${r === 1 ? 'rep' : 'reps'}` : `BW × ${r}`;
+        return isBodyweightEquipment(equipment) ? `BW × ${r}` : `${r} ${r === 1 ? 'rep' : 'reps'}`;
       }
       if (w > 0) return formatWeight(w, unit);
       return '—';
@@ -261,9 +261,9 @@ function formatBestSetLabel(
     return `${loadLabel} × ${Math.round(dur)}s`;
   }
   if (reps > 0) {
-    return isWeightedEquipment(equipment)
-      ? `${reps} ${reps === 1 ? 'rep' : 'reps'}`
-      : `BW × ${reps}`;
+    return isBodyweightEquipment(equipment)
+      ? `BW × ${reps}`
+      : `${reps} ${reps === 1 ? 'rep' : 'reps'}`;
   }
   if (dur > 0) {
     return `${Math.round(dur)}s`;

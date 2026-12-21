@@ -1,6 +1,6 @@
-import { MUSCLES_21, type MuscleSlug } from '@/types/exercise';
+import { MUSCLES_22, type MuscleSlug } from '@/types/exercise';
 
-export { MUSCLES_21 };
+export { MUSCLES_22 };
 export type { MuscleSlug };
 
 export type MuscleRegion = 'push' | 'pull' | 'legs' | 'core';
@@ -63,6 +63,14 @@ export const MUSCLE_METADATA: Record<MuscleSlug, MuscleMetadata> = {
     region: 'pull',
     weeklyTargetSets: 8,
     recoveryHalfLifeHours: 30,
+  },
+  neck: {
+    slug: 'neck',
+    label: 'Neck',
+    region: 'pull',
+    weeklyTargetSets: 6,
+    recoveryHalfLifeHours: 24,
+    isMinor: true,
   },
   'lower-back': {
     slug: 'lower-back',
@@ -170,17 +178,17 @@ export const MUSCLE_METADATA: Record<MuscleSlug, MuscleMetadata> = {
 };
 
 export const MUSCLE_LABELS: Record<MuscleSlug, string> = Object.fromEntries(
-  MUSCLES_21.map((slug) => [slug, MUSCLE_METADATA[slug].label]),
+  MUSCLES_22.map((slug) => [slug, MUSCLE_METADATA[slug].label]),
 ) as Record<MuscleSlug, string>;
 
 export const MUSCLE_REGIONS: Record<MuscleRegion, readonly MuscleSlug[]> = {
   push: ['chest', 'front-delts', 'side-delts', 'triceps'],
-  pull: ['lats', 'upper-back', 'trapezius', 'rear-delts', 'lower-back', 'biceps', 'forearm'],
+  pull: ['lats', 'upper-back', 'trapezius', 'neck', 'rear-delts', 'lower-back', 'biceps', 'forearm'],
   legs: ['quadriceps', 'hamstring', 'gluteal', 'adductors', 'calves', 'hip-flexors', 'tibialis'],
   core: ['abs', 'obliques', 'serratus'],
 };
 
-const MUSCLE_SET = new Set<string>(MUSCLES_21);
+const MUSCLE_SET = new Set<string>(MUSCLES_22);
 
 export function isMuscleSlug(value: string): value is MuscleSlug {
   return MUSCLE_SET.has(value);
@@ -193,7 +201,6 @@ export function getMuscleLabel(slug: MuscleSlug): string {
 export const INERT_BODY_PARTS = [
   'head',
   'hair',
-  'neck',
   'hands',
   'feet',
   'knees',
@@ -337,7 +344,7 @@ export function peekSplitBodyPaths(): SplitBodyGeometry | null {
 
 /**
  * Dynamically loads MIT MuscleMap geometry (`./body-paths`) and splits compound regions
- * so all 21 muscles in `MUSCLES_21` resolve to non-empty SVG path arrays on both male and
+ * so all 22 muscles in `MUSCLES_22` resolve to non-empty SVG path arrays on both male and
  * female silhouettes while inert silhouette parts stay separated in `inert`.
  */
 export function splitBodyPaths(): Promise<SplitBodyGeometry> {

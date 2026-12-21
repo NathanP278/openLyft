@@ -31,6 +31,8 @@ const EQUIPMENT_SUFFIXES = new Set([
   'ez bar',
   'trap bar',
   'plate',
+  'harness',
+  'neck harness',
   'sled',
   'leverage',
   'suspension',

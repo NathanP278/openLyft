@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent } fr
 import {
   getBodyBaseArtUrl,
   INERT_BODY_PARTS,
-  MUSCLES_21,
+  MUSCLES_22,
   MUSCLE_METADATA,
   peekSplitBodyPaths,
   splitBodyPaths,
@@ -235,7 +235,7 @@ function BodyViewSvg({
               <path key={`clip-inert-${part}-${index}`} d={d} />
             )),
           )}
-          {MUSCLES_21.map((slug) =>
+          {MUSCLES_22.map((slug) =>
             (viewData.p[slug] ?? []).map((d, index) => (
               <path key={`clip-m-${slug}-${index}`} d={d} />
             )),
@@ -263,7 +263,7 @@ function BodyViewSvg({
             />
           ));
         })}
-        {MUSCLES_21.map((slug) =>
+        {MUSCLES_22.map((slug) =>
           (viewData.p[slug] ?? []).map((d, index) => (
             <path
               key={`fallback-${slug}-${index}`}
@@ -296,7 +296,7 @@ function BodyViewSvg({
         style={{ pointerEvents: 'none' }}
         aria-hidden="true"
       >
-        {MUSCLES_21.map((slug) => {
+        {MUSCLES_22.map((slug) => {
           const paths = viewData.p[slug];
           if (!paths?.length) return null;
           const isSelected = selectedSet.has(slug);
@@ -326,7 +326,7 @@ function BodyViewSvg({
 
       {/* Unclipped interactive stroke, glow, and hit-target layer */}
       <g data-body-muscles="true">
-        {MUSCLES_21.map((slug) => {
+        {MUSCLES_22.map((slug) => {
           const paths = viewData.p[slug];
           if (!paths?.length) return null;
 

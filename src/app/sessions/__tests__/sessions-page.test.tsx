@@ -135,7 +135,7 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     ]);
   });
 
-  it('renders reverse-chronological feed cards with KPIs, 21-muscle bars, mini BodyMap, 4+ exercise preview, and volume delta pill (omitted when prior volume is 0)', async () => {
+  it('renders reverse-chronological feed cards with KPIs, 22-muscle bars, mini BodyMap, 4+ exercise preview, and volume delta pill (omitted when prior volume is 0)', async () => {
     const priorPush = makeSession({
       id: 'w-push-1',
       name: 'Push Day',
@@ -263,7 +263,7 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     // Prior core had 0 kg working volume -> volume delta pill must be omitted
     expect(within(cards[1]).queryByTestId('volume-delta-pill')).not.toBeInTheDocument();
 
-    // 21-muscle split bars + compact BodyMap on card 0
+    // 22-muscle split bars + compact BodyMap on card 0
     await waitFor(() => {
       const bars = within(cards[0]).getAllByTestId('feed-muscle-bar');
       expect(bars.length).toBeGreaterThan(0);
@@ -282,7 +282,7 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
     expect(within(cards[0]).getByText(/See all 5 exercises/i)).toBeInTheDocument();
   });
 
-  it('filters by search query, PRs Only toggle, and 21-muscle granular filter including secondary muscles', async () => {
+  it('filters by search query, PRs Only toggle, and 22-muscle granular filter including secondary muscles', async () => {
     const pullSession = makeSession({
       id: 'w-pull',
       name: 'Back Focus',
@@ -356,7 +356,7 @@ describe('SessionsPage feed & Dashboard cleanup', () => {
       expect(screen.getAllByTestId('session-feed-card')).toHaveLength(3);
     });
 
-    // 2. 21-muscle granular filter: 'biceps' matches pullSession where biceps is a SECONDARY muscle
+    // 2. 22-muscle granular filter: 'biceps' matches pullSession where biceps is a SECONDARY muscle
     const muscleSelect = screen.getByLabelText('Filter by muscle');
     fireEvent.change(muscleSelect, { target: { value: 'biceps' } });
     await waitFor(() => {

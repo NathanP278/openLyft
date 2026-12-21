@@ -27,7 +27,7 @@ import { MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import { rirToRpe } from '@/lib/training/effort';
 import { formatWeight, kgToLb, round2, type WeightUnit } from '@/lib/units';
 import { computeEffectiveLoadKg, formatBodyweightSetLabel } from '@/lib/training/bodyweight-load';
-import { formatEquipment, isWeightedEquipment } from '@/lib/exercises/format';
+import { formatEquipment, isBodyweightEquipment } from '@/lib/exercises/format';
 import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { BodyMap } from '@/components/muscles/body-map';
 import { GlassSwitch } from '@/components/ui/glass-switch';
@@ -254,7 +254,7 @@ function formatSetMainText(
   } else if (weightText) {
     primarySegment = weightText;
   } else if (repsText !== null) {
-    primarySegment = isWeightedEquipment(equipment) ? `${repsText} reps` : `BW × ${repsText}`;
+    primarySegment = isBodyweightEquipment(equipment) ? `BW × ${repsText}` : `${repsText} reps`;
   }
 
   if (set.drops && set.drops.length > 0) {
@@ -702,9 +702,9 @@ function ExerciseDetailSheetBody({
         value:
           exercise?.assisted || exercise?.bodyweightMode === 'assisted'
             ? 'Assisted'
-            : isWeightedEquipment(exercise?.equipment)
-              ? 'Unweighted'
-              : 'Bodyweight',
+            : isBodyweightEquipment(exercise?.equipment)
+              ? 'Bodyweight'
+              : 'Unweighted',
         delta: null,
       },
       {

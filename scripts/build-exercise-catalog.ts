@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { MUSCLES_21 } from '../src/lib/muscles/muscles';
+import { MUSCLES_22 } from '../src/lib/muscles/muscles';
 import {
   CATALOG_BIOMECHANICS_MAP,
   classifyCatalogBodyweight,
@@ -298,7 +298,7 @@ function main(): void {
 
   candidates.sort((a, b) => b.score - a.score || (a.exercise.openGymId ?? '').localeCompare(b.exercise.openGymId ?? ''));
 
-  const muscleCounts = new Map<MuscleSlug, number>(MUSCLES_21.map((m) => [m, 0]));
+  const muscleCounts = new Map<MuscleSlug, number>(MUSCLES_22.map((m) => [m, 0]));
   for (const ex of catalog) muscleCounts.set(ex.primaryMuscle, (muscleCounts.get(ex.primaryMuscle) ?? 0) + 1);
 
   const pickedIds = new Set<string>();
@@ -308,7 +308,7 @@ function main(): void {
     muscleCounts.set(c.exercise.primaryMuscle, (muscleCounts.get(c.exercise.primaryMuscle) ?? 0) + 1);
   };
 
-  for (const muscle of MUSCLES_21) {
+  for (const muscle of MUSCLES_22) {
     for (const c of candidates) {
       if (catalog.length >= TARGET_CATALOG_SIZE || (muscleCounts.get(muscle) ?? 0) >= MIN_PER_MUSCLE_QUOTA) break;
       if (c.exercise.primaryMuscle === muscle && !pickedIds.has(c.exercise.id)) addCandidate(c);

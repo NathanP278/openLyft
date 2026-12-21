@@ -34,3 +34,12 @@ export function isWeightedEquipment(equipment?: EquipmentKind | null): boolean {
     equipment !== 'other'
   );
 }
+
+/**
+ * Returns true only when the exercise equipment is explicitly `bodyweight`.
+ * Prevents `band`, `other` (e.g. weight plates / neck harness), or unknown equipment
+ * from being mislabeled as "BW" when logged without an external weight.
+ */
+export function isBodyweightEquipment(equipment?: EquipmentKind | null): boolean {
+  return equipment === 'bodyweight';
+}

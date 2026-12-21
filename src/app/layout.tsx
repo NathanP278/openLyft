@@ -25,7 +25,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'openLyft — Offline-First Strength & Hypertrophy Tracker',
   description:
-    '100% free, offline-first strength and hypertrophy training PWA with 21-muscle recovery maps, structured routines, and progressive disclosure.',
+    '100% free, offline-first strength and hypertrophy training PWA with 22-muscle recovery maps, structured routines, and progressive disclosure.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

@@ -2,7 +2,7 @@ import type { CatalogExercise, ExerciseConfig } from '@/types/exercise';
 import type { SideSetData, WeightOrigin, WorkoutExercise } from '@/types/workout';
 
 export const SINGLE_SIDE_NAME_RE =
-  /\b(?:single[- ]?(?:arm|leg|hand|side)|one[- ]?(?:arm|leg|hand|side)|unilateral|bulgarian|split squats?|lunges?|step[- ]?ups?|side planks?|suitcase|concentration curls?|kickbacks?|bayesian|pistol|shrimp|cossack|archer|meadows rows?|kroc rows?)\b/i;
+  /\b(?:single[- ]?(?:arm|leg|hand|side)|one[- ]?(?:arm|leg|hand|side)|unilateral|bulgarian|split squats?|lunges?|step[- ]?ups?|side planks?|suitcase|concentration curls?|kickbacks?|bayesian|pistol|shrimp|cossack|archer|meadows rows?|kroc rows?|lateral neck|side[- ]?lying.*neck)\b/i;
 
 export function resolveIsUnilateral(
   catalogEx?: Pick<CatalogExercise, 'name' | 'eachSideDefault'> | null,

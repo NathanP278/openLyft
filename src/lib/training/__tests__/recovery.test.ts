@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { computeMuscleRecovery } from '@/lib/training/recovery';
-import { MUSCLES_21 } from '@/lib/muscles/muscles';
+import { MUSCLES_22 } from '@/lib/muscles/muscles';
 import type { CatalogExercise } from '@/types/exercise';
 import type { WorkoutSession } from '@/types/workout';
 
-describe('21-muscle ACWR fatigue decay & weekly hard-set landmarks', () => {
+describe('22-muscle ACWR fatigue decay & weekly hard-set landmarks', () => {
   it('bounds fatigue strictly in [0,1] for novice with zero chronic history, excludes warmups, and decays with half-lives (Review Focus #4)', () => {
     const now = Date.UTC(2026, 11, 11, 12, 0);
     const catalog = new Map<string, CatalogExercise>([
@@ -52,8 +52,8 @@ describe('21-muscle ACWR fatigue decay & weekly hard-set landmarks', () => {
 
     const rec = computeMuscleRecovery(sessions, catalog, { chest: 12 }, now);
 
-    // Every one of the 21 muscles must have finite bounded state
-    for (const slug of MUSCLES_21) {
+    // Every one of the 22 muscles must have finite bounded state
+    for (const slug of MUSCLES_22) {
       expect(Number.isFinite(rec[slug].fatigue)).toBe(true);
       expect(rec[slug].fatigue).toBeGreaterThanOrEqual(0);
       expect(rec[slug].fatigue).toBeLessThanOrEqual(1);
@@ -77,7 +77,7 @@ describe('21-muscle ACWR fatigue decay & weekly hard-set landmarks', () => {
 
   it('returns fresh ready state with zero NaN for completely empty history', () => {
     const rec = computeMuscleRecovery([], new Map(), {}, Date.UTC(2026, 11, 11));
-    for (const slug of MUSCLES_21) {
+    for (const slug of MUSCLES_22) {
       expect(rec[slug].fatigue).toBe(0);
       expect(rec[slug].readinessPct).toBe(100);
       expect(rec[slug].status).toBe('ready');

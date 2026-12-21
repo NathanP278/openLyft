@@ -1,5 +1,5 @@
 import { detectPeriodPrs, type MonthlyPrEntry } from '@/lib/analytics/period-prs';
-import { MUSCLES_21 } from '@/lib/muscles/muscles';
+import { MUSCLES_22 } from '@/lib/muscles/muscles';
 import { computeWorkingVolumeKg, countWorkingSets } from '@/lib/workout/training-days';
 import type { WeightUnit } from '@/lib/units';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
@@ -17,7 +17,7 @@ const SHORT_MONTHS = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ] as const;
 
-const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_22.map((m, i) => [m, i]));
 
 export interface SixMonthBar {
   yearMonth: string;
@@ -153,7 +153,7 @@ function aggregateMuscleLoad(
   sessions: WorkoutSession[],
   catalogById: Map<string, CatalogExercise>,
 ): Partial<Record<MuscleSlug, number>> {
-  const buckets = new Float64Array(MUSCLES_21.length);
+  const buckets = new Float64Array(MUSCLES_22.length);
   let touchedMask = 0;
 
   for (let i = 0; i < sessions.length; i++) {
@@ -199,7 +199,7 @@ function aggregateMuscleLoad(
     const lsb = mask & -mask;
     const idx = 31 - Math.clz32(lsb);
     mask ^= lsb;
-    totals[MUSCLES_21[idx]] = buckets[idx];
+    totals[MUSCLES_22[idx]] = buckets[idx];
   }
   return totals;
 }

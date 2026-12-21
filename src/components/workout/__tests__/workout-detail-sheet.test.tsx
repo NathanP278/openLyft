@@ -117,8 +117,8 @@ const CURRENT_SESSION: WorkoutSession = {
   updatedAt: 2,
 };
 
-describe('<WorkoutDetailSheet /> (Hevy layout + 21-muscle split)', () => {
-  it('renders 21-muscle horizontal Muscle Split bars showing top 3 by default with Show N more / Show less toggle', () => {
+describe('<WorkoutDetailSheet /> (Hevy layout + 22-muscle split)', () => {
+  it('renders 22-muscle horizontal Muscle Split bars showing top 3 by default with Show N more / Show less toggle', () => {
     render(
       <WorkoutDetailSheet
         session={CURRENT_SESSION}

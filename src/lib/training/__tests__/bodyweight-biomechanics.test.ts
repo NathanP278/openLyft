@@ -273,5 +273,28 @@ describe('bodyweight biomechanics engine (Track 4 Task 1)', () => {
     const plateRaise = catalog.find((e) => e.id === 'plate-front-raise');
     expect(plateRaise?.bodyweightLoadPct).toBe(0);
     expect(plateRaise?.bodyweightMode).toBe('none');
+
+    // Neck catalog coverage: bodyweight, isometric hold, bridge, and single-dumbbell total load
+    const bwNeck = catalog.find((e) => e.id === 'lying-bodyweight-neck-flexion');
+    expect(bwNeck?.primaryMuscle).toBe('neck');
+    expect(bwNeck?.bodyweightLoadPct).toBe(0.08);
+    expect(bwNeck?.bodyweightMode).toBe('bodyweight');
+
+    const sideBwNeck = catalog.find((e) => e.id === 'side-lying-bodyweight-neck-flexion');
+    expect(sideBwNeck?.eachSideDefault).toBe(true);
+    expect(sideBwNeck?.bodyweightLoadPct).toBe(0.08);
+
+    const neckBridge = catalog.find((e) => e.id === 'neck-bridge');
+    expect(neckBridge?.hold).toBe(true);
+    expect(neckBridge?.bodyweightLoadPct).toBe(0.55);
+
+    const isoNeck = catalog.find((e) => e.id === 'isometric-neck-hold');
+    expect(isoNeck?.hold).toBe(true);
+    expect(isoNeck?.bodyweightLoadPct).toBe(0);
+    expect(isoNeck?.bodyweightMode).toBe('none');
+
+    const dbNeck = catalog.find((e) => e.id === 'lying-dumbbell-neck-flexion');
+    expect(dbNeck?.dbLoadDefault).toBe('total');
+    expect(dbNeck?.bodyweightMode).toBe('none');
   });
 });

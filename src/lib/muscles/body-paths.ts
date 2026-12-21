@@ -2,7 +2,7 @@
 //
 // Converted from MuscleMap by Melih Colpan (MIT License); see NOTICE.md.
 // Four views (male/female x front/back), each a viewBox plus one SVG path list
-// per body part. Non-muscle silhouette parts (head, hair, neck, hands, feet,
+// per body part. Non-muscle silhouette parts (head, hair, hands, feet,
 // knees, ankles) are separated as inert outlines by splitBodyPaths().
 //
 // ~94 KB raw (~40 KB gzip). MUST ONLY be loaded via dynamic import('./body-paths')

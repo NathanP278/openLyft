@@ -166,7 +166,7 @@ describe('MuscleRecoveryPanel', () => {
 
     // Untrained mode: trained-today copy (never "0d ago") + overdue progress bar styling
     fireEvent.click(screen.getByRole('button', { name: /^untrained$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /show all 21 muscles/i }));
+    fireEvent.click(screen.getByRole('button', { name: /show all 22 muscles/i }));
     expect(screen.queryByText('0d ago')).not.toBeInTheDocument();
     expect(screen.getAllByText('Trained today').length).toBeGreaterThanOrEqual(1);
     const notLoggedCard = screen
@@ -174,5 +174,30 @@ describe('MuscleRecoveryPanel', () => {
       .find((btn) => btn.textContent?.includes('Not logged'));
     expect(notLoggedCard).toBeDefined();
     expect(notLoggedCard?.querySelector('.bg-violet')).not.toBeNull();
+  });
+
+  it('reveals a minor muscle card when Neck is tapped on the BodyMap even while Show all is collapsed', async () => {
+    render(
+      <MuscleRecoveryPanel
+        sessions={SESSIONS}
+        catalogById={CATALOG}
+        weeklyGoals={{}}
+        bodyMapSex="male"
+        referenceNowMs={REF_NOW_MS}
+      />,
+    );
+
+    // By default (showAll=false) minor muscle Neck with 0 sets is not shown in the card grid
+    expect(
+      screen.queryByRole('button', { name: /Neck.*0 \/ 6 hard sets \(7d\)/i }),
+    ).not.toBeInTheDocument();
+
+    // Tapping Neck on BodyMap selects it and reveals its highlighted card in the grid
+    const neckBtn = await screen.findByRole('button', { name: /^Neck$/i });
+    fireEvent.click(neckBtn);
+
+    expect(screen.getByTestId('body-map-callout')).toHaveTextContent(/Neck · 100% ready/i);
+    const neckCard = screen.getByRole('button', { name: /Neck.*0 \/ 6 hard sets \(7d\)/i });
+    expect(neckCard).toHaveAttribute('aria-pressed', 'true');
   });
 });

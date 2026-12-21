@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { exportWorkoutsCsv, exportWeighInsCsv } from '@/lib/export/csv-export';
-import { encodeWorkoutFit, fitCrc } from '@/lib/export/fit-export';
+import { encodeWorkoutFit, fitCategoryFor, fitCrc } from '@/lib/export/fit-export';
 import {
   clearWebdavConfigLocal,
   loadWebdavConfigLocal,
@@ -193,5 +193,14 @@ describe('CSV export, Garmin FIT & WebDAV backup', () => {
       fetchFn: async () => new Response('Not Found', { status: 404 }),
     });
     expect(missingRes.ok).toBe(false);
+  });
+
+  it('classifies neck curls/extensions to FIT neck/shrug category without hijacking behind-neck lifts', () => {
+    expect(fitCategoryFor('Plate Neck Curl', 'neck')).toBe(26);
+    expect(fitCategoryFor('Lying Plate Neck Flexion', 'neck')).toBe(26);
+    expect(fitCategoryFor('Cable Neck Curl', 'neck')).toBe(26);
+    expect(fitCategoryFor('Custom Isometric', 'neck')).toBe(26);
+    expect(fitCategoryFor('Cable Wide Grip Rear Pulldown Behind Neck', 'lats')).toBe(21);
+    expect(fitCategoryFor('Smith Behind Neck Press', 'front-delts')).toBe(24);
   });
 });

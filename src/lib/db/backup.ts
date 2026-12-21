@@ -5,10 +5,10 @@ import {
   DIRTY_SYNC_KEY, PENDING_REPLACE_SYNC_KEY,
   isCloudSyncEnabled, isLocalOnlyMode, runWithoutCentralSyncEcho, syncWithServer,
 } from './cloud-sync';
-import { MUSCLES_21 } from '@/types/exercise';
+import { MUSCLES_22 } from '@/types/exercise';
 import type { SyncTableName } from '@/types/suite';
 
-export const MuscleSlugSchema = z.enum(MUSCLES_21);
+export const MuscleSlugSchema = z.enum(MUSCLES_22);
 export const EquipmentKindSchema = z.enum([
   'barbell', 'dumbbell', 'cable', 'machine', 'smith', 'kettlebell',
   'ez-bar', 'trap-bar', 'band', 'bodyweight', 'sled', 'cardio', 'other',

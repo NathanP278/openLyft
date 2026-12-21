@@ -30,7 +30,7 @@ Zero subscriptions · Zero paywalls · Zero mandatory accounts · Full data owne
 Most strength trackers lock routine limits, progression charts, muscle recovery, or workout history behind recurring subscriptions and proprietary clouds. **openLyft** gives you the entire training stack for free under **AGPL-3.0**:
 
 - **Instant & Offline-First:** Boots directly from local IndexedDB (`openLyftDB` & `openLyftCacheDB`) with zero network gate—log workouts reliably in zero-signal basement gyms.
-- **Calm by Default, Deep on Demand:** Starts uncluttered with a General Fitness preset, then unlocks 7 modular systems (progression waves, RPE/RIR autoregulation, DP barbell plate math, unilateral L/R tracking, intensifiers, 21-muscle ACWR recovery, and calisthenics ladders) whenever you want them.
+- **Calm by Default, Deep on Demand:** Starts uncluttered with a General Fitness preset, then unlocks 7 modular systems (progression waves, RPE/RIR autoregulation, DP barbell plate math, unilateral L/R tracking, intensifiers, 22-muscle ACWR recovery, and calisthenics ladders) whenever you want them.
 - **Complete Data Sovereignty:** Lossless import from Hevy, Strong, FitNotes (including offline pure-TypeScript SQLite reading), openGym, and GymMane; export anytime to CSV, Garmin `.fit`, JSON, or your own WebDAV server.
 - **Self-Hostable & Sync-Ready:** Run locally in your browser forever, or deploy on Vercel, Render, Railway, or Docker with local SQLite or Turso Cloud sync.
 
@@ -43,10 +43,10 @@ Most strength trackers lock routine limits, progression charts, muscle recovery,
 
 <img src="docs/images/workout-desktop.png" alt="openLyft Active Workout Stage with plate math, bodyweight load engine, and rest timer" width="100%" />
 
-### 21-Muscle ACWR Recovery & Weekly Volume
+### 22-Muscle ACWR Recovery & Weekly Volume
 *Interactive front & back anatomical SVG body maps with fatigue decay, readiness percentages, and per-muscle weekly hard-set targets.*
 
-<img src="docs/images/stats-recovery-desktop.png" alt="openLyft 21-Muscle ACWR Recovery Map and Weekly Volume" width="100%" />
+<img src="docs/images/stats-recovery-desktop.png" alt="openLyft 22-Muscle ACWR Recovery Map and Weekly Volume" width="100%" />
 
 ### GitHub-Style Training Calendar & Unlimited Reports
 
@@ -68,7 +68,7 @@ Most strength trackers lock routine limits, progression charts, muscle recovery,
 
 ### Built for One-Handed Gym-Floor Mobile Use
 
-| Home Cockpit | Active Workout Stage | 21-Muscle Recovery |
+| Home Cockpit | Active Workout Stage | 22-Muscle Recovery |
 | :---: | :---: | :---: |
 | <img src="docs/images/mobile-home.png" alt="openLyft Mobile Home Cockpit" width="260" /> | <img src="docs/images/mobile-workout.png" alt="openLyft Mobile Active Workout" width="260" /> | <img src="docs/images/mobile-recovery.png" alt="openLyft Mobile Muscle Recovery Map" width="260" /> |
 
@@ -84,7 +84,7 @@ Most strength trackers lock routine limits, progression charts, muscle recovery,
 - **Flexible Session Editing:** Pause/resume clock, finish-date/time editor (supporting overnight & DST-safe sessions), and reopen completed workouts anytime.
 
 ### Routines, Scheduling & Equipment Math
-- **Guilt-Free Scheduling:** Switch between a rolling **Rotation Queue** (never punishes missed days) or a **Weekly Calendar Plan**, with routine folders, multi-select exercise picker, workout-style per-set targets, and live 21-muscle routine heatmaps.
+- **Guilt-Free Scheduling:** Switch between a rolling **Rotation Queue** (never punishes missed days) or a **Weekly Calendar Plan**, with routine folders, multi-select exercise picker, workout-style per-set targets, and live 22-muscle routine heatmaps.
 - **6 Built-In Starter Programs:** Full Body 3-Day, Upper / Lower 4-Day, Push / Pull / Legs, StrongLifts 5×5, 5/3/1 Wave, and Calisthenics Levels 1–5.
 - **Stateless Progression Engine:** Linear, Greyskull, double progression, volume progression, `%TM` wave blocks, RPE/RIR effort caps, Tuchscherer RPE e1RM tables, and automatic stall deload cues.
 - **Gym Profiles & Plate Math:** Per-gym equipment availability filters, bounded-knapsack DP barbell plate solver with condensed load/unload deltas, custom dumbbell racks, and machine pin-stack snapping.
@@ -95,7 +95,7 @@ Most strength trackers lock routine limits, progression charts, muscle recovery,
 - **31-Step Calisthenics Ladders:** Built-in bodyweight skill progressions (push-ups, pull-ups, dips, rows, squats, handstands, levers, planche) and timed isometric hold clocks.
 
 ### Analytics, Recovery & Share Cards
-- **21-Muscle ACWR Recovery:** Interactive front/back SVG anatomy maps showing muscle readiness %, hours to full recovery, weekly hard-set landmarks, and untrained muscle highlights.
+- **22-Muscle ACWR Recovery:** Interactive front/back SVG anatomy maps showing muscle readiness %, hours to full recovery, weekly hard-set landmarks, and untrained muscle highlights.
 - **GitHub-Style Calendar Heatmaps:** Month, Quarter, and Year contribution matrices with 4 intensity tiers, logged rest days, active weekly streaks, and full keyboard arrow navigation.
 - **Unlimited Historical Reports:** Month, Quarter, and Year reports with period-over-period deltas, 6-month trend bars, Rep-Max ladders, Main Exercises e1RM charts, and bodyweight + 14-point tape measurement tracking.
 - **6-Slide Offline Share Card Deck:** Swipeable 1080×1350 PNG recap and period cards rendered 100% locally via HTML Canvas (Dark, Light, and Transparent modes) with BodyMap compositing, native Web Share, PNG download, and clipboard copy.

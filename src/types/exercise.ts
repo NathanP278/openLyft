@@ -1,4 +1,4 @@
-export const MUSCLES_21 = [
+export const MUSCLES_22 = [
   'chest',
   'front-delts',
   'side-delts',
@@ -6,6 +6,7 @@ export const MUSCLES_21 = [
   'lats',
   'upper-back',
   'trapezius',
+  'neck',
   'lower-back',
   'biceps',
   'triceps',
@@ -22,7 +23,7 @@ export const MUSCLES_21 = [
   'tibialis',
 ] as const;
 
-export type MuscleSlug = (typeof MUSCLES_21)[number];
+export type MuscleSlug = (typeof MUSCLES_22)[number];
 
 export type EquipmentKind =
   | 'barbell'

@@ -1,4 +1,4 @@
-import { MUSCLES_21 } from '@/lib/muscles/muscles';
+import { MUSCLES_22 } from '@/lib/muscles/muscles';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import type { Routine, SetPhase } from '@/types/workout';
 
@@ -11,7 +11,7 @@ export type RoutineMuscleInput =
   | Pick<Routine, 'slots'>
   | { exercises: RoutineExerciseSetsLike[] };
 
-const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_21.map((m, i) => [m, i]));
+const MUSCLE_INDEX = new Map<MuscleSlug, number>(MUSCLES_22.map((m, i) => [m, i]));
 
 function roundSets(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -29,7 +29,7 @@ export function computeRoutineMuscleLoad(
   catalogById: Map<string, CatalogExercise>,
   secondaryWeight = 0.5,
 ): Partial<Record<MuscleSlug, number>> {
-  const buckets = new Float64Array(MUSCLES_21.length);
+  const buckets = new Float64Array(MUSCLES_22.length);
   let touchedMask = 0;
 
   const creditExercise = (exerciseId: string, workingSets: number) => {
@@ -84,7 +84,7 @@ export function computeRoutineMuscleLoad(
     const lsb = mask & -mask;
     const idx = 31 - Math.clz32(lsb);
     mask ^= lsb;
-    totals[MUSCLES_21[idx]] = buckets[idx];
+    totals[MUSCLES_22[idx]] = buckets[idx];
   }
   return totals;
 }

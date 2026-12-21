@@ -3,15 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, it, expect } from 'vitest';
-import { MUSCLES_21, MUSCLE_METADATA } from '@/lib/muscles/muscles';
+import { MUSCLES_22, MUSCLE_METADATA } from '@/lib/muscles/muscles';
 import type { CatalogExercise, MuscleSlug } from '@/types/exercise';
 import { parseSvgPath, quantizeSvgPath } from '../build-exercise-art';
 
 const KEBAB_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 describe('exercise catalog & vector art artifacts', () => {
-  it('defines metadata and Spec 9.3 recovery half-lives for all 21 canonical muscles', () => {
-    expect(MUSCLES_21).toHaveLength(21);
+  it('defines metadata and Spec 9.3 recovery half-lives for all 22 canonical muscles', () => {
+    expect(MUSCLES_22).toHaveLength(22);
     const expectedHalfLives: Record<MuscleSlug, number> = {
       'front-delts': 24,
       'side-delts': 24,
@@ -19,6 +19,7 @@ describe('exercise catalog & vector art artifacts', () => {
       biceps: 24,
       triceps: 24,
       forearm: 24,
+      neck: 24,
       abs: 24,
       obliques: 24,
       serratus: 24,
@@ -36,7 +37,7 @@ describe('exercise catalog & vector art artifacts', () => {
       calves: 48,
     };
 
-    for (const slug of MUSCLES_21) {
+    for (const slug of MUSCLES_22) {
       const meta = MUSCLE_METADATA[slug];
       expect(meta).toBeDefined();
       expect(meta.slug).toBe(slug);
@@ -76,7 +77,7 @@ describe('exercise catalog & vector art artifacts', () => {
     expect(y).toBe(4);
   });
 
-  it('builds 850-1050 deduplicated exercises under 350KB gzip covering all 21 muscles', () => {
+  it('builds 850-1050 deduplicated exercises under 350KB gzip covering all 22 muscles', () => {
     const gz = fs.readFileSync('public/data/exercises-v1.json.gz');
     expect(gz.byteLength).toBeLessThan(350_000);
 
@@ -87,7 +88,7 @@ describe('exercise catalog & vector art artifacts', () => {
     const ids = new Set(items.map((e) => e.id));
     expect(ids.size).toBe(items.length);
 
-    const validMuscles = new Set<string>(MUSCLES_21);
+    const validMuscles = new Set<string>(MUSCLES_22);
     const covered = new Set<MuscleSlug>();
     let gymManeCount = 0;
 
@@ -109,7 +110,7 @@ describe('exercise catalog & vector art artifacts', () => {
     }
 
     expect(gymManeCount).toBe(515);
-    for (const m of MUSCLES_21) expect(covered.has(m)).toBe(true);
+    for (const m of MUSCLES_22) expect(covered.has(m)).toBe(true);
     expect(items.some((e) => e.id === 'bayesian-cable-curl')).toBe(true);
   });
 

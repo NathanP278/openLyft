@@ -18,7 +18,7 @@ import { ExerciseArt } from '@/components/exercises/exercise-art';
 import { formatEquipment } from '@/lib/exercises/format';
 import { useDialogA11y } from '@/lib/a11y/use-dialog-a11y';
 import {
-  MUSCLES_21,
+  MUSCLES_22,
   type CatalogExercise,
   type CustomExercise,
   type EquipmentKind,
@@ -309,7 +309,7 @@ function ExercisePickerSheetInner({
                 onChange={(e) => setCustomMuscle(e.target.value as MuscleSlug)}
                 className="liquid-input-well px-3 py-2 rounded-lg text-xs text-foreground"
               >
-                {MUSCLES_21.map((m) => (
+                {MUSCLES_22.map((m) => (
                   <option key={m} value={m}>
                     {MUSCLE_METADATA[m].label}
                   </option>
@@ -399,7 +399,7 @@ function ExercisePickerSheetInner({
               className="liquid-input-well px-3 py-1.5 rounded-lg text-xs font-medium text-foreground cursor-pointer"
             >
               <option value="">All Muscles</option>
-              {MUSCLES_21.map((m) => (
+              {MUSCLES_22.map((m) => (
                 <option key={m} value={m}>
                   {MUSCLE_METADATA[m].label}
                 </option>
